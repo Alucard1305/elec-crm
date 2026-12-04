@@ -16,7 +16,7 @@ export function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      await api("/auth/login", { method: "POST", json: { email, password } });
+      await api("/auth/login", { method: "POST", json: { login: email, password } });
       await qc.invalidateQueries();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("login.failed"));
@@ -37,7 +37,7 @@ export function LoginPage() {
             <label htmlFor="email" className="text-xs font-semibold text-ink-2">
               {t("login.email")}
             </label>
-            <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={field} data-testid="login-email" />
+            <input id="email" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={field} data-testid="login-email" />
           </div>
           <div className="space-y-1">
             <label htmlFor="password" className="text-xs font-semibold text-ink-2">

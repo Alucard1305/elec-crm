@@ -10,7 +10,7 @@ export const usersAdmin = new Hono<AppEnv>();
 
 usersAdmin.get("/", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT id, email, name, job_title AS jobTitle, is_super_admin AS isSuperAdmin, status,
+    `SELECT id, email, employee_code AS employeeCode, name, job_title AS jobTitle, is_super_admin AS isSuperAdmin, status,
             password_hash IS NOT NULL AS hasPassword, must_change_password AS mustChangePassword, last_login_at AS lastLoginAt
      FROM users ORDER BY status, name LIMIT 500`,
   ).all<Omit<UserAdminRow, "isSuperAdmin" | "hasPassword" | "mustChangePassword"> & { isSuperAdmin: number; hasPassword: number; mustChangePassword: number }>();
@@ -21,6 +21,7 @@ const createBody = z.object({
   name: z.string().trim().min(1, "Enter the name").max(120),
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
   jobTitle: z.string().trim().max(120).optional(),
+  employeeCode: z.string().trim().max(40).regex(/^[A-Za-z0-9._-]*$/, "The employee code can only have letters, numbers, dots and dashes").optional(),
   password: z.string().max(200),
   isSuperAdmin: z.boolean().default(false),
 });
@@ -34,13 +35,17 @@ usersAdmin.post("/", async (c) => {
   const db = c.env.DB;
   const exists = await db.prepare("SELECT 1 AS x FROM users WHERE email = ?1").bind(b.email).first();
   if (exists) return c.json({ error: "A user with this email already exists." }, 409);
+  const code = b.employeeCode ? b.employeeCode : null;
+  if (code && (await db.prepare("SELECT 1 AS x FROM users WHERE lower(employee_code) = lower(?1)").bind(code).first())) {
+    return c.json({ error: "Another user already has this employee code." }, 409);
+  }
   const me = c.get("user").id;
   const row = await db
     .prepare(
-      `INSERT INTO users (email, name, job_title, is_super_admin, password_hash, password_changed_at, must_change_password, created_by, updated_by)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?7) RETURNING id`,
+      `INSERT INTO users (email, name, job_title, is_super_admin, password_hash, password_changed_at, must_change_password, created_by, updated_by, employee_code)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?7, ?8) RETURNING id`,
     )
-    .bind(b.email, b.name, b.jobTitle ?? null, b.isSuperAdmin ? 1 : 0, await hashPassword(b.password), Date.now(), me)
+    .bind(b.email, b.name, b.jobTitle ?? null, b.isSuperAdmin ? 1 : 0, await hashPassword(b.password), Date.now(), me, code)
     .first<{ id: number }>();
   await db
     .prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary) VALUES (?1, 'user', ?2, 'create', ?3)")
@@ -54,6 +59,7 @@ const updateBody = z.object({
   jobTitle: z.string().trim().max(120).nullable().optional(),
   isSuperAdmin: z.boolean().optional(),
   status: z.enum(["active", "disabled"]).optional(),
+  employeeCode: z.string().trim().max(40).regex(/^[A-Za-z0-9._-]*$/).nullable().optional(),
 });
 
 usersAdmin.put("/:id{[0-9]+}", async (c) => {
@@ -66,6 +72,13 @@ usersAdmin.put("/:id{[0-9]+}", async (c) => {
     return c.json({ error: "You cannot disable yourself or remove your own Super Admin role." }, 400);
   }
   const db = c.env.DB;
+  if (b.employeeCode !== undefined) {
+    const code = b.employeeCode || null;
+    if (code && (await db.prepare("SELECT 1 AS x FROM users WHERE lower(employee_code) = lower(?1) AND id <> ?2").bind(code, id).first())) {
+      return c.json({ error: "Another user already has this employee code." }, 409);
+    }
+    await db.prepare("UPDATE users SET employee_code = ?1 WHERE id = ?2").bind(code, id).run();
+  }
   await db
     .prepare(
       `UPDATE users SET name = COALESCE(?1, name), job_title = CASE WHEN ?2 = 1 THEN ?3 ELSE job_title END,

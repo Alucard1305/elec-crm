@@ -9,18 +9,22 @@ export const authPublic = new Hono<AppEnv>();
 
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
-const WRONG = "The email or password is wrong.";
+const WRONG = "The employee code, email or password is wrong.";
 
-const loginBody = z.object({ email: z.string().trim().toLowerCase().min(3).max(200), password: z.string().min(1).max(200) });
+/** "login" is an email or an employee code (like the Workforce Tracker). "email" is accepted for older clients. */
+const loginBody = z
+  .object({ login: z.string().optional(), email: z.string().optional(), password: z.string().min(1).max(200) })
+  .transform((b) => ({ login: (b.login ?? b.email ?? "").trim().toLowerCase(), password: b.password }))
+  .refine((b) => b.login.length >= 1 && b.login.length <= 200);
 
 authPublic.post("/login", async (c) => {
   const parsed = loginBody.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: "Enter your email and password." }, 400);
-  const { email, password } = parsed.data;
+  if (!parsed.success) return c.json({ error: "Enter your employee code or email, and your password." }, 400);
+  const { login, password } = parsed.data;
   const db = c.env.DB;
   const user = await db
-    .prepare("SELECT id, password_hash, status, failed_logins, locked_until FROM users WHERE email = ?1")
-    .bind(email)
+    .prepare("SELECT id, password_hash, status, failed_logins, locked_until FROM users WHERE email = ?1 OR lower(employee_code) = ?1 LIMIT 1")
+    .bind(login)
     .first<{ id: number; password_hash: string | null; status: string; failed_logins: number; locked_until: number | null }>();
   const now = Date.now();
 

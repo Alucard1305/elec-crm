@@ -46,9 +46,10 @@ It only needs two secrets from you.
    the *Build and deploy* step ends with the live address, `https://elec-crm.<your-name>.workers.dev`.
 
 **4. Logging in**
-People log in with their **email and password**, like the Elec Qatar Workforce Tracker.
-- **Admin › Users › Add user**: enter the name, email and a temporary password, and give the
+People log in with their **employee code or email** and a password, like the Elec Qatar Workforce Tracker.
+- **Admin › Users › Add user**: enter the name, email, employee code (optional) and a temporary password, and give the
   password to the person. At their first login they choose their own.
+- Employee code for an existing user: **⋯ › Add employee code**.
 - Forgotten password: **Admin › Users › ⋯ › Set temporary password**.
 - Five wrong passwords lock the account for 15 minutes.
 - Leaving someone: **⋯ › Disable account** (they are logged out at once).

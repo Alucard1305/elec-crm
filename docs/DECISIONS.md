@@ -43,3 +43,8 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
     creates users in Admin › Users with a temporary password; the person must choose their own at
     the first login. "Forgot your password? Ask the office to set a new one." Cloudflare Access is
     still accepted if it is switched on (it was used once to create the first Super Admin).
+
+15. **Employee code or email at login.** Like the Workforce Tracker, the login box accepts either
+    the email or an optional employee code (`users.employee_code`, unique, case-insensitive). The
+    code is set in Admin › Users (Add user, or ⋯ › Add/Change employee code). Cloudflare Access was
+    removed from the Worker on 2026-12-04; password login is now the only way in.

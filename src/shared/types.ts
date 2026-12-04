@@ -77,6 +77,7 @@ export interface SearchResult {
 export interface UserAdminRow {
   id: number;
   email: string;
+  employeeCode: string | null;
   name: string | null;
   jobTitle: string | null;
   isSuperAdmin: boolean;

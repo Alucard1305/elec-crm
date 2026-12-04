@@ -15,6 +15,13 @@
       "when": 1796393562129,
       "tag": "0001_password_login",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796394192069,
+      "tag": "0002_employee_code",
+      "breakpoints": true
     }
   ]
 }

@@ -19,7 +19,7 @@ const en = {
   "user.changePassword": "Change password",
   "user.setPassword": "Set a password",
   "login.product": "CUSTOMER RELATIONSHIP MANAGEMENT",
-  "login.email": "Email",
+  "login.email": "Employee code or email",
   "login.password": "Password",
   "login.submit": "Log in",
   "login.busy": "Logging in…",

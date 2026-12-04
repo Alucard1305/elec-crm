@@ -31,7 +31,7 @@ function ErrorBox({ message }: { message: string | null }) {
 
 function AddUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ name: "", email: "", jobTitle: "", password: suggestPassword(), isSuperAdmin: false });
+  const [form, setForm] = useState({ name: "", email: "", employeeCode: "", jobTitle: "", password: suggestPassword(), isSuperAdmin: false });
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => api("/admin/users", { method: "POST", json: form }),
@@ -64,6 +64,9 @@ function AddUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
           </Field>
           <Field label="Email (used to log in)" htmlFor="u-email" required>
             <Input id="u-email" type="email" value={form.email} onChange={set("email")} data-testid="user-email" />
+          </Field>
+          <Field label="Employee code" htmlFor="u-code" hint="Optional. They can log in with this or their email.">
+            <Input id="u-code" value={form.employeeCode} onChange={set("employeeCode")} data-testid="user-code" />
           </Field>
           <Field label="Job title" htmlFor="u-title">
             <Input id="u-title" value={form.jobTitle} onChange={set("jobTitle")} />
@@ -122,11 +125,48 @@ function ResetPasswordDialog({ user, onClose }: { user: UserAdminRow; onClose: (
   );
 }
 
+function EmployeeCodeDialog({ user, onClose }: { user: UserAdminRow; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [code, setCode] = useState(user.employeeCode ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () => api(`/admin/users/${user.id}`, { method: "PUT", json: { employeeCode: code.trim() || null } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-users"] });
+      onClose();
+    },
+    onError: (e) => setError(e instanceof ApiError ? e.message : "Saving failed. Try again."),
+  });
+  return (
+    <Modal
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={`Employee code for ${user.name ?? user.email}`}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("form.cancel")}</Button>
+          <Button variant="brand" onClick={() => save.mutate()} disabled={save.isPending}>
+            {save.isPending ? t("form.saving") : t("form.save")}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Employee code" htmlFor="e-code" hint="They can log in with this code or their email. Leave empty to remove it.">
+          <Input id="e-code" value={code} onChange={(e) => setCode(e.target.value)} />
+        </Field>
+        <ErrorBox message={error} />
+      </div>
+    </Modal>
+  );
+}
+
 export function UsersCard() {
   const { user: me } = useSession();
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<UserAdminRow | null>(null);
+  const [editingCode, setEditingCode] = useState<UserAdminRow | null>(null);
   const users = useQuery({ queryKey: ["admin-users"], queryFn: () => api<UserAdminRow[]>("/admin/users") });
   const update = useMutation({
     mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => api(`/admin/users/${id}`, { method: "PUT", json: body }),
@@ -158,6 +198,7 @@ export function UsersCard() {
                   {u.isSuperAdmin && <span className="ms-2 text-xs font-normal text-success">Super Admin</span>}
                 </p>
                 <p className="truncate text-xs text-muted">
+                  {u.employeeCode ? `${u.employeeCode} · ` : ""}
                   {u.email}
                   {u.jobTitle ? ` · ${u.jobTitle}` : ""}
                 </p>
@@ -178,6 +219,9 @@ export function UsersCard() {
                   <DropdownMenu.Content align="end" className="z-50 min-w-48 rounded-[var(--radius-card)] bg-card py-1 shadow-[var(--shadow-pop)]">
                     <DropdownMenu.Item onSelect={() => setResetting(u)} className="cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover">
                       Set temporary password
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item onSelect={() => setEditingCode(u)} className="cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover">
+                      {u.employeeCode ? "Change employee code" : "Add employee code"}
                     </DropdownMenu.Item>
                     {u.id !== me.id && (
                       <>
@@ -204,6 +248,7 @@ export function UsersCard() {
       )}
       {adding && <AddUserDialog open={adding} onOpenChange={setAdding} />}
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
+      {editingCode && <EmployeeCodeDialog user={editingCode} onClose={() => setEditingCode(null)} />}
     </Card>
   );
 }

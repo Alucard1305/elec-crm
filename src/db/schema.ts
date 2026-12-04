@@ -144,6 +144,8 @@ export const users = sqliteTable(
     id: id(),
     /** Lower-case email; matches the email verified by Cloudflare Access. */
     email: text("email").notNull(),
+    /** Optional employee code (as in the Workforce Tracker); can be used instead of the email to log in. */
+    employeeCode: text("employee_code"),
     name: text("name"),
     jobTitle: text("job_title"),
     phone: text("phone"),
@@ -161,7 +163,7 @@ export const users = sqliteTable(
     lockedUntil: integer("locked_until"),
     ...audit(),
   },
-  (t) => [uniqueIndex("users_email_uq").on(t.email)],
+  (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_employee_code_uq").on(t.employeeCode)],
 );
 
 /** Login sessions (password sign-in). Only a SHA-256 hash of the cookie token is stored. */
