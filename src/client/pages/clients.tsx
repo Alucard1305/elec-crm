@@ -1,0 +1,187 @@
+import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Building2, FolderKanban, Receipt, UserRound, FileText, Wallet, Plus } from "lucide-react";
+import type { ActivityItem, ClientListRow } from "@shared/types";
+import { formatAppDate, formatMoney } from "@shared/format";
+import { api } from "@/lib/api";
+import { useSession, usePermission } from "@/lib/session";
+import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Button } from "@/components/ui/button";
+import { Spinner, ErrorState } from "@/components/ui/states";
+import { HighlightsPanel } from "@/components/record/highlights";
+import { RecordLayout, DetailsSection } from "@/components/record/details";
+import { RelatedList } from "@/components/record/related-list";
+import { ActivityTimeline } from "@/components/record/activity-timeline";
+import { PathBar } from "@/components/record/path-bar";
+
+const columns: ListColumn<ClientListRow>[] = [
+  {
+    accessorKey: "code",
+    header: "Client code",
+    cell: ({ row }) => (
+      <Link to={`/clients/${row.original.id}`} className="font-medium text-info hover:underline">
+        {row.original.code}
+      </Link>
+    ),
+  },
+  { accessorKey: "name", header: "Name" },
+  { accessorKey: "type", header: "Type", enableSorting: false, cell: ({ getValue }) => (getValue<string>() === "individual" ? "Individual" : "Company") },
+  { accessorKey: "city", header: "City" },
+  { accessorKey: "country", header: "Country" },
+  { accessorKey: "currency", header: "Currency", enableSorting: false },
+  { accessorKey: "projectCount", header: "Projects", numeric: true, total: (rows) => rows.reduce((s, r) => s + r.projectCount, 0) },
+  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  { accessorKey: "updatedAt", header: "Last modified", cell: ({ getValue }) => formatAppDate(getValue<number>()), exportValue: (r) => formatAppDate(r.updatedAt) },
+];
+
+export function ClientsListPage() {
+  const { division } = useSession();
+  const canEdit = usePermission("clients") === "edit";
+  return (
+    <DataTable<ClientListRow>
+      title="Clients"
+      icon={<Building2 />}
+      endpoint="/clients"
+      queryKey="clients"
+      columns={columns}
+      initialSort={[{ id: "code", desc: false }]}
+      views={[
+        { key: "all", label: "All clients", params: {} },
+        { key: "active", label: "Active clients", params: { status: "active" } },
+      ]}
+      extraParams={{ divisionId: division?.id }}
+      rowHref={(r) => `/clients/${r.id}`}
+      actions={
+        canEdit && (
+          <Button variant="neutral" disabled title="Creating clients arrives in Phase 1">
+            <Plus /> New client
+          </Button>
+        )
+      }
+      mobileTitle={(r) => `${r.code} · ${r.name}`}
+      mobileSubtitle={(r) => (
+        <span className="flex items-center gap-2">
+          {r.city ?? r.country} · {r.projectCount} {r.projectCount === 1 ? "project" : "projects"} <StatusPill status={r.status} />
+        </span>
+      )}
+    />
+  );
+}
+
+interface ClientDetail {
+  client: Record<string, string | number | null> & { id: number; code: string; name: string; status: string };
+  contacts: { id: number; title: string | null; name: string; role: string | null; phone: string | null; mobile: string | null; email: string | null; isPrimary: number }[];
+  projects: { id: number; code: string; description: string; type: string; status: string; startDate: string | null; divisionName: string }[];
+  activity: ActivityItem[];
+}
+
+/** Client record page: shows the shared record-page components. The full Client 360° page arrives in Phase 1. */
+export function ClientRecordPage() {
+  const { id } = useParams();
+  const q = useQuery({ queryKey: ["client", id], queryFn: () => api<ClientDetail>(`/clients/${id}`) });
+  if (q.isLoading) return <Spinner />;
+  if (q.isError || !q.data) return <ErrorState message="This client could not be loaded." onRetry={() => q.refetch()} />;
+  const { client: c, contacts, projects, activity } = q.data;
+  const primary = contacts.find((x) => x.isPrimary) ?? contacts[0];
+  return (
+    <RecordLayout
+      header={
+        <HighlightsPanel
+          icon={<Building2 />}
+          objectLabel="Client"
+          title={`${c.code} · ${c.name}`}
+          actions={
+            <>
+              <Button disabled title="Arrives in Phase 1">Edit</Button>
+              <Button variant="brand" disabled title="Arrives in Phase 2">
+                New estimate
+              </Button>
+            </>
+          }
+          fields={[
+            { label: "Client code", value: c.code },
+            { label: "Type", value: c.type === "individual" ? "Individual" : "Company" },
+            { label: "Primary contact", value: primary ? `${primary.title ?? ""} ${primary.name}`.trim() : null },
+            { label: "Phone", value: c.phone },
+            { label: "Credit limit", value: c.credit_limit !== null ? `${c.currency} ${formatMoney(Number(c.credit_limit))}` : null },
+            { label: "Balance due", value: <span className="text-muted">From Phase 2</span> },
+          ]}
+        />
+      }
+      path={
+        <PathBar
+          stages={[
+            { key: "active", label: "Active" },
+            { key: "inactive", label: "Inactive" },
+            { key: "archived", label: "Archived" },
+          ]}
+          current={c.status}
+        />
+      }
+      main={
+        <>
+          <DetailsSection
+            fields={[
+              { label: "Name", value: c.name },
+              { label: "Client code", value: c.code },
+              { label: "Country", value: c.country },
+              { label: "Default currency", value: c.currency },
+              { label: "Address", value: c.address },
+              { label: "PO Box", value: c.po_box },
+              { label: "City", value: c.city },
+              { label: "Email", value: c.email },
+              { label: "CR / tax number", value: c.cr_number ?? c.tax_number },
+              { label: "Payment terms", value: c.payment_terms },
+              { label: "Industry", value: c.industry },
+              { label: "Status", value: <StatusPill status={c.status} /> },
+              { label: "Notes", value: c.notes, wide: true },
+            ]}
+          />
+          <ActivityTimeline items={activity} />
+        </>
+      }
+      side={
+        <>
+          <RelatedList
+            icon={<UserRound />}
+            title="Contacts"
+            items={contacts}
+            getKey={(x) => x.id}
+            renderItem={(x) => (
+              <div>
+                <p className="font-medium">
+                  {x.title} {x.name} {x.isPrimary ? <span className="text-xs font-normal text-muted">(primary)</span> : null}
+                </p>
+                <p className="text-xs text-muted">{[x.role, x.mobile ?? x.phone, x.email].filter(Boolean).join(" · ")}</p>
+              </div>
+            )}
+          />
+          <RelatedList
+            icon={<FolderKanban />}
+            title="Projects"
+            items={projects}
+            getKey={(x) => x.id}
+            renderItem={(x) => (
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">
+                    {x.code} - {x.description}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {x.divisionName}
+                    {x.startDate ? ` · ${formatAppDate(x.startDate)}` : ""}
+                  </p>
+                </div>
+                <StatusPill status={x.status} />
+              </div>
+            )}
+          />
+          <RelatedList icon={<FileText />} title="Estimates" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Estimates arrive in Phase 2." />
+          <RelatedList icon={<Receipt />} title="Invoices" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Invoices arrive in Phase 2." />
+          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive in Phase 2." />
+        </>
+      }
+    />
+  );
+}

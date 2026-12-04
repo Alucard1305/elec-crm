@@ -1,0 +1,40 @@
+/**
+ * App modules = navigation tabs = permission areas (SPEC §3, §5).
+ * `phase` says in which build phase the module's screens arrive.
+ */
+export type PermissionLevel = "none" | "view" | "edit";
+
+export interface ModuleDef {
+  key: string;
+  label: string;
+  path: string;
+  phase: number;
+  /** Per-division permissions apply (false = shared data such as clients). */
+  perDivision: boolean;
+}
+
+export const MODULES: ModuleDef[] = [
+  { key: "home", label: "Home", path: "/", phase: 0, perDivision: true },
+  { key: "clients", label: "Clients", path: "/clients", phase: 1, perDivision: false },
+  { key: "projects", label: "Projects", path: "/projects", phase: 1, perDivision: true },
+  { key: "estimates", label: "Estimates", path: "/estimates", phase: 2, perDivision: true },
+  { key: "client_pos", label: "Client POs", path: "/client-pos", phase: 2, perDivision: true },
+  { key: "invoices", label: "Invoices", path: "/invoices", phase: 2, perDivision: true },
+  { key: "delivery_notes", label: "Delivery Notes", path: "/delivery-notes", phase: 2, perDivision: true },
+  { key: "payments", label: "Payments", path: "/payments", phase: 2, perDivision: true },
+  { key: "banks", label: "Banks", path: "/banks", phase: 2, perDivision: true },
+  { key: "products", label: "Products", path: "/products", phase: 1, perDivision: false },
+  { key: "suppliers", label: "Suppliers", path: "/suppliers", phase: 1, perDivision: false },
+  { key: "rfqs", label: "RFQs", path: "/rfqs", phase: 3, perDivision: true },
+  { key: "supplier_pos", label: "Supplier POs", path: "/supplier-pos", phase: 3, perDivision: true },
+  { key: "expenses", label: "Expenses", path: "/expenses", phase: 3, perDivision: true },
+  { key: "amc", label: "AMC", path: "/amc", phase: 3, perDivision: true },
+  { key: "employees", label: "Employees", path: "/employees", phase: 4, perDivision: true },
+  { key: "letters", label: "Letters", path: "/letters", phase: 4, perDivision: true },
+  { key: "reports", label: "Reports", path: "/reports", phase: 3, perDivision: true },
+  { key: "admin", label: "Admin", path: "/admin", phase: 0, perDivision: false },
+];
+
+export function moduleByKey(key: string): ModuleDef | undefined {
+  return MODULES.find((m) => m.key === key);
+}

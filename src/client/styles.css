@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens (SPEC §3): white cards on light grey, dark slate text, one accent per division.
+ * --div-* variables are switched at runtime by the division switcher.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-canvas: #f3f3f3;
+  --color-card: #ffffff;
+  --color-ink: #181b25;
+  --color-ink-2: #3e4350;
+  --color-muted: #5c6370;
+  --color-line: #dddbda;
+  --color-line-soft: #ecebea;
+  --color-hover: #f7f7f6;
+  --color-info: #0b5cab;
+  --color-success: #2e844a;
+  --color-warning: #a96404;
+  --color-danger: #ba0517;
+  --radius-card: 0.375rem;
+  --shadow-card: 0 1px 2px rgb(24 27 37 / 0.08), 0 0 0 1px rgb(24 27 37 / 0.04);
+  --shadow-pop: 0 8px 24px rgb(24 27 37 / 0.16), 0 0 0 1px rgb(24 27 37 / 0.06);
+}
+
+:root {
+  --div-primary: #1a1a1a;
+  --div-accent: #f2e030;
+  --div-on-primary: #ffffff;
+  --div-on-accent: #1a1a1a;
+}
+
+html { background: var(--color-canvas); color: var(--color-ink); -webkit-text-size-adjust: 100%; }
+body { font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.45; font-feature-settings: "tnum" 1, "cv11" 1; }
+
+/* Keyboard focus is always visible (SPEC §11 accessibility). */
+:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+.num { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }

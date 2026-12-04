@@ -1,0 +1,35 @@
+# Decisions
+
+Choices made where the spec left room (SPEC header: "pick the simplest reasonable option").
+
+1. **One Worker with the Cloudflare Vite plugin.** `/api/*` runs the Worker first; every other path
+   is the React app with single-page fallback. Static files never cost Worker CPU.
+2. **Money as integer minor units, percentages in basis points (1% = 100), quantities × 1000,
+   exchange rates × 1,000,000.** Exact arithmetic with no floating point.
+3. **Dates as ISO text (`YYYY-MM-DD`), timestamps as Unix milliseconds.** Qatar time zone is applied
+   when formatting.
+4. **Revisions are separate rows** sharing `revision_group_id`, with `is_latest_revision`. All
+   revisions are kept and can be compared side by side.
+5. **Document numbers are allocated by one atomic SQL upsert** (`INSERT … ON CONFLICT DO UPDATE …
+   RETURNING`). A new year copies the previous year's padding. Admin can set the next number to
+   continue from the old system, but never lower than numbers already used.
+   EQ Technical supplier POs start at 26-987 (the sample PO was 986).
+6. **Sign-in.** Preferred: "Protect this Worker behind Access" (Worker > Access tab); Cloudflare
+   then hands the Worker the verified identity, so no settings need copying. Fallback: a
+   hostname-based Access application, verified with `ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` variables.
+   Without either, the API refuses every request (the app shows how to switch it on).
+7. **First sign-in becomes Group Super Admin.** Access already limits who can reach the app, so this
+   avoids storing the owner's email in the code. Anyone else Access lets in gets a user with the
+   default permissions (view + edit everything, SPEC §5).
+8. **Missing permission rows mean "edit"** (SPEC §5 default). The admin matrix will store only
+   restrictions.
+9. **Logos for the 4 divisions are served as static files** (`/brand/*.png`); `divisions.logo_key`
+   holds that path. Logos uploaded later through Admin will be R2 keys.
+10. **R2 is optional for Phase 0.** If R2 is not switched on in the account, the deploy drops the
+    binding and warns. It must be on before Phase 2 (PDFs, uploads).
+11. **Demo data is clearly marked**: client codes 9xxxx and names ending "(Demo)", demo bank
+    accounts, `.example` emails. It is loaded only when the production database is empty.
+12. **List export is CSV (opens in Excel)** for now; real `.xlsx` export arrives with the
+    "Export everything to Excel" feature in Phase 4.
+13. **Deploys from GitHub Actions** with an API token, because this keeps every deploy tested and
+    lets the workflow create the database by itself.

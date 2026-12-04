@@ -1,0 +1,71 @@
+/** API response shapes shared by the Worker and the React app. */
+
+export interface Division {
+  id: number;
+  slug: string;
+  name: string;
+  legalName: string;
+  tagline: string | null;
+  activityLine: string | null;
+  address: string | null;
+  poBox: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  crNumber: string | null;
+  logoKey: string | null;
+  primaryColor: string;
+  accentColor: string;
+  isGroup: boolean;
+  sortOrder: number;
+}
+
+export interface CurrentUser {
+  id: number;
+  email: string;
+  name: string | null;
+  isSuperAdmin: boolean;
+  defaultDivisionId: number | null;
+  /** module key → division id → level. Missing = edit (SPEC §5 default). */
+  permissions: Record<string, Record<string, "none" | "view" | "edit">>;
+  approverDivisionIds: number[];
+}
+
+export interface Paged<T> {
+  rows: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ClientListRow {
+  id: number;
+  code: string;
+  name: string;
+  type: string;
+  country: string;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  currency: string;
+  status: string;
+  projectCount: number;
+  updatedAt: number;
+}
+
+export interface ActivityItem {
+  id: number;
+  action: string;
+  summary: string | null;
+  at: number;
+  userName: string | null;
+}
+
+export interface SearchResult {
+  kind: "client" | "project" | "product" | "document";
+  id: number;
+  title: string;
+  subtitle: string;
+  href: string;
+}

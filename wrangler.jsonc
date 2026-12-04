@@ -1,0 +1,30 @@
+{
+  // Cloudflare Worker configuration. One Worker serves the API (/api/*) and the React app.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "elec-crm",
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "elec-crm-db",
+      // Replaced automatically by the deploy workflow (scripts/ci-prepare.mjs).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "elec-crm-files"
+    }
+  ]
+  // ACCESS_TEAM_DOMAIN and ACCESS_AUD are set in the Cloudflare dashboard
+  // (Worker > Settings > Variables and Secrets). Deploys keep them (--keep-vars).
+}
