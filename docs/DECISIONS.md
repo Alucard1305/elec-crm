@@ -70,3 +70,20 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
     request, so each chunk is checked with 2–4 reads and written in one batch (rolled back as a
     whole on error). The same endpoint does the dry-run check. Number cells accept both 1,900.00 and
     1.900,00; dates are day-first.
+
+20. **Document totals.** Line = qty × price − line discount (rounded to the cent). Net = subtotal −
+    document discount. VAT is charged on net; retention is held from net; total = net + VAT −
+    retention. Editing a draft replaces all its lines; editing an approved document makes a new
+    revision with the same number.
+21. **Cheques.** A cheque payment is approved first (it pays the invoices) and stays "pending" until
+    marked cleared, which posts it to the bank. Bounced reverses the allocation and the invoices open
+    again. Payments and bank entries are cancelled, never deleted.
+22. **Stamps** were taken from the sample PDFs (EQ Technical, Carlen) and are printed only on
+    approved documents.
+23. **Imported history.** Past invoices are saved as approved with one summary line and the numbering
+    continues after the highest imported number. Past payments only move a bank balance when dated on
+    or after the account's opening date, because opening balances already include older money.
+24. **Email before a provider is chosen.** The CRM prepares the message with the secure link and logs
+    it, and the user's own email app sends it. With `RESEND_API_KEY` the Worker sends directly from
+    the division's sender address.
+

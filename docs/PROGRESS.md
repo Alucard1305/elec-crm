@@ -65,5 +65,32 @@ Done
 - Tests: 40 unit tests (formatting, numbering, passwords, import parsing, project codes), e2e for
   the client → contact → project flow and product search.
 
-## Next: Phase 2 — Sales & money
+## Phase 2 — Sales & money ✅ (04 Dec 2026)
+
+Done
+- Approvals: approvers per division (Admin › Approvers, Super Admins if none), submit / approve /
+  reject (reason required) / recall, "Approve now" for approvers, Pending approvals page with
+  mobile Yes/No cards, notifications bell with list. Numbers YY-NNN are given at first approval.
+- Estimates, client POs, invoices (advance %, progress %, final with previous advances deducted),
+  delivery notes (stock out on approval, back on cancel). One-click conversions, revisions with
+  REV. N and side-by-side compare, copy, internal cost and margin per line.
+- PDFs in the browser (A4, division logo, stamp only when approved, "DRAFT – NOT VALID" watermark,
+  bank details on invoices), secure links `/d/<token>` valid 60 days.
+- Banks and cash: accounts with balances (QAR total with exchange rates), manual money in/out,
+  transfers, cancel entries (crossed out, never deleted), pending cheques.
+- Payments received: allocation to invoices (oldest first button), cheques pending → cleared or
+  bounced, approval, invoice balances and payment status recomputed.
+- Owner dashboard: unpaid invoices KPI + list by days late, invoiced vs collected chart per month /
+  per year, uncompleted estimates, cash per bank with pending cheques, pending approvals.
+- Email: "Email" on approved documents, recipients from client contacts, template text, secure link,
+  email log + timeline entry. Opens the user's email app until `RESEND_API_KEY` is set.
+- Import: past invoices and past payments.
+- Tests: 48 unit tests, e2e estimate → PO → invoice → payment → dashboard.
+
+Waiting on Alberto
+- Switch on R2 (scans and attachments).
+- Choose the email service (Resend recommended; then add the `RESEND_API_KEY` secret and verify each
+  division's sending domain).
+
+## Next: Phase 3 — Purchasing & expenses
 See `docs/PHASE-PROMPTS.md`. Remove demo data (codes 9xxxx) before importing real FileMaker data.
