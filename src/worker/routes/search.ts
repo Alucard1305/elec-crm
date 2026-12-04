@@ -15,7 +15,7 @@ search.get("/", async (c) => {
   const db = c.env.DB;
   const [cl, pr] = await db.batch([
     db.prepare(
-      `SELECT id, code, name, city FROM clients WHERE code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\' ORDER BY code LIMIT 6`,
+      `SELECT id, code, name, city FROM clients WHERE status <> 'deleted' AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY code LIMIT 6`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "prefix")),
     db.prepare(
       `SELECT p.id, p.code, p.description, c.name AS clientName FROM projects p JOIN clients c ON c.id = p.client_id

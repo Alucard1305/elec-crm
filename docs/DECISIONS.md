@@ -54,3 +54,9 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
     login, Set/Change password, employee code, Remove access (disables, never deletes). Migration 0003
     adds Claudio Natali (info@elec-qatar.com, Super Admin, no password yet) and disables every other
     user except the first (Alberto). It only acts on a database that already has users.
+
+17. **Client edit and delete (brought forward from Phase 1 at Alberto's request).** Edit opens one
+    form with every client field; changes are written to the audit log field by field. The client
+    code is locked once the client has projects (project codes start with it). DELETE (bottom of the
+    client page, Super Admin only) sets status "deleted": hidden from lists, search and the record
+    URL, history kept. The main menu bar is now dark charcoal with the division accent underline.

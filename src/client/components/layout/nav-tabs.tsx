@@ -61,12 +61,12 @@ export function NavTabs() {
 
   const tabClass = (active: boolean) =>
     cn(
-      "relative flex h-10 items-center px-3 text-sm whitespace-nowrap hover:bg-hover",
-      active ? "font-semibold text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-[var(--div-primary)]" : "text-ink-2",
+      "relative flex h-10 items-center px-3 text-sm whitespace-nowrap hover:bg-white/10 hover:text-white",
+      active ? "font-semibold text-white after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-[var(--div-accent)]" : "text-[#d3d6dc]",
     );
 
   return (
-    <nav aria-label="Main" className="relative overflow-hidden border-b border-line bg-card">
+    <nav aria-label="Main" className="relative overflow-hidden border-b border-[#1d2027] bg-[#2b2f38]">
       <div ref={measureRef} aria-hidden className="pointer-events-none invisible absolute flex">
         {modules.map((m) => (
           <span key={m.key} className="px-3 text-sm font-semibold whitespace-nowrap">

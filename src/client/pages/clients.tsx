@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Pencil } from "lucide-react";
+import { ClientDeleteCard, ClientEditDialog } from "./client-edit";
 import { Building2, FolderKanban, Receipt, UserRound, FileText, Wallet, Plus } from "lucide-react";
 import type { ActivityItem, ClientListRow } from "@shared/types";
 import { formatAppDate, formatMoney } from "@shared/format";
@@ -79,6 +82,9 @@ interface ClientDetail {
 /** Client record page: shows the shared record-page components. The full Client 360° page arrives in Phase 1. */
 export function ClientRecordPage() {
   const { id } = useParams();
+  const { user } = useSession();
+  const canEdit = usePermission("clients") === "edit";
+  const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["client", id], queryFn: () => api<ClientDetail>(`/clients/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message="This client could not be loaded." onRetry={() => q.refetch()} />;
@@ -93,7 +99,11 @@ export function ClientRecordPage() {
           title={`${c.code} · ${c.name}`}
           actions={
             <>
-              <Button disabled title="Arrives in Phase 1">Edit</Button>
+              {canEdit && (
+                <Button onClick={() => setEditing(true)} data-testid="client-edit">
+                  <Pencil /> Edit
+                </Button>
+              )}
               <Button variant="brand" disabled title="Arrives in Phase 2">
                 New estimate
               </Button>
@@ -131,14 +141,20 @@ export function ClientRecordPage() {
               { label: "PO Box", value: c.po_box },
               { label: "City", value: c.city },
               { label: "Email", value: c.email },
-              { label: "CR / tax number", value: c.cr_number ?? c.tax_number },
+              { label: "Phone", value: c.phone },
+              { label: "Website", value: c.website },
+              { label: "CR number", value: c.cr_number },
+              { label: "Tax number", value: c.tax_number },
               { label: "Payment terms", value: c.payment_terms },
               { label: "Industry", value: c.industry },
+              { label: "Credit limit", value: c.credit_limit !== null ? `${c.currency} ${formatMoney(Number(c.credit_limit))}` : null },
               { label: "Status", value: <StatusPill status={c.status} /> },
               { label: "Notes", value: c.notes, wide: true },
             ]}
           />
           <ActivityTimeline items={activity} />
+          {user.isSuperAdmin && <ClientDeleteCard client={c} projectCount={projects.length} />}
+          {editing && <ClientEditDialog client={c} hasProjects={projects.length > 0} onClose={() => setEditing(false)} />}
         </>
       }
       side={

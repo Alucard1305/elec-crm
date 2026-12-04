@@ -57,7 +57,7 @@ core.get("/home/summary", async (c) => {
 
 /** Jump to a client by its code (dashboard "type a client code" box). */
 core.get("/clients/by-code/:code", async (c) => {
-  const row = await c.env.DB.prepare("SELECT id FROM clients WHERE code = ?1").bind(c.req.param("code").trim()).first<{ id: number }>();
+  const row = await c.env.DB.prepare("SELECT id FROM clients WHERE code = ?1 AND status <> 'deleted'").bind(c.req.param("code").trim()).first<{ id: number }>();
   if (!row) return c.json({ error: "No client with this code." }, 404);
   return c.json(row);
 });
