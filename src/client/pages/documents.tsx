@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, ClipboardList, Copy, FileDown, FilePen, FileText, GitCompare, History, Pencil, Plus, Receipt, Send, Truck, Undo2, Wallet, X } from "lucide-react";
+import { Ban, Check, ClipboardList, Mail, Copy, FileDown, FilePen, FileText, GitCompare, History, Pencil, Plus, Receipt, Send, Truck, Undo2, Wallet, X } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import {
   APPROVED_STATUSES,
@@ -671,6 +671,126 @@ function RevisionCompare({ type, a, b, onClose }: { type: SalesDocType; a: numbe
 }
 
 /** On-screen preview of the PDF (SPEC §7 "Document preview"), with download and a secure share link. */
+interface EmailDraft {
+  contacts: { id: number; title: string | null; name: string; email: string }[];
+  to: string[];
+  from: string | null;
+  subject: string;
+  body: string;
+  canSend: boolean;
+}
+
+const splitAddresses = (s: string) =>
+  s
+    .split(/[,;\s]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** Send by email: recipients from the client's contacts, template text, secure link added on send. */
+function EmailDialog({ type, docId, onClose, onSent }: { type: SalesDocType; docId: number; onClose: () => void; onSent: () => void }) {
+  const q = useQuery({ queryKey: ["email-draft", type, docId], queryFn: () => api<EmailDraft>(`/docs/${type}/${docId}/email-draft`), staleTime: 0 });
+  const [to, setTo] = useState<string | null>(null);
+  const [cc, setCc] = useState("");
+  const [subject, setSubject] = useState<string | null>(null);
+  const [body, setBody] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const draft = q.data;
+  const toValue = to ?? draft?.to.join(", ") ?? "";
+  const toggle = (addr: string) => {
+    const list = splitAddresses(toValue);
+    setTo((list.includes(addr) ? list.filter((x) => x !== addr) : [...list, addr]).join(", "));
+  };
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ status: string; url: string; mailto: string | null }>(`/docs/${type}/${docId}/email`, {
+        method: "POST",
+        json: { to: splitAddresses(toValue), cc: splitAddresses(cc), subject: subject ?? draft?.subject ?? "", body: body ?? draft?.body ?? "" },
+      });
+      onSent();
+      if (r.mailto) {
+        window.location.href = r.mailto;
+        setDone("Your email app opened with the message ready. Check it and press Send there.");
+      } else setDone("Email sent.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title="Send by email"
+      footer={
+        done ? (
+          <Button variant="brand" onClick={onClose}>
+            Done
+          </Button>
+        ) : (
+          <>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="brand" onClick={() => void send()} disabled={busy || !draft || !toValue.trim()} data-testid="email-send">
+              <Send /> {draft?.canSend ? "Send" : "Open in my email app"}
+            </Button>
+          </>
+        )
+      }
+    >
+      {q.isLoading ? (
+        <Spinner />
+      ) : q.isError || !draft ? (
+        <ErrorBox message={(q.error as Error | null)?.message ?? "The email could not be prepared."} />
+      ) : done ? (
+        <p data-testid="email-done">{done}</p>
+      ) : (
+        <div className="space-y-3">
+          {draft.contacts.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {draft.contacts.map((c) => {
+                const on = splitAddresses(toValue).includes(c.email);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => toggle(c.email)}
+                    aria-pressed={on}
+                    className={`rounded-full border px-3 py-1 text-sm ${on ? "border-[var(--div-primary)] bg-[var(--div-primary)] text-[var(--div-on-primary)]" : "border-line hover:bg-hover"}`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <Field label="To" htmlFor="em-to" required hint="Separate addresses with a comma.">
+            <Input id="em-to" value={toValue} onChange={(e) => setTo(e.target.value)} data-testid="email-to" />
+          </Field>
+          <Field label="Cc" htmlFor="em-cc">
+            <Input id="em-cc" value={cc} onChange={(e) => setCc(e.target.value)} />
+          </Field>
+          <Field label="Subject" htmlFor="em-subject" required>
+            <Input id="em-subject" value={subject ?? draft.subject} onChange={(e) => setSubject(e.target.value)} />
+          </Field>
+          <Field label="Message" htmlFor="em-body" hint="{link} becomes the secure link to the PDF, valid 60 days.">
+            <Textarea id="em-body" rows={11} value={body ?? draft.body} onChange={(e) => setBody(e.target.value)} />
+          </Field>
+          {!draft.canSend && (
+            <p className="rounded bg-canvas px-3 py-2 text-sm text-muted">
+              Direct sending is not set up yet, so the message opens in your own email app. The secure link is already inside, and the email is noted on this document.
+            </p>
+          )}
+          <ErrorBox message={error} />
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 function PdfPreview({ url, fileName, shareable, type, docId, onClose }: { url: string; fileName: string; shareable: boolean; type: SalesDocType; docId: number; onClose: () => void }) {
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -731,6 +851,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
   const [error, setError] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfView, setPdfView] = useState<{ url: string; fileName: string } | null>(null);
+  const [emailing, setEmailing] = useState(false);
   const q = useQuery({ queryKey: ["doc", type, id], queryFn: () => api<DocDetail>(`/docs/${type}/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message={q.error instanceof Error ? q.error.message : "This document could not be loaded."} onRetry={() => q.refetch()} />;
@@ -812,6 +933,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
   if (approved || d.status === "submitted" || EDITABLE_STATUSES.includes(d.status)) {
     btn("pdf", <><FileDown /> {pdfBusy ? "Preparing…" : "PDF"}</>, () => void openPdf());
   }
+  if (approved && latest) btn("email", <><Mail /> Email</>, () => setEmailing(true));
   if (approved && latest && data.canEdit) {
     if (type === "estimate") {
       if (d.status === "approved") btn("mark-sent", <><Send /> Mark as sent</>, () => void quick("mark_sent"));
@@ -1040,6 +1162,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               onClose={() => setDialog(null)}
             />
           )}
+          {emailing && <EmailDialog type={type} docId={d.id} onClose={() => setEmailing(false)} onSent={() => void refresh()} />}
           {invoiceFrom && <InvoiceFromDialog source={type} sourceId={d.id} onClose={() => setInvoiceFrom(false)} />}
           {pdfView && (
             <PdfPreview

@@ -11,6 +11,8 @@ export interface Env {
   ACCESS_AUD?: string;
   /** Local development only (.dev.vars): pretend to be this user. Ignored unless the host is localhost. */
   DEV_AUTH_EMAIL?: string;
+  /** Email provider (Resend) API key, a Worker secret. Without it emails open in the user's own email app. */
+  RESEND_API_KEY?: string;
 }
 
 export interface AppVariables {
