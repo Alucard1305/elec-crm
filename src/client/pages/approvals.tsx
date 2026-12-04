@@ -101,26 +101,42 @@ function PendingCard({ r, onDone }: { r: PendingRow; onDone: () => void }) {
 }
 
 export function ApprovalsPage() {
+  return <PendingApprovalsCard className="mx-auto max-w-3xl" />;
+}
+
+/** "Pending my approval" list, used by the Approvals page and the dashboard. */
+export function PendingApprovalsCard({ className, limit }: { className?: string; limit?: number }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["approvals"], queryFn: () => api<{ rows: PendingRow[] }>("/approvals") });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["approvals"] });
     void qc.invalidateQueries({ queryKey: ["notifications-count"] });
     void qc.invalidateQueries({ queryKey: ["doc"] });
+    void qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
-  if (q.isLoading) return <Spinner />;
-  if (q.isError) return <ErrorState message="The approvals could not be loaded." onRetry={() => q.refetch()} />;
   const rows = q.data?.rows ?? [];
+  const shown = limit ? rows.slice(0, limit) : rows;
   return (
-    <Card className="mx-auto max-w-3xl">
+    <Card className={className} data-testid="pending-approvals">
       <CardHeader icon={<Inbox />} title="Pending my approval" count={rows.length} />
-      {rows.length === 0 ? (
+      {q.isLoading ? (
+        <Spinner />
+      ) : q.isError ? (
+        <ErrorState message="The approvals could not be loaded." onRetry={() => q.refetch()} />
+      ) : rows.length === 0 ? (
         <EmptyState title="Nothing to approve" body="Documents submitted for approval in your divisions appear here." />
       ) : (
         <ul className="divide-y divide-line-soft px-4">
-          {rows.map((r) => (
+          {shown.map((r) => (
             <PendingCard key={`${r.docType}-${r.id}`} r={r} onDone={refresh} />
           ))}
+          {shown.length < rows.length && (
+            <li className="py-2">
+              <Link to="/approvals" className="text-info hover:underline">
+                See all {rows.length}
+              </Link>
+            </li>
+          )}
         </ul>
       )}
     </Card>

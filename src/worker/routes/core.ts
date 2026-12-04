@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import type { Division } from "../../shared/types";
+import { ESTIMATE_DONE_STATUSES } from "../../shared/documents";
+import { todayInQatar } from "../../shared/format";
 
 /** Divisions, current user, notifications count. */
 export const core = new Hono<AppEnv>();
@@ -52,6 +54,102 @@ core.get("/home/summary", async (c) => {
     banks: bankRows,
     totalCashQar: totalQar,
     activeClients: (clients?.results?.[0] as { n: number } | undefined)?.n ?? 0,
+  });
+});
+
+const FX = (cur: string) => `COALESCE((SELECT rate_micros FROM exchange_rates r WHERE r.currency = ${cur} ORDER BY effective_date DESC, id DESC LIMIT 1), 1000000)`;
+const QAR = (amount: string, cur: string) => `CASE WHEN ${cur} = 'QAR' THEN ${amount} ELSE CAST(ROUND(${amount} * ${FX(cur)} / 1000000.0) AS INTEGER) END`;
+
+/** Owner dashboard (SPEC §7): unpaid invoices, invoiced vs collected, open estimates, pending cheques. Amounts in QAR. */
+core.get("/home/dashboard", async (c) => {
+  const divisionId = Number(c.req.query("divisionId")) || null;
+  const today = todayInQatar();
+  const year = Number(c.req.query("year")) || Number(today.slice(0, 4));
+  const db = c.env.DB;
+  const div = "(?1 IS NULL OR d.division_id = ?1)";
+  const unpaidWhere = `d.is_latest_revision = 1 AND d.status = 'approved' AND d.balance > 0 AND ${div}`;
+  const done = ESTIMATE_DONE_STATUSES.map((x) => `'${x}'`).join(",");
+  const [unpaidKpi, unpaidList, invMonths, payMonths, invYears, payYears, estKpi, estList, cheques] = await db.batch([
+    db
+      .prepare(
+        `SELECT COUNT(*) AS count, COALESCE(SUM(${QAR("d.balance", "d.currency")}), 0) AS total,
+                COALESCE(SUM(CASE WHEN d.due_date < ?2 THEN ${QAR("d.balance", "d.currency")} ELSE 0 END), 0) AS overdue,
+                COALESCE(SUM(CASE WHEN d.due_date < ?2 THEN 1 ELSE 0 END), 0) AS overdueCount
+         FROM invoices d WHERE ${unpaidWhere}`,
+      )
+      .bind(divisionId, today),
+    db
+      .prepare(
+        `SELECT d.id, d.number, d.revision, d.doc_date AS docDate, d.due_date AS dueDate, d.currency, d.total, d.balance,
+                CASE WHEN d.due_date < ?2 THEN CAST(julianday(?2) - julianday(d.due_date) AS INTEGER) ELSE 0 END AS daysOverdue,
+                c.id AS clientId, c.code AS clientCode, c.name AS clientName, v.name AS divisionName
+         FROM invoices d JOIN clients c ON c.id = d.client_id JOIN divisions v ON v.id = d.division_id
+         WHERE ${unpaidWhere} ORDER BY d.due_date IS NULL, d.due_date ASC, d.id LIMIT 12`,
+      )
+      .bind(divisionId, today),
+    db
+      .prepare(
+        `SELECT CAST(substr(d.doc_date, 6, 2) AS INTEGER) AS m, SUM(${QAR("d.total", "d.currency")}) AS v FROM invoices d
+         WHERE d.is_latest_revision = 1 AND d.status = 'approved' AND substr(d.doc_date, 1, 4) = ?2 AND ${div} GROUP BY m`,
+      )
+      .bind(divisionId, String(year)),
+    db
+      .prepare(
+        `SELECT CAST(substr(d.payment_date, 6, 2) AS INTEGER) AS m, SUM(${QAR("d.amount", "d.currency")}) AS v FROM payments_received d
+         WHERE d.status = 'approved' AND COALESCE(d.cheque_status, '') <> 'bounced' AND substr(d.payment_date, 1, 4) = ?2 AND ${div} GROUP BY m`,
+      )
+      .bind(divisionId, String(year)),
+    db
+      .prepare(
+        `SELECT CAST(substr(d.doc_date, 1, 4) AS INTEGER) AS y, SUM(${QAR("d.total", "d.currency")}) AS v FROM invoices d
+         WHERE d.is_latest_revision = 1 AND d.status = 'approved' AND ${div} GROUP BY y ORDER BY y DESC LIMIT 6`,
+      )
+      .bind(divisionId),
+    db
+      .prepare(
+        `SELECT CAST(substr(d.payment_date, 1, 4) AS INTEGER) AS y, SUM(${QAR("d.amount", "d.currency")}) AS v FROM payments_received d
+         WHERE d.status = 'approved' AND COALESCE(d.cheque_status, '') <> 'bounced' AND ${div} GROUP BY y ORDER BY y DESC LIMIT 6`,
+      )
+      .bind(divisionId),
+    db
+      .prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(${QAR("d.total", "d.currency")}), 0) AS total FROM estimates d WHERE d.is_latest_revision = 1 AND d.status NOT IN (${done}) AND ${div}`)
+      .bind(divisionId),
+    db
+      .prepare(
+        `SELECT d.id, d.number, d.revision, d.status, d.doc_date AS docDate, d.currency, d.total, d.subject,
+                CAST(julianday(?2) - julianday(d.doc_date) AS INTEGER) AS ageDays, c.id AS clientId, c.code AS clientCode, c.name AS clientName
+         FROM estimates d JOIN clients c ON c.id = d.client_id
+         WHERE d.is_latest_revision = 1 AND d.status NOT IN (${done}) AND ${div} ORDER BY d.doc_date ASC, d.id LIMIT 10`,
+      )
+      .bind(divisionId, today),
+    db
+      .prepare(
+        `SELECT d.id, d.number, d.cheque_number AS chequeNumber, d.cheque_date AS chequeDate, d.amount, d.currency, c.name AS clientName, b.bank_name AS bankName
+         FROM payments_received d JOIN clients c ON c.id = d.client_id JOIN bank_accounts b ON b.id = d.bank_account_id
+         WHERE d.status = 'approved' AND d.cheque_status = 'pending' AND ${div} ORDER BY d.cheque_date LIMIT 20`,
+      )
+      .bind(divisionId),
+  ]);
+  type MV = { m: number; v: number };
+  type YV = { y: number; v: number };
+  const inv = (invMonths?.results ?? []) as MV[];
+  const pay = (payMonths?.results ?? []) as MV[];
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    key: i + 1,
+    invoiced: inv.find((r) => r.m === i + 1)?.v ?? 0,
+    collected: pay.find((r) => r.m === i + 1)?.v ?? 0,
+  }));
+  const iy = (invYears?.results ?? []) as YV[];
+  const py = (payYears?.results ?? []) as YV[];
+  const yearKeys = [...new Set([...iy.map((r) => r.y), ...py.map((r) => r.y), year])].sort((a, b) => a - b).slice(-6);
+  const years = yearKeys.map((y) => ({ key: y, invoiced: iy.find((r) => r.y === y)?.v ?? 0, collected: py.find((r) => r.y === y)?.v ?? 0 }));
+  return c.json({
+    today,
+    year,
+    unpaid: { ...(unpaidKpi?.results?.[0] as object), rows: unpaidList?.results ?? [] },
+    chart: { months, years },
+    estimates: { ...(estKpi?.results?.[0] as object), rows: estList?.results ?? [] },
+    pendingCheques: cheques?.results ?? [],
   });
 });
 
