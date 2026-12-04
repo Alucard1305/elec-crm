@@ -26,6 +26,7 @@ const TONES: Record<string, Tone> = {
   pending: "warning",
   cleared: "success",
   bounced: "danger",
+  unallocated: "warning",
 };
 
 const toneClass: Record<Tone, string> = {

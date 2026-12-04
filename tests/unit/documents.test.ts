@@ -5,6 +5,7 @@ import type { CurrentUser } from "../../src/shared/types";
 import { autoAllocate, computeTotals, lineTotal, marginBp, paymentStatus } from "../../src/shared/documents";
 import { documents } from "../../src/worker/routes/documents";
 import { approvals } from "../../src/worker/routes/approvals";
+import { money } from "../../src/worker/routes/money";
 import { DocError } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
 
@@ -87,6 +88,7 @@ function setup() {
   });
   app.route("/docs", documents);
   app.route("/", approvals);
+  app.route("/", money);
   app.onError((err, c) => (err instanceof DocError ? c.json({ error: err.message }, err.status) : c.json({ error: String(err) }, 500)));
   const call = async (method: string, path: string, json?: unknown) => {
     const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) }, { DB: d1 } as never);
@@ -184,5 +186,55 @@ describe("sales document workflow", () => {
 
     // The PO cannot be cancelled while invoices use it.
     expect((await call("POST", `/docs/client_po/${po}/action`, { action: "cancel" })).status).toBe(409);
+  });
+});
+
+describe("payments and banks", () => {
+  it("allocates payments to invoices, posts to the bank, and handles cheques", async () => {
+    const { call, raw } = setup();
+    raw.exec(`INSERT INTO bank_accounts (id, division_id, kind, bank_name, account_name, currency, opening_balance) VALUES (1, 2, 'bank', 'QNB', 'Current', 'QAR', 100000), (2, 2, 'cash', 'Cash', 'Petty', 'QAR', 0)`);
+    const inv = async (price: number) => {
+      const id = (await call("POST", "/docs/invoice", { ...estimate, type: "final", lines: [{ description: "Work", unit: "LS", qtyMilli: 1000, unitPrice: price }] })).body.id!;
+      await call("POST", `/docs/invoice/${id}/action`, { action: "approve_now" });
+      return id;
+    };
+    const i1 = await inv(1000000);
+    const i2 = await inv(500000);
+    const open = await call("GET", "/payments/open-invoices?clientId=1");
+    expect((open.body as unknown as unknown[]).length).toBe(2);
+
+    const base = { divisionId: 2, clientId: 1, paymentDate: "2026-12-04", method: "transfer", amount: 1200000, bankAccountId: 1 };
+    // Cannot allocate more than an invoice's balance, nor send a transfer to a cash account.
+    expect((await call("POST", "/payments", { ...base, allocations: [{ invoiceId: i2, amount: 600000 }] })).status).toBe(400);
+    expect((await call("POST", "/payments", { ...base, bankAccountId: 2, allocations: [] })).status).toBe(400);
+
+    const p1 = (await call("POST", "/payments", { ...base, allocations: [{ invoiceId: i1, amount: 1000000 }, { invoiceId: i2, amount: 200000 }] })).body.id!;
+    expect((await call("POST", `/payments/${p1}/action`, { action: "approve_now" })).status).toBe(200);
+    expect(raw.prepare("SELECT number, cheque_status AS c FROM payments_received WHERE id = ?").get(p1)).toEqual({ number: "26-001", c: "cleared" });
+    expect(raw.prepare("SELECT amount_paid AS p, balance AS b, payment_status AS s FROM invoices WHERE id = ?").get(i1)).toEqual({ p: 1000000, b: 0, s: "paid" });
+    expect(raw.prepare("SELECT amount_paid AS p, balance AS b, payment_status AS s FROM invoices WHERE id = ?").get(i2)).toEqual({ p: 200000, b: 300000, s: "partially_paid" });
+    const bank = await call("GET", "/banks/1");
+    expect((bank.body.account as { balance: number }).balance).toBe(1300000);
+    // A paid invoice cannot be cancelled.
+    expect((await call("POST", `/docs/invoice/${i1}/action`, { action: "cancel" })).status).toBe(409);
+
+    // Post-dated cheque: counts on the invoice, reaches the bank only when cleared; bounced reverses it.
+    const p2 = (await call("POST", "/payments", { ...base, method: "cheque", chequeNumber: "000123", chequeDate: "2027-01-15", amount: 300000, allocations: [{ invoiceId: i2, amount: 300000 }] })).body.id!;
+    await call("POST", `/payments/${p2}/action`, { action: "approve_now" });
+    expect(raw.prepare("SELECT balance AS b FROM invoices WHERE id = ?").get(i2)).toEqual({ b: 0 });
+    expect(((await call("GET", "/banks/1")).body.account as { balance: number }).balance).toBe(1300000);
+    await call("POST", `/payments/${p2}/action`, { action: "bounce" });
+    expect(raw.prepare("SELECT balance AS b, payment_status AS s FROM invoices WHERE id = ?").get(i2)).toEqual({ b: 300000, s: "partially_paid" });
+
+    // Cancelling the first payment re-opens the invoices and removes the bank entry.
+    await call("POST", `/payments/${p1}/action`, { action: "cancel" });
+    expect(raw.prepare("SELECT balance AS b FROM invoices WHERE id = ?").get(i1)).toEqual({ b: 1000000 });
+    expect(((await call("GET", "/banks/1")).body.account as { balance: number }).balance).toBe(100000);
+
+    // Transfer between accounts: two legs, totals unchanged.
+    expect((await call("POST", "/banks/transfer", { fromId: 1, toId: 2, txnDate: "2026-12-04", amount: 50000 })).status).toBe(201);
+    const list = (await call("GET", "/banks")).body as { rows: { id: number; balance: number }[]; totalQar: number };
+    expect(list.rows.find((r) => r.id === 2)!.balance).toBe(50000);
+    expect(list.totalQar).toBe(100000);
   });
 });

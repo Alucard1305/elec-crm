@@ -16,6 +16,7 @@ import { search } from "./routes/search";
 import { documents } from "./routes/documents";
 import { approvals } from "./routes/approvals";
 import { links, publicLinks } from "./routes/links";
+import { money } from "./routes/money";
 import { DocError } from "./lib/documents";
 import { admin } from "./routes/admin";
 import { authPublic, account } from "./routes/auth";
@@ -59,6 +60,7 @@ app.route("/search", search);
 app.route("/docs", documents);
 app.route("/", approvals);
 app.route("/", links);
+app.route("/", money);
 app.route("/admin", admin);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { ProjectFormDialog } from "./projects";
 import { ClientDeleteCard, ClientEditDialog, ContactDialog, NewClientDialog, type ContactRow } from "./client-edit";
-import { Building2, FolderKanban, UserRound, Wallet, Plus } from "lucide-react";
+import { Building2, FolderKanban, UserRound, Plus } from "lucide-react";
 import type { ActivityItem, ClientListRow } from "@shared/types";
 import { formatAppDate, formatMoney } from "@shared/format";
 import { api } from "@/lib/api";
@@ -17,6 +17,7 @@ import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
 import { DocRelatedList } from "./documents";
+import { PaymentsRelated } from "./payments";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 
@@ -243,7 +244,7 @@ export function ClientRecordPage() {
           <DocRelatedList type="client_po" filter={{ clientId: c.id }} />
           <DocRelatedList type="invoice" filter={{ clientId: c.id }} />
           <DocRelatedList type="delivery_note" filter={{ clientId: c.id }} />
-          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive with the Banks step of Phase 2." />
+          <PaymentsRelated clientId={c.id} />
         </>
       }
     />

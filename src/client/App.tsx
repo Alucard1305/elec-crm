@@ -15,11 +15,13 @@ import { SupplierRecordPage, SuppliersListPage } from "@/pages/suppliers";
 import { LoginPage } from "@/pages/login";
 import { DocEditorPage, DocListPage, DocRecordPage } from "@/pages/documents";
 import { ApprovalsPage } from "@/pages/approvals";
+import { PaymentEditorPage, PaymentRecordPage, PaymentsListPage } from "@/pages/payments";
+import { BankRecordPage, BanksPage } from "@/pages/banks";
 import { PublicDocPage } from "@/pages/public-doc";
 import { SALES_DOCS } from "@shared/documents";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
 
-const BUILT = new Set(["home", "clients", "projects", "products", "suppliers", "admin", "estimates", "client_pos", "invoices", "delivery_notes"]);
+const BUILT = new Set(["home", "clients", "projects", "products", "suppliers", "admin", "estimates", "client_pos", "invoices", "delivery_notes", "payments", "banks"]);
 
 export function App() {
   // Secure document links open without logging in.
@@ -59,6 +61,12 @@ function SignedInApp() {
               <Route key={`${cfg.type}-rec`} path={`${cfg.path.slice(1)}/:id`} element={<DocRecordPage type={cfg.type} />} />,
               <Route key={`${cfg.type}-edit`} path={`${cfg.path.slice(1)}/:id/edit`} element={<DocEditorPage type={cfg.type} />} />,
             ])}
+            <Route path="payments" element={<PaymentsListPage />} />
+            <Route path="payments/new" element={<PaymentEditorPage key="new" />} />
+            <Route path="payments/:id" element={<PaymentRecordPage />} />
+            <Route path="payments/:id/edit" element={<PaymentEditorPage />} />
+            <Route path="banks" element={<BanksPage />} />
+            <Route path="banks/:id" element={<BankRecordPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="admin" element={<AdminPage />} />
             <Route path="admin/users" element={<UserAccessPage />} />

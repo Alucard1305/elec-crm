@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, Pencil, Plus, Wallet, Scale } from "lucide-react";
+import { FolderKanban, Pencil, Plus, Scale } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES } from "@shared/entities";
 import { formatAppDate } from "@shared/format";
@@ -14,12 +14,12 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Spinner, ErrorState } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
-import { RelatedList } from "@/components/record/related-list";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
 import { DocRelatedList } from "./documents";
+import { PaymentsRelated } from "./payments";
 
 export interface ProjectListRow {
   id: number;
@@ -268,7 +268,7 @@ export function ProjectRecordPage() {
           <DocRelatedList type="client_po" filter={{ projectId: p.id }} />
           <DocRelatedList type="invoice" filter={{ projectId: p.id }} newHref={`/invoices/new?projectId=${p.id}`} />
           <DocRelatedList type="delivery_note" filter={{ projectId: p.id }} />
-          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive with the Banks step of Phase 2." />
+          <PaymentsRelated projectId={p.id} />
         </>
       }
     />
