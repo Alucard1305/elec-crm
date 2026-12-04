@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatAppDateTime } from "@shared/format";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Bell, Menu, X } from "lucide-react";
@@ -23,19 +24,67 @@ function initials(name: string | null, email: string) {
     .join("");
 }
 
+interface NotificationRow {
+  id: number;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: number | null;
+  at: number;
+}
+
 function NotificationsBell() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
   const { data } = useQuery({ queryKey: ["notifications-count"], queryFn: () => api<{ unread: number }>("/notifications/count"), refetchInterval: 60_000 });
+  const list = useQuery({ queryKey: ["notifications"], queryFn: () => api<{ rows: NotificationRow[] }>("/notifications"), enabled: open });
   const unread = data?.unread ?? 0;
+  const markRead = async (id?: number) => {
+    await api("/notifications/read", { method: "POST", json: id ? { id } : {} });
+    await qc.invalidateQueries({ queryKey: ["notifications-count"] });
+    await qc.invalidateQueries({ queryKey: ["notifications"] });
+  };
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="relative grid size-9 place-items-center rounded text-ink-2 hover:bg-black/5" aria-label={`${t("notifications.title")} (${unread})`}>
+    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger className="relative grid size-9 place-items-center rounded text-ink-2 hover:bg-black/5" aria-label={`${t("notifications.title")} (${unread})`} data-testid="notifications">
         <Bell className="size-5" />
         {unread > 0 && <span className="absolute end-1 top-1 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{unread}</span>}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-72 rounded-[var(--radius-card)] bg-card p-3 shadow-[var(--shadow-pop)]">
-          <p className="mb-2 font-semibold">{t("notifications.title")}</p>
-          <p className="text-muted">{t("notifications.empty")}</p>
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-[var(--radius-card)] bg-card py-2 shadow-[var(--shadow-pop)]">
+          <div className="flex items-center px-3 pb-2">
+            <p className="flex-1 font-semibold">{t("notifications.title")}</p>
+            {unread > 0 && (
+              <button className="text-xs text-info hover:underline" onClick={() => void markRead()}>
+                Mark all read
+              </button>
+            )}
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            {!list.data?.rows.length ? (
+              <p className="px-3 pb-2 text-muted">{list.isLoading ? t("app.loading") : t("notifications.empty")}</p>
+            ) : (
+              list.data.rows.map((n) => (
+                <DropdownMenu.Item
+                  key={n.id}
+                  onSelect={() => {
+                    if (!n.readAt) void markRead(n.id);
+                    if (n.link) navigate(n.link);
+                  }}
+                  className={cn("block cursor-pointer border-s-4 px-3 py-2 outline-none data-[highlighted]:bg-hover", n.readAt ? "border-transparent" : "border-info")}
+                >
+                  <p className={cn("text-sm", !n.readAt && "font-semibold")}>{n.title}</p>
+                  {n.body && <p className="line-clamp-2 text-xs text-muted">{n.body}</p>}
+                  <p className="text-[11px] text-muted">{formatAppDateTime(n.at)}</p>
+                </DropdownMenu.Item>
+              ))
+            )}
+          </div>
+          <DropdownMenu.Item onSelect={() => navigate("/approvals")} className="mt-1 block cursor-pointer border-t border-line-soft px-3 pt-2 text-center text-sm text-info outline-none data-[highlighted]:underline">
+            Pending approvals
+          </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

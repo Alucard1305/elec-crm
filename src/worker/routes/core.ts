@@ -10,7 +10,7 @@ core.get("/me", (c) => c.json(c.get("user")));
 core.get("/divisions", async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT id, slug, name, legal_name AS legalName, tagline, activity_line AS activityLine, address, po_box AS poBox,
-            city, phone, email, website, cr_number AS crNumber, logo_key AS logoKey, primary_color AS primaryColor,
+            city, country, phone, email, website, cr_number AS crNumber, vat_number AS vatNumber, logo_key AS logoKey, stamp_key AS stampKey, footer_text AS footerText, primary_color AS primaryColor,
             accent_color AS accentColor, is_group AS isGroup, sort_order AS sortOrder
      FROM divisions WHERE status = 'active' ORDER BY sort_order, id`,
   ).all<Omit<Division, "isGroup"> & { isGroup: number }>();

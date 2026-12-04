@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, FolderKanban, Pencil, Plus, Receipt, Truck, Wallet, ClipboardList, Scale } from "lucide-react";
+import { FolderKanban, Pencil, Plus, Wallet, Scale } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES } from "@shared/entities";
 import { formatAppDate } from "@shared/format";
@@ -19,6 +19,7 @@ import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
+import { DocRelatedList } from "./documents";
 
 export interface ProjectListRow {
   id: number;
@@ -70,10 +71,13 @@ export function ProjectFormDialog({
   project,
   preset,
   onClose,
+  onCreated,
 }: {
   project?: Record<string, unknown> & { id: number };
-  preset?: { clientId: number; clientLabel: string };
+  preset?: { clientId: number; clientLabel: string; divisionId?: number | null };
   onClose: () => void;
+  /** Called with the new project's id instead of opening the project page. */
+  onCreated?: (id: number) => void;
 }) {
   const { divisions, division } = useSession();
   const qc = useQueryClient();
@@ -87,7 +91,7 @@ export function ProjectFormDialog({
   });
   const initial = project ?? {
     clientId: preset?.clientId ?? null,
-    divisionId: division?.id ?? null,
+    divisionId: preset?.divisionId ?? division?.id ?? null,
   };
   const label = project ? `${project.client_code} · ${project.client_name}` : preset?.clientLabel;
   return (
@@ -124,7 +128,8 @@ export function ProjectFormDialog({
         } else {
           const r = await api<{ id: number }>("/projects", { method: "POST", json });
           await qc.invalidateQueries({ queryKey: ["client"] });
-          navigate(`/projects/${r.id}`);
+          if (onCreated) onCreated(r.id);
+          else navigate(`/projects/${r.id}`);
         }
         await qc.invalidateQueries({ queryKey: ["projects"] });
       }}
@@ -182,6 +187,7 @@ interface ProjectDetail {
 
 export function ProjectRecordPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user, divisions } = useSession();
   const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["project", id], queryFn: () => api<ProjectDetail>(`/projects/${id}`) });
@@ -206,7 +212,7 @@ export function ProjectRecordPage() {
                   <Pencil /> Edit
                 </Button>
               )}
-              <Button variant="brand" disabled title="Arrives in Phase 2">
+              <Button variant="brand" onClick={() => navigate(`/estimates/new?projectId=${p.id}`)} data-testid="project-new-estimate">
                 New estimate
               </Button>
             </>
@@ -258,11 +264,11 @@ export function ProjectRecordPage() {
       }
       side={
         <>
-          <RelatedList icon={<FileText />} title="Estimates" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Estimates arrive in Phase 2." />
-          <RelatedList icon={<ClipboardList />} title="Client POs" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Client POs arrive in Phase 2." />
-          <RelatedList icon={<Receipt />} title="Invoices" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Invoices arrive in Phase 2." />
-          <RelatedList icon={<Truck />} title="Delivery notes" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Delivery notes arrive in Phase 2." />
-          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive in Phase 2." />
+          <DocRelatedList type="estimate" filter={{ projectId: p.id }} newHref={`/estimates/new?projectId=${p.id}`} />
+          <DocRelatedList type="client_po" filter={{ projectId: p.id }} />
+          <DocRelatedList type="invoice" filter={{ projectId: p.id }} newHref={`/invoices/new?projectId=${p.id}`} />
+          <DocRelatedList type="delivery_note" filter={{ projectId: p.id }} />
+          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive with the Banks step of Phase 2." />
         </>
       }
     />

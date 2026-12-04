@@ -156,6 +156,11 @@ documents.get("/:type/prefill", async (c) => {
   let clientId = Number(q.clientId) || null;
   const out: Record<string, unknown> = { docDate: today, lines: [], links: {} };
   let src: DocRow | null = null;
+  const copy = q.copyOf ? await getDoc(db, type, Number(q.copyOf)) : null;
+  if (copy) {
+    projectId = copy.project_id;
+    clientId = copy.client_id;
+  }
   if (source) {
     src = await getDoc(db, source, sourceId);
     if (!src) return c.json({ error: "Source document not found" }, 404);
@@ -203,6 +208,25 @@ documents.get("/:type/prefill", async (c) => {
   }
   if (type === "invoice") out.dueDate = dueFromTerms(today, out.paymentTerms as string | null);
   if (src && source) Object.assign(out, await convertLines(db, source, src, type, q.invoiceType ?? "final", Number(q.percentBp) || 0));
+  if (copy) {
+    const cfg = SALES_DOCS[type];
+    Object.assign(out, {
+      divisionId: copy.division_id,
+      contactId: copy.contact_id,
+      currency: copy.currency,
+      subject: copy.subject,
+      paymentTerms: copy.payment_terms,
+      notes: copy.notes,
+      deliveryTerms: copy.delivery_terms,
+      type: copy.type,
+      discountAmount: copy.discount_amount,
+      vatBp: copy.vat_bp,
+      retentionBp: copy.retention_bp,
+      total: type === "client_po" ? copy.total : undefined,
+      lines: cfg.linesTable ? await sourceLines(db, type, copy.id) : [],
+      sourceLabel: `a copy of ${cfg.label.toLowerCase()} ${docLabel(copy)}`,
+    });
+  }
   return c.json(out);
 });
 
@@ -236,7 +260,7 @@ async function estimateOfPo(db: D1Database, po: DocRow): Promise<DocRow | null> 
 }
 
 async function convertLines(db: D1Database, from: SalesDocType, src: DocRow, to: SalesDocType, invoiceType: string, percentBp: number) {
-  const label = `${SALES_DOCS[from].label.toLowerCase()} ${docLabel(src)}`;
+  const label = from === "client_po" ? `your PO no. ${src.client_po_number}` : `our ${SALES_DOCS[from].label.toLowerCase()} ${docLabel(src)}`;
   const links: Record<string, number> = {};
   const extra: Record<string, unknown> = {};
   let lines: Line[] = [];
@@ -464,6 +488,7 @@ function relatedQueries(db: D1Database, type: SalesDocType, doc: DocRow): { key:
         { key: "deliveryNotes", stmt: dns("invoice_id IN (SELECT id FROM invoices WHERE revision_group_id = ?1)", group) },
         { key: "estimate", stmt: db.prepare("SELECT id, number, revision, status FROM estimates WHERE id = ?1").bind(Number(doc.estimate_id) || 0) },
         { key: "clientPo", stmt: db.prepare("SELECT id, number, revision, status, client_po_number AS clientPoNumber FROM client_purchase_orders WHERE id = ?1").bind(Number(doc.client_po_id) || 0) },
+        { key: "banks", stmt: bankDetailsStatement(db, doc.division_id) },
       ];
     default:
       return [
@@ -471,6 +496,13 @@ function relatedQueries(db: D1Database, type: SalesDocType, doc: DocRow): { key:
         { key: "invoice", stmt: db.prepare("SELECT id, number, revision, status FROM invoices WHERE id = ?1").bind(Number(doc.invoice_id) || 0) },
       ];
   }
+}
+
+/** Bank accounts printed on invoices as payment instructions. */
+export function bankDetailsStatement(db: D1Database, divisionId: number) {
+  return db
+    .prepare("SELECT id, bank_name AS bankName, account_name AS accountName, account_number AS accountNumber, iban, swift, currency FROM bank_accounts WHERE division_id = ?1 AND show_on_documents = 1 AND status = 'active' AND kind = 'bank' ORDER BY id")
+    .bind(divisionId);
 }
 
 /** Projects of a client, for the document form (project is required on every document). */

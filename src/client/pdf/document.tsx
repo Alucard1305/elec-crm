@@ -1,0 +1,318 @@
+/**
+ * A4 document PDFs (SPEC §8), drawn in the browser with @react-pdf/renderer.
+ * Modelled on the current documents (docs/assets): framed title box, info block, recipient box,
+ * full-height lines table, totals box, stamp only when approved, DRAFT watermark otherwise,
+ * division activity line and footer band.
+ */
+import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { formatDocDate, formatMoney, formatPercent, formatQty } from "@shared/format";
+
+export interface PdfLine {
+  code: string | null;
+  description: string;
+  unit: string;
+  qtyMilli: number;
+  unitPrice: number;
+  discountBp: number;
+  lineTotal: number;
+}
+
+export interface PdfDivision {
+  name: string;
+  legalName: string;
+  tagline: string | null;
+  activityLine: string | null;
+  address: string | null;
+  poBox: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  crNumber: string | null;
+  logoUrl: string | null;
+  stampUrl: string | null;
+  certUrl: string | null;
+  primaryColor: string;
+  accentColor: string;
+}
+
+export interface PdfData {
+  kind: "estimate" | "client_po" | "invoice" | "delivery_note";
+  title: string;
+  number: string | null;
+  revision: number;
+  approved: boolean;
+  docDate: string;
+  infoRows: [string, string][];
+  client: { code: string; name: string; address: string | null; poBox: string | null; city: string | null; country: string | null };
+  attention: string | null;
+  currency: string;
+  prices: boolean;
+  lines: PdfLine[];
+  totals: { label: string; value: number; strong?: boolean }[];
+  notes: string[];
+  bottomNote: string | null;
+  banks: { bankName: string; accountName: string; accountNumber: string | null; iban: string | null; swift: string | null; currency: string }[];
+  signatureBoxes: boolean;
+  division: PdfDivision;
+}
+
+const INK = "#1a1a1a";
+const LINE = "#555555";
+
+const s = StyleSheet.create({
+  page: { paddingTop: 28, paddingHorizontal: 30, paddingBottom: 92, fontSize: 8.5, fontFamily: "Helvetica", color: INK },
+  row: { flexDirection: "row" },
+  titleBox: {
+    borderWidth: 1,
+    borderColor: LINE,
+    borderRadius: 6,
+    backgroundColor: "#f1f1f1",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "baseline",
+  },
+  title: { fontSize: 14, fontFamily: "Helvetica-Bold" },
+  info: { borderWidth: 0.75, borderColor: LINE, width: 250 },
+  infoRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: LINE, minHeight: 13 },
+  infoLabel: { width: 52, paddingHorizontal: 3, paddingVertical: 2, fontFamily: "Helvetica-Bold", fontSize: 7.5 },
+  infoValue: { flex: 1, paddingHorizontal: 3, paddingVertical: 2, fontSize: 7.5 },
+  recipient: { borderWidth: 0.75, borderColor: LINE, borderRadius: 6, backgroundColor: "#f6f6f6", padding: 8, width: 230, minHeight: 92 },
+  th: { fontSize: 7.5, paddingVertical: 4, paddingHorizontal: 3 },
+  td: { paddingVertical: 3, paddingHorizontal: 3, fontSize: 8 },
+  num: { textAlign: "right" },
+  totalsBox: { borderWidth: 0.75, borderColor: LINE, borderRadius: 6, backgroundColor: "#f6f6f6", paddingVertical: 4, paddingHorizontal: 10, width: 210 },
+  watermark: {
+    position: "absolute",
+    top: 330,
+    left: 40,
+    fontSize: 62,
+    color: "#d0021b",
+    opacity: 0.13,
+    fontFamily: "Helvetica-Bold",
+    transform: "rotate(-35deg)",
+  },
+  footer: { position: "absolute", left: 30, right: 30, bottom: 20 },
+});
+
+/** Column widths (points) of the lines table; description takes the rest. */
+function columns(prices: boolean) {
+  return prices
+    ? [
+        { key: "ref", label: "Ref", w: 24, align: "center" as const },
+        { key: "code", label: "Code", w: 62 },
+        { key: "desc", label: "Description", w: 0 },
+        { key: "unit", label: "Unit", w: 34, align: "center" as const },
+        { key: "qty", label: "Qty", w: 36, align: "right" as const },
+        { key: "price", label: "Unit", w: 66, align: "right" as const },
+        { key: "total", label: "Total", w: 74, align: "right" as const },
+      ]
+    : [
+        { key: "ref", label: "Ref", w: 24, align: "center" as const },
+        { key: "code", label: "Code", w: 80 },
+        { key: "desc", label: "Description", w: 0 },
+        { key: "unit", label: "Unit", w: 50, align: "center" as const },
+        { key: "qty", label: "Qty", w: 60, align: "right" as const },
+      ];
+}
+
+function Header({ d }: { d: PdfData }) {
+  const div = d.division;
+  return (
+    <View>
+      <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
+        <View style={{ paddingTop: 18 }}>
+          <View style={s.titleBox}>
+            <Text style={s.title}>
+              {d.title} # {d.number ?? "DRAFT"}
+            </Text>
+          </View>
+        </View>
+        <View style={{ alignItems: "flex-end", width: 200 }}>
+          {div.logoUrl ? <Image src={div.logoUrl} style={{ maxHeight: 58, maxWidth: 200, objectFit: "contain" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
+        </View>
+      </View>
+      <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start", marginTop: 14 }]}>
+        <View style={s.info}>
+          <View style={s.infoRow}>
+            <Text style={s.infoLabel}>Date</Text>
+            <Text style={s.infoValue}>{formatDocDate(d.docDate)}</Text>
+            <Text style={{ width: 50, paddingVertical: 2, fontSize: 7.5 }}>REV. {d.revision}</Text>
+          </View>
+          {d.infoRows.map(([k, v]) => (
+            <View key={k} style={s.infoRow}>
+              <Text style={s.infoLabel}>{k}</Text>
+              <Text style={s.infoValue}>{v}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={s.recipient}>
+          <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 10, marginBottom: 6 }}>{d.client.name}</Text>
+          {d.client.address ? <Text>{d.client.address}</Text> : null}
+          {d.client.poBox ? <Text style={{ marginTop: 2 }}>PO Box {d.client.poBox}</Text> : null}
+          <Text style={{ fontFamily: "Helvetica-Bold", marginTop: 2 }}>{[d.client.city, d.client.country].filter(Boolean).join(" - ").toUpperCase()}</Text>
+          <View style={[s.row, { marginTop: 6, justifyContent: "space-between" }]}>
+            <Text style={{ fontSize: 7.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
+            <Text style={{ fontSize: 7.5 }}>{d.client.code}</Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function LinesTable({ d }: { d: PdfData }) {
+  const cols = columns(d.prices);
+  const cell = (c: (typeof cols)[number]) => [s.td, c.w ? { width: c.w } : { flex: 1 }, c.align === "right" ? s.num : c.align === "center" ? { textAlign: "center" as const } : {}];
+  return (
+    <View style={{ marginTop: 12, flexGrow: 1 }}>
+      <View style={[s.row, { borderWidth: 0.75, borderColor: LINE, borderRadius: 4 }]} fixed>
+        {cols.map((c) => (
+          <Text key={c.key} style={[...cell(c), s.th]}>
+            {c.label}
+            {(c.key === "price" || c.key === "total") && ` ${d.currency}`}
+          </Text>
+        ))}
+      </View>
+      <View style={{ flexGrow: 1, borderWidth: 0.75, borderColor: LINE, marginTop: 3, position: "relative" }}>
+        {/* Full-height column lines, as on the current documents. */}
+        {cols.slice(0, -1).map((c, i) => {
+          const left = cols.slice(0, i + 1).reduce((x, cc) => x + (cc.w || 0), 0);
+          if (cols.slice(0, i + 1).some((cc) => !cc.w)) return null;
+          return <View key={c.key} style={{ position: "absolute", top: 0, bottom: 0, left, borderLeftWidth: 0.5, borderLeftColor: LINE }} />;
+        })}
+        {cols
+          .slice()
+          .reverse()
+          .slice(0, -1)
+          .map((c, i) => {
+            const right = cols.slice(cols.length - 1 - i).reduce((x, cc) => x + (cc.w || 0), 0);
+            if (cols.slice(cols.length - 1 - i).some((cc) => !cc.w)) return null;
+            return <View key={`r${c.key}`} style={{ position: "absolute", top: 0, bottom: 0, right, borderRightWidth: 0.5, borderRightColor: LINE }} />;
+          })}
+        {d.lines.map((l, i) => (
+          <View key={i} style={s.row} wrap={false}>
+            {cols.map((c) => {
+              let v = "";
+              if (c.key === "ref") v = String(i + 1);
+              else if (c.key === "code") v = l.code ?? "";
+              else if (c.key === "desc") v = l.description + (l.discountBp ? `\n(discount ${formatPercent(l.discountBp)})` : "");
+              else if (c.key === "unit") v = l.unit;
+              else if (c.key === "qty") v = formatQty(l.qtyMilli);
+              else if (c.key === "price") v = formatMoney(l.unitPrice);
+              else if (c.key === "total") v = formatMoney(l.lineTotal);
+              return (
+                <Text key={c.key} style={[...cell(c), c.key === "total" ? { fontFamily: "Helvetica-Bold" } : {}]}>
+                  {v}
+                </Text>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Bottom({ d }: { d: PdfData }) {
+  const div = d.division;
+  return (
+    <View wrap={false} style={{ marginTop: 6 }}>
+      {d.approved && <Text style={{ fontSize: 7, fontFamily: "Helvetica-Oblique", marginBottom: 4 }}>This document is electronically signed and is valid without a handwritten signature.</Text>}
+      <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
+        <View style={{ flex: 1, paddingRight: 10 }}>
+          {d.notes.map((n, i) => (
+            <Text key={i} style={{ marginBottom: 3 }}>
+              {n}
+            </Text>
+          ))}
+          {d.banks.length > 0 && (
+            <View style={{ marginTop: 4 }}>
+              <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 7.5 }}>Bank details</Text>
+              {d.banks.map((b, i) => (
+                <Text key={i} style={{ fontSize: 7.5 }}>
+                  {[b.bankName, b.accountName, b.accountNumber && `A/C ${b.accountNumber}`, b.iban && `IBAN ${b.iban}`, b.swift && `SWIFT ${b.swift}`, b.currency].filter(Boolean).join(" · ")}
+                </Text>
+              ))}
+            </View>
+          )}
+          {d.signatureBoxes && (
+            <View style={[s.row, { marginTop: 10, gap: 10 }]}>
+              {["Received by (name)", "Signature & stamp", "Date"].map((t) => (
+                <View key={t} style={{ flex: 1, borderTopWidth: 0.75, borderTopColor: LINE, paddingTop: 2, marginTop: 26 }}>
+                  <Text style={{ fontSize: 7 }}>{t}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+        {d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginRight: 6 }} /> : null}
+        {d.prices && d.totals.length > 0 && (
+          <View style={s.totalsBox}>
+            {d.totals.map((t) => (
+              <View key={t.label} style={[s.row, { justifyContent: "space-between", paddingVertical: 2 }, t.strong && d.totals.length > 1 ? { borderTopWidth: 0.5, borderTopColor: LINE, marginTop: 2, paddingTop: 4 } : {}]}>
+                <Text style={t.strong ? { fontSize: 10 } : {}}>{t.label}</Text>
+                <Text style={[s.num, t.strong ? { fontSize: 11, fontFamily: "Helvetica-Bold" } : {}]}>{formatMoney(t.value)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+      {d.bottomNote && <Text style={{ marginTop: 6 }}>Note: {d.bottomNote}</Text>}
+    </View>
+  );
+}
+
+function Footer({ d }: { d: PdfData }) {
+  const div = d.division;
+  const contact = [
+    [div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "),
+    div.poBox && `PO Box ${div.poBox}`,
+    div.phone && `T. ${div.phone}`,
+    div.email,
+    div.crNumber && `CR ${div.crNumber}`,
+  ]
+    .filter(Boolean)
+    .join(" - ");
+  return (
+    <View style={s.footer} fixed>
+      {div.activityLine ? <Text style={{ textAlign: "center", fontFamily: "Helvetica-BoldOblique", fontSize: 7.5, marginBottom: 4 }}>{div.activityLine}</Text> : null}
+      <View style={[s.row, { alignItems: "center" }]}>
+        <View style={{ flex: 1, backgroundColor: div.accentColor, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
+          <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5, color: readable(div.accentColor) }}>{div.legalName.toUpperCase()}</Text>
+          <Text style={{ textAlign: "center", fontSize: 7, color: readable(div.accentColor) }}>{contact}</Text>
+        </View>
+        {div.certUrl ? <Image src={div.certUrl} style={{ width: 62, marginLeft: 6 }} /> : null}
+      </View>
+      <Text style={{ textAlign: "right", fontSize: 6.5, color: "#777", marginTop: 2 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
+    </View>
+  );
+}
+
+/** Black or white text, whichever reads better on the band color. */
+function readable(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return INK;
+  const n = parseInt(m[1]!, 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? INK : "#ffffff";
+}
+
+export function DocumentPdf({ d }: { d: PdfData }) {
+  return (
+    <Document title={`${d.title} ${d.number ?? "DRAFT"}${d.revision ? ` REV. ${d.revision}` : ""}`} author={d.division.legalName} creator="Elec Qatar CRM">
+      <Page size="A4" style={s.page}>
+        {!d.approved && (
+          <Text style={s.watermark} fixed>
+            DRAFT – NOT VALID
+          </Text>
+        )}
+        <Header d={d} />
+        <LinesTable d={d} />
+        <Bottom d={d} />
+        <Footer d={d} />
+      </Page>
+    </Document>
+  );
+}

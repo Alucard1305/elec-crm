@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { ProjectFormDialog } from "./projects";
 import { ClientDeleteCard, ClientEditDialog, ContactDialog, NewClientDialog, type ContactRow } from "./client-edit";
-import { Building2, FolderKanban, Receipt, UserRound, FileText, Wallet, Plus } from "lucide-react";
+import { Building2, FolderKanban, UserRound, Wallet, Plus } from "lucide-react";
 import type { ActivityItem, ClientListRow } from "@shared/types";
 import { formatAppDate, formatMoney } from "@shared/format";
 import { api } from "@/lib/api";
@@ -16,6 +16,7 @@ import { Spinner, ErrorState } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
+import { DocRelatedList } from "./documents";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 
@@ -89,8 +90,16 @@ interface ClientDetail {
 }
 
 /** Client record page: shows the shared record-page components. The full Client 360° page arrives in Phase 1. */
+/** Open balance of all approved invoices of a client. */
+function ClientBalance({ clientId }: { clientId: number }) {
+  const q = useQuery({ queryKey: ["docs-invoice", "balance", clientId], queryFn: () => api<{ sums: { balance?: number } }>(`/docs/invoice?clientId=${clientId}&view=unpaid&pageSize=1`) });
+  const b = q.data?.sums.balance ?? 0;
+  return <span className={b > 0 ? "font-semibold text-danger" : ""}>{q.isLoading ? "…" : `QAR ${formatMoney(b)}`}</span>;
+}
+
 export function ClientRecordPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useSession();
   const canEdit = usePermission("clients") === "edit";
   const [editing, setEditing] = useState(false);
@@ -116,7 +125,7 @@ export function ClientRecordPage() {
                   <Pencil /> Edit
                 </Button>
               )}
-              <Button variant="brand" disabled title="Arrives in Phase 2">
+              <Button variant="brand" onClick={() => navigate(`/estimates/new?clientId=${c.id}`)} data-testid="client-new-estimate">
                 New estimate
               </Button>
             </>
@@ -127,7 +136,7 @@ export function ClientRecordPage() {
             { label: "Primary contact", value: primary ? `${primary.title ?? ""} ${primary.name}`.trim() : null },
             { label: "Phone", value: c.phone },
             { label: "Credit limit", value: c.credit_limit !== null ? `${c.currency} ${formatMoney(Number(c.credit_limit))}` : null },
-            { label: "Balance due", value: <span className="text-muted">From Phase 2</span> },
+            { label: "Balance due", value: <ClientBalance clientId={c.id} /> },
           ]}
         />
       }
@@ -230,9 +239,11 @@ export function ClientRecordPage() {
               </Link>
             )}
           />
-          <RelatedList icon={<FileText />} title="Estimates" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Estimates arrive in Phase 2." />
-          <RelatedList icon={<Receipt />} title="Invoices" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Invoices arrive in Phase 2." />
-          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive in Phase 2." />
+          <DocRelatedList type="estimate" filter={{ clientId: c.id }} newHref={`/estimates/new?clientId=${c.id}`} />
+          <DocRelatedList type="client_po" filter={{ clientId: c.id }} />
+          <DocRelatedList type="invoice" filter={{ clientId: c.id }} />
+          <DocRelatedList type="delivery_note" filter={{ clientId: c.id }} />
+          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive with the Banks step of Phase 2." />
         </>
       }
     />

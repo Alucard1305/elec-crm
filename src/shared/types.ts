@@ -14,7 +14,11 @@ export interface Division {
   email: string | null;
   website: string | null;
   crNumber: string | null;
+  vatNumber?: string | null;
+  country?: string | null;
   logoKey: string | null;
+  stampKey?: string | null;
+  footerText?: string | null;
   primaryColor: string;
   accentColor: string;
   isGroup: boolean;

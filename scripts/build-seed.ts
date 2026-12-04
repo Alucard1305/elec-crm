@@ -43,7 +43,7 @@ out.push(
       id: 2, slug: "eq-technical", name: "EQ Technical", legal_name: "E Q Technical Maintenance Trading and Contracting W.L.L.",
       tagline: "Maintenance, Trading & Contracting", activity_line: ACTIVITY, address: ADDRESS, city: "Doha", country: "Qatar",
       phone: "+974 7766 5980", email: "info@eq-technical.com", cr_number: "251720",
-      logo_key: "/brand/logo-eq-technical.png", primary_color: "#1A1A1A", accent_color: "#F2E030", sort_order: 2, is_group: 0,
+      logo_key: "/brand/logo-eq-technical.png", stamp_key: "/brand/stamp-eq-technical.png", primary_color: "#1A1A1A", accent_color: "#F2E030", sort_order: 2, is_group: 0,
       default_payment_terms: "CASH",
     },
     {
@@ -51,7 +51,7 @@ out.push(
       activity_line: "SWIMMING POOLS, FOUNTAINS - SAUNA, SPA, STEAM ROOMS - REVERSE OSMOSIS - CIVIL, MEP & POOLS",
       address: "Mamoura Plaza, 2F", po_box: "31584", city: "Doha", country: "Qatar", phone: "4001 3604",
       email: "info@carlenpools.com", cr_number: "174919",
-      logo_key: "/brand/logo-carlen.png", primary_color: "#3A2E73", accent_color: "#1BA3E0", sort_order: 3, is_group: 0,
+      logo_key: "/brand/logo-carlen.png", stamp_key: "/brand/stamp-carlen.png", primary_color: "#3A2E73", accent_color: "#1BA3E0", sort_order: 3, is_group: 0,
       default_payment_terms: "14 DAYS",
     },
     {

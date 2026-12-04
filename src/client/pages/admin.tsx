@@ -16,6 +16,7 @@ import { EmptyState, Spinner } from "@/components/ui/states";
 import { t } from "@/lib/i18n";
 import { Link } from "react-router-dom";
 import { ExchangeRatesCard } from "./admin-fx";
+import { ApproversCard } from "./admin-approvers";
 
 const DOC_LABELS: Record<(typeof DOC_TYPES)[number], string> = {
   estimate: "Estimate",
@@ -146,7 +147,7 @@ export function AdminPage() {
       <Card className="p-4">
         <p className="text-xs text-muted">Setup</p>
         <h1 className="text-xl font-semibold">Admin</h1>
-        <p className="mt-1 max-w-2xl text-muted">User access, import, divisions, exchange rates and document numbering are available now. Permissions, approvers, email senders and templates are added in Phase 4.</p>
+        <p className="mt-1 max-w-2xl text-muted">User access, approvers, VAT, import, divisions, exchange rates and document numbering. The permissions matrix, email senders and templates come later.</p>
       </Card>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -171,6 +172,8 @@ export function AdminPage() {
         </Card>
       </Link>
       </div>
+
+      <ApproversCard />
 
       <Card>
         <CardHeader icon={<Palette />} title="Divisions" count={divisions.length} />

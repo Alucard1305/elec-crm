@@ -1118,6 +1118,23 @@ export const attachments = sqliteTable(
   (t) => [index("attachments_entity_idx").on(t.entityType, t.entityId), index("attachments_division_idx").on(t.divisionId)],
 );
 
+/** Secure "view the document" links (SPEC §9): a random token opens one approved document without logging in. */
+export const docLinks = sqliteTable(
+  "doc_links",
+  {
+    id: id(),
+    token: text("token").notNull(),
+    docType: text("doc_type").notNull(),
+    docId: integer("doc_id").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    revokedAt: integer("revoked_at"),
+    viewCount: integer("view_count").notNull().default(0),
+    lastViewedAt: integer("last_viewed_at"),
+    ...audit(),
+  },
+  (t) => [uniqueIndex("doc_links_token_uq").on(t.token), index("doc_links_doc_idx").on(t.docType, t.docId)],
+);
+
 /** Every approval action (submit / approve / reject) for any document. */
 export const approvalActions = sqliteTable(
   "approval_actions",

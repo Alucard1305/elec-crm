@@ -15,6 +15,7 @@ import { projects } from "./routes/projects";
 import { search } from "./routes/search";
 import { documents } from "./routes/documents";
 import { approvals } from "./routes/approvals";
+import { links, publicLinks } from "./routes/links";
 import { DocError } from "./lib/documents";
 import { admin } from "./routes/admin";
 import { authPublic, account } from "./routes/auth";
@@ -23,6 +24,7 @@ const app = new Hono<AppEnv>().basePath("/api");
 
 app.get("/health", (c) => c.json({ ok: true }));
 app.route("/auth", authPublic);
+app.route("/public", publicLinks);
 
 // Every other API call needs a signed-in user: password session first, then Cloudflare Access (if switched on).
 app.use("*", async (c, next) => {
@@ -56,6 +58,7 @@ app.route("/projects", projects);
 app.route("/search", search);
 app.route("/docs", documents);
 app.route("/", approvals);
+app.route("/", links);
 app.route("/admin", admin);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

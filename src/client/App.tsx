@@ -13,11 +13,22 @@ import { ProjectRecordPage, ProjectsListPage } from "@/pages/projects";
 import { ProductRecordPage, ProductsListPage } from "@/pages/products";
 import { SupplierRecordPage, SuppliersListPage } from "@/pages/suppliers";
 import { LoginPage } from "@/pages/login";
+import { DocEditorPage, DocListPage, DocRecordPage } from "@/pages/documents";
+import { ApprovalsPage } from "@/pages/approvals";
+import { PublicDocPage } from "@/pages/public-doc";
+import { SALES_DOCS } from "@shared/documents";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
 
-const BUILT = new Set(["home", "clients", "projects", "products", "suppliers", "admin"]);
+const BUILT = new Set(["home", "clients", "projects", "products", "suppliers", "admin", "estimates", "client_pos", "invoices", "delivery_notes"]);
 
 export function App() {
+  // Secure document links open without logging in.
+  const publicToken = /^\/d\/([A-Za-z0-9_-]{20,64})$/.exec(window.location.pathname)?.[1];
+  if (publicToken) return <PublicDocPage token={publicToken} />;
+  return <SignedInApp />;
+}
+
+function SignedInApp() {
   const { me, divisions } = useSessionQueries();
   if (me.isError) {
     const e = me.error;
@@ -42,6 +53,13 @@ export function App() {
             <Route path="products/:id" element={<ProductRecordPage />} />
             <Route path="suppliers" element={<SuppliersListPage />} />
             <Route path="suppliers/:id" element={<SupplierRecordPage />} />
+            {Object.values(SALES_DOCS).map((cfg) => [
+              <Route key={`${cfg.type}-list`} path={cfg.path.slice(1)} element={<DocListPage type={cfg.type} />} />,
+              <Route key={`${cfg.type}-new`} path={`${cfg.path.slice(1)}/new`} element={<DocEditorPage key={`${cfg.type}-new`} type={cfg.type} />} />,
+              <Route key={`${cfg.type}-rec`} path={`${cfg.path.slice(1)}/:id`} element={<DocRecordPage type={cfg.type} />} />,
+              <Route key={`${cfg.type}-edit`} path={`${cfg.path.slice(1)}/:id/edit`} element={<DocEditorPage type={cfg.type} />} />,
+            ])}
+            <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="admin" element={<AdminPage />} />
             <Route path="admin/users" element={<UserAccessPage />} />
             <Route path="admin/import" element={<ImportPage />} />
