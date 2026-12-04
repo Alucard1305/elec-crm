@@ -74,3 +74,46 @@ admin.post("/exchange-rates", async (c) => {
     .run();
   return c.json({ ok: true }, 201);
 });
+
+/** Approvers per division (SPEC §5: two per division, either can approve; the Super Admin approves everything). */
+admin.get("/approvers", async (c) => {
+  const db = c.env.DB;
+  const [divs, appr, users, vat] = await db.batch([
+    db.prepare("SELECT id, name FROM divisions WHERE status = 'active' ORDER BY sort_order, id"),
+    db.prepare("SELECT division_id AS divisionId, user_id AS userId FROM division_approvers"),
+    db.prepare("SELECT id, name, email, is_super_admin AS isSuperAdmin FROM users WHERE status = 'active' ORDER BY name"),
+    db.prepare("SELECT value FROM settings WHERE key = 'vat_default_bp'"),
+  ]);
+  const map = new Map<number, number[]>();
+  for (const a of (appr?.results ?? []) as { divisionId: number; userId: number }[]) map.set(a.divisionId, [...(map.get(a.divisionId) ?? []), a.userId]);
+  return c.json({
+    divisions: ((divs?.results ?? []) as { id: number; name: string }[]).map((d) => ({ ...d, approverIds: map.get(d.id) ?? [] })),
+    users: users?.results ?? [],
+    vatBp: Number((vat?.results?.[0] as { value: string } | undefined)?.value ?? 0) || 0,
+  });
+});
+
+const approversBody = z.object({ divisionId: z.number().int().positive(), userIds: z.array(z.number().int().positive()).max(4) });
+
+admin.put("/approvers", async (c) => {
+  const b = approversBody.safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ error: "Choose up to four approvers." }, 400);
+  const db = c.env.DB;
+  const userId = c.get("user").id;
+  await db.batch([
+    db.prepare("DELETE FROM division_approvers WHERE division_id = ?1").bind(b.data.divisionId),
+    ...b.data.userIds.map((u) => db.prepare("INSERT INTO division_approvers (division_id, user_id, created_by, updated_by) VALUES (?1, ?2, ?3, ?3)").bind(b.data.divisionId, u, userId)),
+    db.prepare("INSERT INTO audit_log (user_id, division_id, entity_type, entity_id, action, summary) VALUES (?1, ?2, 'division', ?2, 'update', ?3)")
+      .bind(userId, b.data.divisionId, `Approvers set: ${b.data.userIds.length ? b.data.userIds.join(", ") : "none (Super Admins approve)"}`),
+  ]);
+  return c.json({ ok: true });
+});
+
+admin.put("/vat", async (c) => {
+  const b = z.object({ vatBp: z.number().int().min(0).max(10000) }).safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ error: "Enter a VAT rate between 0 and 100%." }, 400);
+  await c.env.DB.prepare("INSERT INTO settings (key, value) VALUES ('vat_default_bp', ?1) ON CONFLICT (key) DO UPDATE SET value = ?1, updated_at = (unixepoch() * 1000)")
+    .bind(String(b.data.vatBp))
+    .run();
+  return c.json({ ok: true });
+});

@@ -13,6 +13,9 @@ import { suppliers } from "./routes/suppliers";
 import { products } from "./routes/products";
 import { projects } from "./routes/projects";
 import { search } from "./routes/search";
+import { documents } from "./routes/documents";
+import { approvals } from "./routes/approvals";
+import { DocError } from "./lib/documents";
 import { admin } from "./routes/admin";
 import { authPublic, account } from "./routes/auth";
 
@@ -51,10 +54,13 @@ app.route("/suppliers", suppliers);
 app.route("/products", products);
 app.route("/projects", projects);
 app.route("/search", search);
+app.route("/docs", documents);
+app.route("/", approvals);
 app.route("/admin", admin);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 app.onError((err, c) => {
+  if (err instanceof DocError) return c.json({ error: err.message }, err.status);
   console.error(err);
   return c.json({ error: "Something went wrong. Please try again." }, 500);
 });

@@ -1,0 +1,271 @@
+/**
+ * Sales documents (SPEC §5, §6): Estimates, Client POs, Invoices, Delivery Notes.
+ * Shared by the Worker (validation, totals) and the app (forms, lists, PDFs).
+ */
+import type { FieldDef } from "./entities";
+import { CURRENCIES } from "./entities";
+import type { DocType } from "./numbering";
+
+export type SalesDocType = "estimate" | "client_po" | "invoice" | "delivery_note";
+export const SALES_DOC_TYPES: SalesDocType[] = ["estimate", "client_po", "invoice", "delivery_note"];
+
+export interface DocConfig {
+  type: SalesDocType;
+  label: string;
+  plural: string;
+  /** Title printed on the PDF. */
+  pdfTitle: string;
+  table: string;
+  linesTable: string | null;
+  lineFk: string | null;
+  /** Permission module (src/shared/modules.ts). */
+  module: string;
+  /** App route base, e.g. "/estimates". */
+  path: string;
+  numberType: DocType;
+  /** Lines carry prices (false for delivery notes, which list quantities only). */
+  prices: boolean;
+  /** Header discount / VAT / retention in the totals box. */
+  discount: boolean;
+  retention: boolean;
+}
+
+export const SALES_DOCS: Record<SalesDocType, DocConfig> = {
+  estimate: {
+    type: "estimate",
+    label: "Estimate",
+    plural: "Estimates",
+    pdfTitle: "Estimate",
+    table: "estimates",
+    linesTable: "estimate_lines",
+    lineFk: "estimate_id",
+    module: "estimates",
+    path: "/estimates",
+    numberType: "estimate",
+    prices: true,
+    discount: true,
+    retention: false,
+  },
+  client_po: {
+    type: "client_po",
+    label: "Client PO",
+    plural: "Client POs",
+    pdfTitle: "Client Purchase Order",
+    table: "client_purchase_orders",
+    linesTable: null,
+    lineFk: null,
+    module: "client_pos",
+    path: "/client-pos",
+    numberType: "client_po",
+    prices: true,
+    discount: false,
+    retention: false,
+  },
+  invoice: {
+    type: "invoice",
+    label: "Invoice",
+    plural: "Invoices",
+    pdfTitle: "Invoice",
+    table: "invoices",
+    linesTable: "invoice_lines",
+    lineFk: "invoice_id",
+    module: "invoices",
+    path: "/invoices",
+    numberType: "invoice",
+    prices: true,
+    discount: true,
+    retention: true,
+  },
+  delivery_note: {
+    type: "delivery_note",
+    label: "Delivery Note",
+    plural: "Delivery Notes",
+    pdfTitle: "Delivery Note",
+    table: "delivery_notes",
+    linesTable: "delivery_note_lines",
+    lineFk: "delivery_note_id",
+    module: "delivery_notes",
+    path: "/delivery-notes",
+    numberType: "delivery_note",
+    prices: false,
+    discount: false,
+    retention: false,
+  },
+};
+
+export function isSalesDocType(v: string): v is SalesDocType {
+  return (SALES_DOC_TYPES as string[]).includes(v);
+}
+
+export const INVOICE_TYPES = [
+  { value: "advance", label: "Advance" },
+  { value: "progress", label: "Progress" },
+  { value: "final", label: "Final" },
+  { value: "amc", label: "AMC" },
+];
+
+/** Estimate states after approval (SPEC §6). "Uncompleted" = anything but accepted / lost / cancelled. */
+export const ESTIMATE_DONE_STATUSES = ["accepted", "lost", "cancelled"];
+/** Statuses that count as "approved" (usable downstream: numbered, stamped, emailed, converted). */
+export const APPROVED_STATUSES = ["approved", "sent", "accepted", "lost"];
+export const EDITABLE_STATUSES = ["draft", "rejected"];
+
+const currencyOptions = CURRENCIES.map((c) => ({ value: c, label: c }));
+
+const COMMON_FIELDS: FieldDef[] = [
+  { key: "divisionId", col: "division_id", label: "Division", kind: "ref", ref: "division", required: true },
+  { key: "clientId", col: "client_id", label: "Client", kind: "ref", ref: "client", required: true },
+  { key: "projectId", col: "project_id", label: "Project", kind: "ref", required: true },
+  { key: "contactId", col: "contact_id", label: "Attention (contact)", kind: "ref", ref: "contact" },
+  { key: "docDate", col: "doc_date", label: "Date", kind: "date", required: true },
+  { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR" },
+];
+
+const SUBJECT: FieldDef = { key: "subject", col: "subject", label: "Object", kind: "text", max: 300, wide: true, hint: "Shown as “Object” on the document. Empty = the project code and name." };
+const TERMS: FieldDef = { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 300 };
+const NOTES: FieldDef = { key: "notes", col: "notes", label: "Notes on the document", kind: "textarea", max: 4000, wide: true };
+const INTERNAL: FieldDef = { key: "internalNotes", col: "internal_notes", label: "Internal notes (never printed)", kind: "textarea", max: 4000, wide: true };
+
+export const DOC_HEADER_FIELDS: Record<SalesDocType, FieldDef[]> = {
+  estimate: [
+    ...COMMON_FIELDS,
+    { key: "validUntil", col: "valid_until", label: "Valid until", kind: "date" },
+    SUBJECT,
+    TERMS,
+    { key: "deliveryTerms", col: "delivery_terms", label: "Delivery", kind: "text", max: 300 },
+    NOTES,
+    INTERNAL,
+  ],
+  client_po: [
+    ...COMMON_FIELDS,
+    { key: "clientPoNumber", col: "client_po_number", label: "Client's PO number", kind: "text", required: true, max: 80 },
+    { key: "clientPoDate", col: "client_po_date", label: "Client's PO date", kind: "date" },
+    { key: "total", col: "total", label: "PO amount", kind: "money", required: true },
+    { key: "estimateId", col: "estimate_id", label: "Linked estimate", kind: "ref" },
+    SUBJECT,
+    TERMS,
+    NOTES,
+    INTERNAL,
+  ],
+  invoice: [
+    ...COMMON_FIELDS,
+    { key: "type", col: "type", label: "Invoice type", kind: "select", options: INVOICE_TYPES, default: "final" },
+    { key: "dueDate", col: "due_date", label: "Due date", kind: "date" },
+    SUBJECT,
+    TERMS,
+    NOTES,
+    INTERNAL,
+  ],
+  delivery_note: [
+    ...COMMON_FIELDS,
+    { key: "deliveryAddress", col: "delivery_address", label: "Delivery address", kind: "text", max: 300, wide: true },
+    { key: "deliveredAt", col: "delivered_at", label: "Delivery date", kind: "date" },
+    { key: "receivedByName", col: "received_by_name", label: "Received by", kind: "text", max: 120 },
+    SUBJECT,
+    NOTES,
+    INTERNAL,
+  ],
+};
+
+export interface LineInput {
+  productId?: number | null;
+  code?: string | null;
+  description: string;
+  unit: string;
+  qtyMilli: number;
+  /** Minor units per 1 unit. */
+  unitPrice: number;
+  /** Basis points: 10% = 1000. */
+  discountBp: number;
+  /** Internal cost per unit, minor units (never printed). */
+  unitCost?: number;
+}
+
+export interface TotalsInput {
+  lines: LineInput[];
+  discountAmount?: number;
+  vatBp?: number;
+  retentionBp?: number;
+}
+
+export interface Totals {
+  subtotal: number;
+  discountAmount: number;
+  /** Subtotal − discount. */
+  net: number;
+  retentionAmount: number;
+  vatAmount: number;
+  /** Net + VAT − retention: the amount the client pays now. */
+  total: number;
+  /** Σ qty × unit cost (internal). */
+  expectedCost: number;
+  lineTotals: number[];
+}
+
+/** qty × price − line discount, rounded to the minor unit. Works for negative lines (deductions). */
+export function lineTotal(l: Pick<LineInput, "qtyMilli" | "unitPrice" | "discountBp">): number {
+  const gross = Math.round((l.qtyMilli * l.unitPrice) / 1000);
+  return Math.round((gross * (10000 - (l.discountBp || 0))) / 10000);
+}
+
+/**
+ * Totals box (SPEC §6): Subtotal → Discount → Retention % → VAT % → TOTAL.
+ * VAT is charged on the net amount (after discount). Retention is held back from the net amount
+ * and released later, so TOTAL = net + VAT − retention.
+ */
+export function computeTotals(input: TotalsInput): Totals {
+  const lineTotals = input.lines.map(lineTotal);
+  const subtotal = lineTotals.reduce((s, v) => s + v, 0);
+  const discountAmount = Math.max(0, input.discountAmount ?? 0);
+  const net = subtotal - discountAmount;
+  const retentionAmount = Math.round((net * (input.retentionBp ?? 0)) / 10000);
+  const vatAmount = Math.round((net * (input.vatBp ?? 0)) / 10000);
+  const expectedCost = input.lines.reduce((s, l) => s + Math.round((l.qtyMilli * (l.unitCost ?? 0)) / 1000), 0);
+  return { subtotal, discountAmount, net, retentionAmount, vatAmount, total: net + vatAmount - retentionAmount, expectedCost, lineTotals };
+}
+
+/** Margin % (basis points) of a selling amount over a cost. Null when there is nothing to compare. */
+export function marginBp(sell: number, cost: number): number | null {
+  if (!sell || !cost) return null;
+  return Math.round(((sell - cost) * 10000) / sell);
+}
+
+export type PaymentStatus = "unpaid" | "partially_paid" | "paid" | "overdue";
+
+/** Invoice payment status from total, amount paid, due date and today (ISO dates). */
+export function paymentStatus(total: number, paid: number, dueDate: string | null, today: string): PaymentStatus {
+  const balance = total - paid;
+  if (total > 0 && balance <= 0) return "paid";
+  if (total <= 0) return "paid";
+  if (dueDate && dueDate < today) return "overdue";
+  return paid > 0 ? "partially_paid" : "unpaid";
+}
+
+/** "26-1002 REV. 1" or "Draft #12" for documents not yet numbered. */
+export function docLabel(d: { number: string | null; revision: number; id: number }): string {
+  if (!d.number) return `Draft #${d.id}`;
+  return d.revision > 0 ? `${d.number} REV. ${d.revision}` : d.number;
+}
+
+export const PAYMENT_METHODS = [
+  { value: "transfer", label: "Bank transfer" },
+  { value: "cash", label: "Cash" },
+  { value: "cheque", label: "Cheque" },
+];
+
+/**
+ * Splits a payment over invoices, oldest first, never more than each balance.
+ * Returns the allocations and what is left over (an over-payment / credit).
+ */
+export function autoAllocate(amount: number, invoices: { id: number; balance: number }[]): { allocations: { invoiceId: number; amount: number }[]; unallocated: number } {
+  let left = amount;
+  const allocations: { invoiceId: number; amount: number }[] = [];
+  for (const inv of invoices) {
+    if (left <= 0) break;
+    if (inv.balance <= 0) continue;
+    const a = Math.min(left, inv.balance);
+    allocations.push({ invoiceId: inv.id, amount: a });
+    left -= a;
+  }
+  return { allocations, unallocated: left };
+}
