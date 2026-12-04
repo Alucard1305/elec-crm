@@ -18,6 +18,9 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
    then hands the Worker the verified identity, so no settings need copying. Fallback: a
    hostname-based Access application, verified with `ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` variables.
    Without either, the API refuses every request (the app shows how to switch it on).
+   In practice (Dec 2026) the Worker-level identity was not passed to our Worker, so the
+   application's AUD tag and team domain (shown on the Worker's Access tab) are stored as `vars`
+   in `wrangler.jsonc` and the JWT is verified. Both values are public identifiers.
 7. **First sign-in becomes Group Super Admin.** Access already limits who can reach the app, so this
    avoids storing the owner's email in the code. Anyone else Access lets in gets a user with the
    default permissions (view + edit everything, SPEC §5).

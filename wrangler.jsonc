@@ -24,7 +24,11 @@
       "binding": "FILES",
       "bucket_name": "elec-crm-files"
     }
-  ]
-  // ACCESS_TEAM_DOMAIN and ACCESS_AUD are set in the Cloudflare dashboard
-  // (Worker > Settings > Variables and Secrets). Deploys keep them (--keep-vars).
+  ],
+  "vars": {
+    // Cloudflare Access application protecting this Worker (Worker > Access tab > Application values).
+    // These are public identifiers, not secrets. The Worker uses them to verify the sign-in token.
+    "ACCESS_TEAM_DOMAIN": "falling-rain-b6a8.cloudflareaccess.com",
+    "ACCESS_AUD": "55fea4bf5798379d54236d5d52609b462524462c2dcc00be3820eb35f2d2fcde"
+  }
 }
