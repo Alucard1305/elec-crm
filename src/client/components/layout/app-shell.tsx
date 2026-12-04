@@ -124,7 +124,9 @@ function MobileNav() {
 export function AppShell() {
   const { division, divisions } = useSession();
   const group = divisions.find((d) => d.isGroup);
-  const logo = (division ?? group)?.logoKey;
+  const rawLogo = (division ?? group)?.logoKey;
+  // Header version of the group logo: bigger, without the "Grade A" line (documents keep the full logo).
+  const logo = rawLogo === "/brand/logo-elec-qatar.png" ? "/brand/logo-elec-qatar-header.png" : rawLogo;
   const { pathname } = useLocation();
   return (
     <div className="min-h-dvh">
@@ -135,10 +137,10 @@ export function AppShell() {
         {/* Division band: the accent colors of the selected division. */}
         <div className="h-1 bg-[linear-gradient(90deg,var(--div-primary)_0_70%,var(--div-accent)_70%)]" aria-hidden />
         <div className="border-b border-line bg-card">
-          <div className="mx-auto flex h-14 max-w-[110rem] items-center gap-2 px-2 sm:gap-3 sm:px-4">
+          <div className="mx-auto flex h-16 max-w-[110rem] items-center gap-2 px-2 sm:gap-3 sm:px-4">
             <MobileNav />
-            <NavLink to="/" className="hidden h-10 shrink-0 items-center sm:flex" aria-label={t("app.name")}>
-              {logo && <img src={logo} alt="" className="h-9 w-auto max-w-32 object-contain" />}
+            <NavLink to="/" className="hidden h-14 shrink-0 items-center sm:flex" aria-label={t("app.name")}>
+              {logo && <img src={logo} alt="" className="h-12 w-auto max-w-48 object-contain" />}
             </NavLink>
             <DivisionSwitcher />
             <GlobalSearch className="mx-auto hidden w-full max-w-xl md:block" />
