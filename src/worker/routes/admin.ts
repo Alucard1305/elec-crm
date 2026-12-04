@@ -49,3 +49,28 @@ admin.put("/number-sequences", async (c) => {
 
 admin.route("/users", usersAdmin);
 admin.route("/import", importApi);
+
+/** Exchange rates: value of 1 unit of a currency in QAR (used for product margins now, documents later). */
+admin.get("/exchange-rates", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT currency, rate_micros AS rateMicros, effective_date AS effectiveDate FROM exchange_rates fx
+     WHERE id = (SELECT id FROM exchange_rates x WHERE x.currency = fx.currency ORDER BY effective_date DESC, id DESC LIMIT 1) ORDER BY currency`,
+  ).all();
+  return c.json(results);
+});
+
+const fxBody = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/).refine((v) => v !== "QAR"),
+  rateMicros: z.number().int().positive().max(1_000_000_000),
+  effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+admin.post("/exchange-rates", async (c) => {
+  const b = fxBody.safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ error: "Enter a currency and a rate, e.g. 1 EUR = 3.9500 QAR." }, 400);
+  const userId = c.get("user").id;
+  await c.env.DB.prepare("INSERT INTO exchange_rates (currency, rate_micros, effective_date, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?4)")
+    .bind(b.data.currency, b.data.rateMicros, b.data.effectiveDate, userId)
+    .run();
+  return c.json({ ok: true }, 201);
+});
