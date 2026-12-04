@@ -22,6 +22,9 @@ import { ErrorBox } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
 import { Modal } from "@/components/ui/modal";
 
+/** Number, or "Draft #id" before approval ("#id" for imported payments without a number). */
+const payLabel = (p: { id: number; number: string | null; status: string }) => p.number ?? (p.status === "approved" || p.status === "cancelled" ? `#${p.id}` : `Draft #${p.id}`);
+
 const methodLabel = (m: string) => PAYMENT_METHODS.find((x) => x.value === m)?.label ?? m;
 
 interface PaymentListRow {
@@ -49,7 +52,7 @@ const columns: ListColumn<PaymentListRow>[] = [
     header: "Number",
     cell: ({ row }) => (
       <Link to={`/payments/${row.original.id}`} className="font-medium text-info hover:underline">
-        {row.original.number ?? `Draft #${row.original.id}`}
+        {payLabel(row.original)}
       </Link>
     ),
   },
@@ -113,7 +116,7 @@ export function PaymentsListPage() {
           </Button>
         )
       }
-      mobileTitle={(r) => `${r.number ?? `Draft #${r.id}`} · ${r.clientName}`}
+      mobileTitle={(r) => `${payLabel(r)} · ${r.clientName}`}
       mobileSubtitle={(r) => (
         <span className="flex flex-wrap items-center gap-2">
           {formatAppDate(r.paymentDate)} · {formatMoney(r.amount)} <StatusPill status={r.status} />
@@ -293,7 +296,7 @@ function PaymentEditor({ detail, presetClient, presetInvoice }: { detail?: Payme
   return (
     <div className="mx-auto max-w-5xl space-y-3 pb-20">
       <Card>
-        <CardHeader icon={<Wallet />} title={p ? `Edit payment ${p.number ?? `Draft #${p.id}`}` : "Record payment received"} />
+        <CardHeader icon={<Wallet />} title={p ? `Edit payment ${payLabel(p)}` : "Record payment received"} />
         <div className="px-4 pb-4">
           <FormGrid>
             <Field label="Client" htmlFor="pay-client" required>
@@ -473,7 +476,7 @@ export function PaymentRecordPage() {
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message="This payment could not be loaded." onRetry={() => q.refetch()} />;
   const { payment: p, allocations, approvals, activity, canEdit, canApprove } = q.data;
-  const label = p.number ?? `Draft #${p.id}`;
+  const label = payLabel(p);
   const act = async (action: string, c?: string) => {
     setBusy(true);
     setError(null);
@@ -679,7 +682,7 @@ export function PaymentsRelated({ clientId, projectId }: { clientId?: number; pr
       renderItem={(r) => (
         <Link to={`/payments/${r.id}`} className="block hover:underline">
           <span className="flex items-center justify-between gap-2">
-            <span className="font-medium text-info">{r.number ?? `Draft #${r.id}`}</span>
+            <span className="font-medium text-info">{payLabel(r)}</span>
             <span className="flex gap-1">
               <StatusPill status={r.status} />
               {r.method === "cheque" && r.chequeStatus === "pending" && <StatusPill status="pending" />}

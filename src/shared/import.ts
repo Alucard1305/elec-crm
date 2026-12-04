@@ -2,15 +2,54 @@
  * Import wizard helpers shared by the browser (parsing, mapping, preview) and the Worker (validation).
  * The browser turns spreadsheet cells into typed JSON; the Worker validates again and writes.
  */
-import { CLIENT_FIELDS, CONTACT_FIELDS, PRODUCT_FIELDS, PROJECT_FIELDS, SUPPLIER_FIELDS, type FieldDef } from "./entities";
+import { CURRENCIES, CLIENT_FIELDS, CONTACT_FIELDS, PRODUCT_FIELDS, PROJECT_FIELDS, SUPPLIER_FIELDS, type FieldDef } from "./entities";
 
-export type ImportTarget = "clients" | "contacts" | "suppliers" | "products" | "projects";
+export type ImportTarget = "clients" | "contacts" | "suppliers" | "products" | "projects" | "invoices" | "payments";
 
 /** Reference fields arrive as text (a code or a name) and the Worker looks them up. */
 const clientRef: FieldDef = { key: "clientCode", col: "", label: "Client code", kind: "text", required: true, max: 20, aliases: ["client code", "client", "customer code", "client no", "codice cliente", "cliente"] };
 const divisionRef: FieldDef = { key: "division", col: "", label: "Division", kind: "text", required: true, max: 80, aliases: ["division", "company", "divisione", "società"] };
 const supplierRef: FieldDef = { key: "supplier", col: "", label: "Supplier (code or name)", kind: "text", max: 200, aliases: ["supplier", "supplier code", "vendor", "fornitore", "supplier name"] };
 const projectCode: FieldDef = { key: "projectCode", col: "", label: "Project code (e.g. 10357-4)", kind: "text", max: 30, aliases: ["project code", "job no", "job number", "codice progetto", "commessa", "code"] };
+
+
+const DOC_NUMBER = { pattern: "^\\d{2}-\\d+$", patternMessage: "use the YY-NNN form, e.g. 25-123" };
+const currencyField: FieldDef = { key: "currency", col: "", label: "Currency", kind: "select", default: "QAR", options: CURRENCIES.map((c) => ({ value: c, label: c })), aliases: ["currency", "cur", "valuta"] };
+
+/** Historical invoices: one row per invoice, imported as approved with one summary line. */
+export const INVOICE_IMPORT_FIELDS: FieldDef[] = [
+  { key: "number", col: "", label: "Invoice number", kind: "code", required: true, ...DOC_NUMBER, aliases: ["invoice number", "invoice no", "inv no", "invoice", "number", "no", "numero fattura", "fattura", "n fattura"] },
+  clientRef,
+  divisionRef,
+  { ...projectCode, aliases: ["project code", "job no", "job number", "codice progetto", "commessa", "project"] },
+  { key: "docDate", col: "", label: "Invoice date", kind: "date", required: true, aliases: ["date", "invoice date", "data", "data fattura"] },
+  { key: "dueDate", col: "", label: "Due date", kind: "date", aliases: ["due date", "due", "scadenza"] },
+  currencyField,
+  { key: "type", col: "", label: "Invoice type", kind: "select", default: "final", options: [{ value: "final", label: "Final" }, { value: "advance", label: "Advance" }, { value: "progress", label: "Progress" }], aliases: ["type", "invoice type", "tipo"] },
+  { key: "subject", col: "", label: "Object / description", kind: "text", max: 300, aliases: ["object", "subject", "description", "oggetto", "descrizione"] },
+  { key: "clientPoNumber", col: "", label: "Client PO number", kind: "text", max: 60, aliases: ["po", "po number", "client po", "your po", "lpo"] },
+  { key: "vatAmount", col: "", label: "VAT amount", kind: "money", aliases: ["vat", "vat amount", "iva"] },
+  { key: "retentionAmount", col: "", label: "Retention amount", kind: "money", aliases: ["retention", "retention amount", "ritenuta"] },
+  { key: "total", col: "", label: "Invoice total", kind: "money", required: true, aliases: ["total", "amount", "invoice total", "totale", "importo", "grand total"] },
+];
+
+/** Historical payments: approved, allocated to the invoice numbers given. */
+export const PAYMENT_IMPORT_FIELDS: FieldDef[] = [
+  { key: "number", col: "", label: "Receipt number", kind: "code", ...DOC_NUMBER, aliases: ["receipt number", "receipt no", "payment number", "payment no", "ricevuta"] },
+  clientRef,
+  divisionRef,
+  { key: "paymentDate", col: "", label: "Payment date", kind: "date", required: true, aliases: ["date", "payment date", "received", "data", "data incasso"] },
+  { key: "amount", col: "", label: "Amount", kind: "money", required: true, aliases: ["amount", "amount received", "paid", "importo", "incasso"] },
+  currencyField,
+  { key: "method", col: "", label: "Method", kind: "select", default: "transfer", options: [{ value: "transfer", label: "Bank transfer" }, { value: "cash", label: "Cash" }, { value: "cheque", label: "Cheque" }, { value: "transfer", label: "Transfer" }, { value: "cheque", label: "Check" }], aliases: ["method", "payment method", "type", "metodo"] },
+  { key: "bank", col: "", label: "Paid into (bank name or account no.)", kind: "text", max: 120, aliases: ["bank", "account", "paid into", "banca", "conto"] },
+  { key: "chequeNumber", col: "", label: "Cheque number", kind: "text", max: 40, aliases: ["cheque", "cheque no", "cheque number", "check no", "assegno"] },
+  { key: "chequeDate", col: "", label: "Cheque date", kind: "date", aliases: ["cheque date", "check date", "data assegno"] },
+  { key: "chequeBank", col: "", label: "Cheque bank", kind: "text", max: 120, aliases: ["cheque bank", "drawn on"] },
+  { key: "reference", col: "", label: "Reference", kind: "text", max: 120, aliases: ["reference", "ref", "riferimento"] },
+  { key: "invoiceNumbers", col: "", label: "Invoice number(s) paid", kind: "text", max: 300, aliases: ["invoice", "invoice no", "invoice number", "invoices", "fattura", "fatture"] },
+  { key: "notes", col: "", label: "Notes", kind: "text", max: 500, aliases: ["notes", "note", "remarks"] },
+];
 
 export const IMPORT_TARGETS: Record<ImportTarget, { label: string; help: string; fields: FieldDef[]; keyLabel: string }> = {
   clients: {
@@ -42,6 +81,18 @@ export const IMPORT_TARGETS: Record<ImportTarget, { label: string; help: string;
     help: "One row per project, with client code and division. Import clients first. Matched by project code (e.g. 10357-4), or by client + description.",
     fields: [clientRef, divisionRef, projectCode, ...PROJECT_FIELDS.filter((f) => f.kind !== "ref")],
     keyLabel: "project code",
+  },
+  invoices: {
+    label: "Past invoices",
+    help: "One row per invoice with its number, client code, division, date and total. Saved as approved, with one line for the total. Import clients and projects first. The numbering continues after the highest number imported.",
+    fields: INVOICE_IMPORT_FIELDS,
+    keyLabel: "division + invoice number",
+  },
+  payments: {
+    label: "Past payments",
+    help: "One row per payment received, with client code, division, date, amount and the invoice number(s) it paid. Import invoices first. Bank balances only move for payments on or after the account's opening date.",
+    fields: PAYMENT_IMPORT_FIELDS,
+    keyLabel: "division + receipt number",
   },
 };
 

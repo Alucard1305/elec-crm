@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { CLIENT_FIELDS, CONTACT_FIELDS, PRODUCT_FIELDS, PROJECT_FIELDS, SUPPLIER_FIELDS, type FieldDef } from "../../shared/entities";
 import { IMPORT_CHUNK, nameKey, normalizeHeader, type ImportTarget } from "../../shared/import";
+import { importInvoices, importPayments } from "./import-money";
 import { todayInQatar } from "../../shared/format";
 import { auditStatement, columnsFor, diff, firstIssue, insertStatement, schemaFor } from "../lib/entity";
 import { insertProjectStatement } from "./projects";
@@ -73,7 +74,7 @@ function updateStatements(db: D1Database, o: { table: string; entityType: string
 
 const inList = (n: number, start = 1) => Array.from({ length: n }, (_, i) => `?${i + start}`).join(", ");
 
-importApi.post("/:target{clients|contacts|suppliers|products|projects}", async (c) => {
+importApi.post("/:target{clients|contacts|suppliers|products|projects|invoices|payments}", async (c) => {
   const target = c.req.param("target") as ImportTarget;
   const parsed = chunkBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
@@ -233,6 +234,10 @@ importApi.post("/:target{clients|contacts|suppliers|products|projects}", async (
         ok(line, "new", warning);
       }
     }
+  } else if (target === "invoices") {
+    await importInvoices(db, rows, mode, userId, fileName, batchId ?? 0, results, writes);
+  } else if (target === "payments") {
+    await importPayments(db, rows, mode, userId, fileName, batchId ?? 0, results, writes);
   } else {
     // projects
     const codes = [...new Set(rows.map((r) => String(r.data.clientCode ?? "")).filter(Boolean))];

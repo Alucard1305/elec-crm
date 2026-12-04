@@ -20,7 +20,7 @@ interface Sheet {
 }
 type RowResult = { line: number; status: "new" | "updated" | "unchanged" | "skipped" | "error"; message?: string; warning?: string };
 
-const LIST_PATH: Record<ImportTarget, string> = { clients: "/clients", contacts: "/clients", suppliers: "/suppliers", products: "/products", projects: "/projects" };
+const LIST_PATH: Record<ImportTarget, string> = { clients: "/clients", contacts: "/clients", suppliers: "/suppliers", products: "/products", projects: "/projects", invoices: "/invoices", payments: "/payments" };
 
 /** Reads .xlsx with read-excel-file and .csv/.tab/.txt with Papa Parse (both loaded only when needed). */
 async function readFile(file: File): Promise<Cell[][]> {
@@ -173,14 +173,16 @@ export function ImportPage() {
     const rows = built();
     const local: RowResult[] = [];
     const send: { line: number; data: Record<string, string | number | boolean | null> }[] = [];
-    const keyField = target === "contacts" ? null : target === "projects" ? "projectCode" : "code";
+    const keyField = target === "contacts" ? null : target === "projects" ? "projectCode" : target === "invoices" || target === "payments" ? "number" : "code";
     const seen = new Map<string, number>();
     for (const r of rows) {
       if (r.errors.length) {
         local.push({ line: r.line, status: "error", message: r.errors.join("; ") });
         continue;
       }
-      const key = keyField ? r.data[keyField] : null;
+      const rawKey = keyField ? r.data[keyField] : null;
+      // Invoice and receipt numbers repeat across divisions.
+      const key = rawKey !== null && rawKey !== undefined && (target === "invoices" || target === "payments") ? `${String(r.data.division ?? "").toLowerCase()}|${rawKey}` : rawKey;
       if (key !== null && key !== undefined) {
         const k = String(key).toLowerCase();
         if (seen.has(k)) {
@@ -255,7 +257,7 @@ export function ImportPage() {
           </p>
           <h1 className="text-xl font-semibold">Import from FileMaker or Excel</h1>
           <p className="mt-1 max-w-3xl text-muted">
-            In FileMaker choose <b>File › Export Records</b>, type <b>Excel Workbooks (.xlsx)</b>, and tick <b>Use field names as column names</b>. CSV works too. Import in this order: clients, contacts, suppliers, products, projects.
+            In FileMaker choose <b>File › Export Records</b>, type <b>Excel Workbooks (.xlsx)</b>, and tick <b>Use field names as column names</b>. CSV works too. Import in this order: clients, contacts, suppliers, products, projects, past invoices, past payments.
           </p>
         </div>
         <Steps step={step} />
@@ -263,7 +265,7 @@ export function ImportPage() {
 
       {step === 0 && (
         <Card className="space-y-4 p-4">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
             {(Object.keys(IMPORT_TARGETS) as ImportTarget[]).map((k) => (
               <button
                 key={k}
