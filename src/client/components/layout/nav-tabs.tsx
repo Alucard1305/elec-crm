@@ -66,7 +66,7 @@ export function NavTabs() {
     );
 
   return (
-    <nav aria-label="Main" className="relative overflow-hidden border-b border-[#1d2027] bg-[#2b2f38]">
+    <nav aria-label="Main" className="relative overflow-hidden border-b border-[#2f333b] bg-[#43474f]">
       <div ref={measureRef} aria-hidden className="pointer-events-none invisible absolute flex">
         {modules.map((m) => (
           <span key={m.key} className="px-3 text-sm font-semibold whitespace-nowrap">
