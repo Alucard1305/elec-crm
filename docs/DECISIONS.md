@@ -36,3 +36,10 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
     "Export everything to Excel" feature in Phase 4.
 13. **Deploys from GitHub Actions** with an API token, because this keeps every deploy tested and
     lets the workflow create the database by itself.
+14. **Email + password login, like the Elec Qatar Workforce Tracker** (owner's request, 04 Dec 2026).
+    This is the SPEC §2 fallback: PBKDF2-SHA256 (WebCrypto, 50,000 iterations ≈ 7 ms CPU, stored
+    in the hash so it can be raised later), cookie sessions in D1 (`sessions`, token hashed,
+    30 days, HttpOnly, SameSite=Lax), lockout for 15 minutes after 5 wrong attempts. The office
+    creates users in Admin › Users with a temporary password; the person must choose their own at
+    the first login. "Forgot your password? Ask the office to set a new one." Cloudflare Access is
+    still accepted if it is switched on (it was used once to create the first Super Admin).

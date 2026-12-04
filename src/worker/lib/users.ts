@@ -9,37 +9,40 @@ interface UserRow {
   status: string;
   default_division_id: number | null;
   last_login_at: number | null;
+  password_hash: string | null;
+  must_change_password: number;
 }
 
 const LOGIN_TOUCH_MS = 10 * 60 * 1000;
 
 /**
- * Finds (or creates) the users row for a verified email.
- * Cloudflare Access already decides who may reach the app; anyone it lets in gets a user row
- * with the default permissions (view + edit everything, SPEC §5).
- * The very first person to sign in becomes the Group Super Admin (see docs/DECISIONS.md).
+ * Cloudflare Access sign-in (optional extra gate): finds or creates the user for a verified email.
+ * The very first person to sign in this way becomes the Group Super Admin (docs/DECISIONS.md).
  */
-export async function loadCurrentUser(db: D1Database, email: string): Promise<CurrentUser> {
-  let user = await db.prepare("SELECT * FROM users WHERE email = ?1").bind(email).first<UserRow>();
+export async function userIdFromAccessEmail(db: D1Database, email: string): Promise<number> {
+  const existing = await db.prepare("SELECT id FROM users WHERE email = ?1").bind(email).first<{ id: number }>();
+  if (existing) return existing.id;
+  const hasAdmin = await db.prepare("SELECT 1 AS x FROM users WHERE is_super_admin = 1 LIMIT 1").first();
+  const created = await db
+    .prepare("INSERT INTO users (email, name, is_super_admin) VALUES (?1, ?2, ?3) ON CONFLICT(email) DO UPDATE SET email = email RETURNING id")
+    .bind(email, nameFromEmail(email), hasAdmin ? 0 : 1)
+    .first<{ id: number }>();
+  if (!created) throw new Error("Could not create user");
+  await db
+    .prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary) VALUES (?1, 'user', ?1, 'create', ?2)")
+    .bind(created.id, hasAdmin ? "User created at first sign-in" : "First sign-in: made Group Super Admin")
+    .run();
+  return created.id;
+}
+
+/** Loads the signed-in user with permissions. Throws if the account is disabled. */
+export async function loadCurrentUser(db: D1Database, userId: number): Promise<CurrentUser> {
+  const user = await db.prepare("SELECT * FROM users WHERE id = ?1").bind(userId).first<UserRow>();
+  if (!user) throw new AuthError("unauthenticated", "Please log in.");
+  if (user.status !== "active") throw new AuthError("disabled", "Your account is disabled. Please contact the office.");
   const now = Date.now();
-  if (!user) {
-    const hasAdmin = await db.prepare("SELECT 1 AS x FROM users WHERE is_super_admin = 1 LIMIT 1").first();
-    user = await db
-      .prepare(
-        "INSERT INTO users (email, name, is_super_admin, last_login_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(email) DO UPDATE SET last_login_at = ?4 RETURNING *",
-      )
-      .bind(email, nameFromEmail(email), hasAdmin ? 0 : 1, now)
-      .first<UserRow>();
-    if (!user) throw new Error("Could not create user");
-    await db
-      .prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary) VALUES (?1, 'user', ?1, 'create', ?2)")
-      .bind(user.id, hasAdmin ? "User created at first sign-in" : "First sign-in: made Group Super Admin")
-      .run();
-  } else if (!user.last_login_at || now - user.last_login_at > LOGIN_TOUCH_MS) {
+  if (!user.last_login_at || now - user.last_login_at > LOGIN_TOUCH_MS) {
     await db.prepare("UPDATE users SET last_login_at = ?1 WHERE id = ?2").bind(now, user.id).run();
-  }
-  if (user.status !== "active") {
-    throw new AuthError("disabled", "Your account is disabled. Please contact the administrator.");
   }
 
   const [perms, approvers] = await db.batch([
@@ -56,6 +59,8 @@ export async function loadCurrentUser(db: D1Database, email: string): Promise<Cu
     name: user.name,
     isSuperAdmin: !!user.is_super_admin,
     defaultDivisionId: user.default_division_id,
+    hasPassword: !!user.password_hash,
+    mustChangePassword: !!user.must_change_password,
     permissions,
     approverDivisionIds: ((approvers?.results ?? []) as { division_id: number }[]).map((a) => a.division_id),
   };

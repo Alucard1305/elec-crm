@@ -4,39 +4,45 @@
  */
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
-import { AuthError, getVerifiedEmail } from "./lib/auth";
-import { loadCurrentUser } from "./lib/users";
+import { AuthError, getAccessEmail } from "./lib/auth";
+import { loadCurrentUser, userIdFromAccessEmail } from "./lib/users";
+import { sessionUserId } from "./lib/sessions";
 import { core } from "./routes/core";
 import { clients } from "./routes/clients";
 import { search } from "./routes/search";
 import { admin } from "./routes/admin";
+import { authPublic, account } from "./routes/auth";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
 app.get("/health", (c) => c.json({ ok: true }));
+app.route("/auth", authPublic);
 
-// Every other API call needs a signed-in user.
+// Every other API call needs a signed-in user: password session first, then Cloudflare Access (if switched on).
 app.use("*", async (c, next) => {
   try {
-    let ctx: { access?: unknown } | undefined;
-    try {
-      ctx = c.executionCtx as unknown as { access?: unknown };
-    } catch {
-      ctx = undefined; // no execution context (tests)
+    let userId = await sessionUserId(c, c.env.DB);
+    if (!userId) {
+      let ctx: { access?: unknown } | undefined;
+      try {
+        ctx = c.executionCtx as unknown as { access?: unknown };
+      } catch {
+        ctx = undefined;
+      }
+      const email = await getAccessEmail(c.req.raw, c.env, ctx as Parameters<typeof getAccessEmail>[2]);
+      if (email) userId = await userIdFromAccessEmail(c.env.DB, email);
     }
-    const email = await getVerifiedEmail(c.req.raw, c.env, ctx as Parameters<typeof getVerifiedEmail>[2]);
-    c.set("user", await loadCurrentUser(c.env.DB, email));
+    if (!userId) throw new AuthError("login_required", "Please log in.");
+    c.set("user", await loadCurrentUser(c.env.DB, userId));
   } catch (e) {
-    if (e instanceof AuthError) {
-      const status = e.code === "access_not_configured" ? 503 : e.code === "disabled" ? 403 : 401;
-      return c.json({ error: e.message, code: e.code }, status);
-    }
+    if (e instanceof AuthError) return c.json({ error: e.message, code: e.code }, e.code === "disabled" ? 403 : 401);
     throw e;
   }
   await next();
 });
 
 app.route("/", core);
+app.route("/account", account);
 app.route("/clients", clients);
 app.route("/search", search);
 app.route("/admin", admin);

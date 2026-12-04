@@ -14,6 +14,7 @@ import { Field, FormGrid, Input, Select } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState, Spinner } from "@/components/ui/states";
 import { t } from "@/lib/i18n";
+import { UsersCard } from "./admin-users";
 
 const DOC_LABELS: Record<(typeof DOC_TYPES)[number], string> = {
   estimate: "Estimate",
@@ -144,8 +145,10 @@ export function AdminPage() {
       <Card className="p-4">
         <p className="text-xs text-muted">Setup</p>
         <h1 className="text-xl font-semibold">Admin</h1>
-        <p className="mt-1 max-w-2xl text-muted">Users, permissions, approvers, email senders and templates are added to this area in Phase 4. Divisions and document numbering are available now.</p>
+        <p className="mt-1 max-w-2xl text-muted">Users, divisions and document numbering are available now. Permissions, approvers, email senders and templates are added in Phase 4.</p>
       </Card>
+
+      <UsersCard />
 
       <Card>
         <CardHeader icon={<Palette />} title="Divisions" count={divisions.length} />

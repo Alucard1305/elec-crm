@@ -152,9 +152,31 @@ export const users = sqliteTable(
     status: text("status").notNull().default("active"),
     defaultDivisionId: integer("default_division_id").references(() => divisions.id),
     lastLoginAt: integer("last_login_at"),
+    /** "pbkdf2$<iterations>$<salt b64>$<hash b64>"; null = cannot log in with a password. */
+    passwordHash: text("password_hash"),
+    passwordChangedAt: integer("password_changed_at"),
+    /** Set when the office gives a temporary password: the user must choose a new one. */
+    mustChangePassword: integer("must_change_password", { mode: "boolean" }).notNull().default(false),
+    failedLogins: integer("failed_logins").notNull().default(0),
+    lockedUntil: integer("locked_until"),
     ...audit(),
   },
   (t) => [uniqueIndex("users_email_uq").on(t.email)],
+);
+
+/** Login sessions (password sign-in). Only a SHA-256 hash of the cookie token is stored. */
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    id: id(),
+    tokenHash: text("token_hash").notNull(),
+    userId: integer("user_id").notNull().references(() => users.id),
+    expiresAt: integer("expires_at").notNull(),
+    lastSeenAt: integer("last_seen_at"),
+    userAgent: text("user_agent"),
+    ...audit(),
+  },
+  (t) => [uniqueIndex("sessions_token_uq").on(t.tokenHash), index("sessions_user_idx").on(t.userId)],
 );
 
 /** Permission level per user × division × module. Absence of a row = default (edit) — SPEC §5. */

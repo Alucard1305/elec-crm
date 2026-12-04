@@ -27,6 +27,10 @@ export interface CurrentUser {
   name: string | null;
   isSuperAdmin: boolean;
   defaultDivisionId: number | null;
+  /** Has a password for the email + password login. */
+  hasPassword: boolean;
+  /** Was given a temporary password and must choose a new one. */
+  mustChangePassword: boolean;
   /** module key → division id → level. Missing = edit (SPEC §5 default). */
   permissions: Record<string, Record<string, "none" | "view" | "edit">>;
   approverDivisionIds: number[];
@@ -68,4 +72,16 @@ export interface SearchResult {
   title: string;
   subtitle: string;
   href: string;
+}
+
+export interface UserAdminRow {
+  id: number;
+  email: string;
+  name: string | null;
+  jobTitle: string | null;
+  isSuperAdmin: boolean;
+  status: string;
+  hasPassword: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: number | null;
 }

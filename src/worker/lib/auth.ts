@@ -10,7 +10,7 @@ import type { Env } from "../env";
 
 export class AuthError extends Error {
   constructor(
-    public code: "access_not_configured" | "unauthenticated" | "disabled",
+    public code: "login_required" | "unauthenticated" | "disabled",
     message: string,
   ) {
     super(message);
@@ -38,11 +38,13 @@ interface WorkerAccessContext {
 }
 
 /**
- * Returns the verified, lower-cased email of the person making the request.
- * 1. Worker-level Access (Worker > Access tab): Cloudflare hands us the identity directly (ctx.access).
- * 2. Otherwise, a hostname-based Access application: we verify the JWT with ACCESS_TEAM_DOMAIN + ACCESS_AUD.
+ * Returns the verified, lower-cased email from Cloudflare Access, or null when the request did not
+ * come through Access (then the email + password session is used instead).
+ * 1. Worker-level Access identity (ctx.access), when Cloudflare provides it.
+ * 2. The Access JWT, verified with ACCESS_TEAM_DOMAIN + ACCESS_AUD.
+ * Locally (.dev.vars) DEV_AUTH_EMAIL stands in for Access.
  */
-export async function getVerifiedEmail(request: Request, env: Env, ctx?: { access?: WorkerAccessContext }): Promise<string> {
+export async function getAccessEmail(request: Request, env: Env, ctx?: { access?: WorkerAccessContext }): Promise<string | null> {
   if (env.DEV_AUTH_EMAIL && isLocalhost(request.url)) {
     return env.DEV_AUTH_EMAIL.toLowerCase();
   }
@@ -50,13 +52,10 @@ export async function getVerifiedEmail(request: Request, env: Env, ctx?: { acces
     const identity = await ctx.access.getIdentity().catch(() => undefined);
     if (identity?.email) return identity.email.toLowerCase();
   }
+  const token = request.headers.get("cf-access-jwt-assertion");
   const team = env.ACCESS_TEAM_DOMAIN ? normalizeTeamDomain(env.ACCESS_TEAM_DOMAIN) : "";
   const aud = env.ACCESS_AUD?.trim();
-  if (!team || !aud) {
-    throw new AuthError("access_not_configured", "Cloudflare Access is not configured yet.");
-  }
-  const token = request.headers.get("cf-access-jwt-assertion");
-  if (!token) throw new AuthError("unauthenticated", "Please sign in.");
+  if (!token || !team || !aud) return null;
 
   let jwks = jwksCache.get(team);
   if (!jwks) {
@@ -65,10 +64,8 @@ export async function getVerifiedEmail(request: Request, env: Env, ctx?: { acces
   }
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: `https://${team}`, audience: aud });
-    const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
-    if (!email) throw new Error("no email in token");
-    return email;
+    return typeof payload.email === "string" && payload.email ? payload.email.toLowerCase() : null;
   } catch {
-    throw new AuthError("unauthenticated", "Your sign-in could not be verified. Please sign in again.");
+    return null;
   }
 }

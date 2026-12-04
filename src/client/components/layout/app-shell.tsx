@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { DivisionSwitcher } from "./division-switcher";
 import { GlobalSearch } from "./global-search";
 import { NavTabs, useVisibleModules } from "./nav-tabs";
+import { PasswordDialog } from "./password-dialog";
 
 function initials(name: string | null, email: string) {
   const src = name || email;
@@ -43,7 +44,14 @@ function NotificationsBell() {
 
 function UserMenu() {
   const { user } = useSession();
+  const [pwOpen, setPwOpen] = useState(false);
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
+    window.location.href = "/";
+  };
   return (
+    <>
+    <PasswordDialog open={pwOpen || user.mustChangePassword} forced={user.mustChangePassword} onOpenChange={setPwOpen} />
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className="grid size-9 place-items-center rounded-full bg-[var(--div-primary)] text-xs font-semibold text-[var(--div-on-primary)]" aria-label={user.email}>
         {initials(user.name, user.email)}
@@ -57,14 +65,16 @@ function UserMenu() {
             {user.isSuperAdmin && <p className="mt-1 text-xs font-medium text-success">{t("user.superAdmin")}</p>}
           </div>
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
-          <DropdownMenu.Item asChild>
-            <a href="/cdn-cgi/access/logout" className="block px-3 py-1.5 outline-none data-[highlighted]:bg-hover">
-              {t("user.signOut")}
-            </a>
+          <DropdownMenu.Item onSelect={() => setPwOpen(true)} className="block cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover" data-testid="menu-password">
+            {user.hasPassword ? t("user.changePassword") : t("user.setPassword")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={logout} className="block cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover" data-testid="menu-logout">
+            {t("user.signOut")}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    </>
   );
 }
 

@@ -45,18 +45,13 @@ It only needs two secrets from you.
 4. Open the **Actions** tab › **Test and deploy** › **Run workflow**. After ~3 minutes the log of
    the *Build and deploy* step ends with the live address, `https://elec-crm.<your-name>.workers.dev`.
 
-**4. Switch on sign-in (Cloudflare Access)**
-Until this is done the app shows "Sign-in is not switched on yet" and nobody can see data.
-1. Workers & Pages › **elec-crm** › **Access** tab › **Protect this Worker behind Access**.
-2. Choose **All traffic**. As policy choose **Cloudflare account** for now (only you).
-3. Click **Apply Access**. If Cloudflare asks you to pick a Zero Trust team name and plan,
-   pick any name and the **Free** plan.
-4. Open the live address, enter your email, type the code you receive. The first person who signs
-   in becomes the **Group Super Admin**.
-
-**Adding colleagues** (dad, sales staff): Zero Trust › **Access › Applications** › the elec-crm
-application › **Policies** › edit the policy › add an *Include* rule **Emails** with their
-addresses › Save. They sign in with a one-time code sent to their email.
+**4. Logging in**
+People log in with their **email and password**, like the Elec Qatar Workforce Tracker.
+- **Admin › Users › Add user**: enter the name, email and a temporary password, and give the
+  password to the person. At their first login they choose their own.
+- Forgotten password: **Admin › Users › ⋯ › Set temporary password**.
+- Five wrong passwords lock the account for 15 minutes.
+- Leaving someone: **⋯ › Disable account** (they are logged out at once).
 
 ## R2 file storage
 

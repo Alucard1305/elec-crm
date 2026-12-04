@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/states";
 import { HomePage } from "@/pages/home";
 import { ClientsListPage, ClientRecordPage } from "@/pages/clients";
 import { AdminPage } from "@/pages/admin";
+import { LoginPage } from "@/pages/login";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
 
 const BUILT = new Set(["home", "clients", "admin"]);
@@ -15,8 +16,8 @@ export function App() {
   const { me, divisions } = useSessionQueries();
   if (me.isError) {
     const e = me.error;
-    if (e instanceof ApiError && e.code === "access_not_configured") return <GateScreen kind="access" />;
-    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return <GateScreen kind="auth" message={e.message} />;
+    if (e instanceof ApiError && e.status === 401) return <LoginPage />;
+    if (e instanceof ApiError && e.status === 403) return <GateScreen kind="auth" message={e.message} />;
     return <GateScreen kind="error" message={e.message} />;
   }
   if (divisions.isError) return <GateScreen kind="error" message={divisions.error.message} />;

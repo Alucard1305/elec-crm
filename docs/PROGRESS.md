@@ -30,5 +30,9 @@ Waiting on the owner
 - Cloudflare account + 2 GitHub secrets, then switch on Access (README › Deploying).
 - Switch on R2 before Phase 2.
 
+## After Phase 0
+- Live at https://elec-crm.natali-alberto01.workers.dev (04 Dec 2026).
+- Sign-in changed to email + password like the Workforce Tracker, with Admin › Users.
+
 ## Next: Phase 1 — Clients, products & projects
 See `docs/PHASE-PROMPTS.md`. Remove demo data (codes 9xxxx) before importing real FileMaker data.

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { DOC_TYPES } from "../../shared/numbering";
 import { configureSequence } from "../lib/numbering";
+import { usersAdmin } from "./users-admin";
 
 /** Admin endpoints available in Phase 0: number sequences (view + continue numbering). */
 export const admin = new Hono<AppEnv>();
@@ -44,3 +45,5 @@ admin.put("/number-sequences", async (c) => {
     .run();
   return c.json({ ok: true });
 });
+
+admin.route("/users", usersAdmin);
