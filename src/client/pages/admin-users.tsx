@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { MoreHorizontal, Plus, Users } from "lucide-react";
+import { KeyRound, Lock, MoreHorizontal, Plus, ShieldCheck, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { UserAdminRow } from "@shared/types";
 import { formatAppDateTime } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Field, FormGrid, Input } from "@/components/ui/form";
+import { Field, FormGrid, Input, Select } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
-import { StatusPill } from "@/components/ui/status-pill";
-import { Spinner } from "@/components/ui/states";
+import { EmptyState, Spinner } from "@/components/ui/states";
 import { t } from "@/lib/i18n";
 
 /** Suggests a readable temporary password, e.g. "Doha-4821-Kite". */
@@ -104,7 +104,7 @@ function ResetPasswordDialog({ user, onClose }: { user: UserAdminRow; onClose: (
     <Modal
       open
       onOpenChange={(v) => !v && onClose()}
-      title={`Set a temporary password for ${user.name ?? user.email}`}
+      title={`${user.hasPassword ? "Change" : "Set"} password for ${user.name ?? user.email}`}
       footer={
         <>
           <Button onClick={onClose}>{t("form.cancel")}</Button>
@@ -115,7 +115,7 @@ function ResetPasswordDialog({ user, onClose }: { user: UserAdminRow; onClose: (
       }
     >
       <div className="space-y-3">
-        <p className="text-muted">They will be logged out everywhere and must choose their own password at the next login.</p>
+        <p className="text-muted">Give this password to the person. They are logged out everywhere and choose their own password at the next login.</p>
         <Field label="Temporary password" htmlFor="r-pw" required>
           <Input id="r-pw" value={password} onChange={(e) => setPassword(e.target.value)} className="font-medium" />
         </Field>
@@ -161,94 +161,152 @@ function EmployeeCodeDialog({ user, onClose }: { user: UserAdminRow; onClose: ()
   );
 }
 
-export function UsersCard() {
+const cell = "px-3 py-2 align-middle";
+const menuItem = "cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover";
+
+function passwordTag(u: UserAdminRow) {
+  if (!u.hasPassword) return <span className="rounded-full bg-[#fff1d6] px-2 py-0.5 text-xs font-medium text-[#8a5a00]">Not set</span>;
+  if (u.mustChangePassword) return <span className="rounded-full bg-[#e8f0fe] px-2 py-0.5 text-xs font-medium text-[#1a4fb5]">Temporary</span>;
+  return <span className="rounded-full bg-[#dcf2e3] px-2 py-0.5 text-xs font-medium text-success">Set</span>;
+}
+
+/** Admin › User access: who can log in to the CRM (same idea as the Workforce Tracker's page). */
+export function UserAccessPage() {
   const { user: me } = useSession();
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<UserAdminRow | null>(null);
   const [editingCode, setEditingCode] = useState<UserAdminRow | null>(null);
-  const users = useQuery({ queryKey: ["admin-users"], queryFn: () => api<UserAdminRow[]>("/admin/users") });
+  const [error, setError] = useState<string | null>(null);
+  const users = useQuery({ queryKey: ["admin-users"], queryFn: () => api<UserAdminRow[]>("/admin/users"), enabled: me.isSuperAdmin });
   const update = useMutation({
     mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => api(`/admin/users/${id}`, { method: "PUT", json: body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-users"] }),
+    onSuccess: () => {
+      setError(null);
+      qc.invalidateQueries({ queryKey: ["admin-users"] });
+    },
+    onError: (e) => setError(e instanceof ApiError ? e.message : "Saving failed. Try again."),
   });
 
+  if (!me.isSuperAdmin) return <EmptyState icon={<ShieldCheck />} title="Only the Group Super Admin can manage user access." />;
+
+  const active = users.data?.filter((u) => u.status === "active") ?? [];
+  const removed = users.data?.filter((u) => u.status !== "active") ?? [];
+
+  const row = (u: UserAdminRow) => (
+    <tr key={u.id} className="border-b border-line-soft">
+      <td className={cell}>
+        <p className="font-semibold">{u.employeeCode ? `Code ${u.employeeCode}` : u.email}</p>
+        {u.employeeCode && <p className="text-xs text-muted">or {u.email}</p>}
+      </td>
+      <td className={cell}>
+        <p className="font-medium">{u.name ?? "—"}</p>
+        {u.jobTitle && <p className="text-xs text-muted">{u.jobTitle}</p>}
+      </td>
+      <td className={cell}>
+        {u.status === "active" ? (
+          <Select
+            aria-label={`Role of ${u.email}`}
+            value={u.isSuperAdmin ? "super" : "user"}
+            disabled={u.id === me.id || update.isPending}
+            onChange={(e) => update.mutate({ id: u.id, body: { isSuperAdmin: e.target.value === "super" } })}
+            className="w-36"
+          >
+            <option value="super">Super Admin</option>
+            <option value="user">User</option>
+          </Select>
+        ) : (
+          <span className="text-muted">{u.isSuperAdmin ? "Super Admin" : "User"}</span>
+        )}
+      </td>
+      <td className={cell}>{passwordTag(u)}</td>
+      <td className={`${cell} text-xs text-muted`}>{u.lastLoginAt ? formatAppDateTime(u.lastLoginAt) : "Never"}</td>
+      <td className={`${cell} text-end`}>
+        <div className="flex items-center justify-end gap-1">
+          {u.status === "active" && (
+            <Button size="sm" variant="ghost" onClick={() => setResetting(u)} data-testid={`pw-${u.id}`}>
+              <KeyRound /> {u.hasPassword ? "Change password" : "Set password"}
+            </Button>
+          )}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button size="icon" variant="ghost" aria-label={`More actions for ${u.email}`}>
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content align="end" className="z-50 min-w-48 rounded-[var(--radius-card)] bg-card py-1 shadow-[var(--shadow-pop)]">
+                <DropdownMenu.Item onSelect={() => setEditingCode(u)} className={menuItem}>
+                  {u.employeeCode ? "Change employee code" : "Add employee code"}
+                </DropdownMenu.Item>
+                {u.id !== me.id && (
+                  <DropdownMenu.Item
+                    onSelect={() => {
+                      if (u.status === "active" && !window.confirm(`Remove CRM access for ${u.name ?? u.email}? They are logged out at once.`)) return;
+                      update.mutate({ id: u.id, body: { status: u.status === "active" ? "disabled" : "active" } });
+                    }}
+                    className={`${menuItem} ${u.status === "active" ? "text-danger" : ""}`}
+                  >
+                    {u.status === "active" ? "Remove access" : "Give access again"}
+                  </DropdownMenu.Item>
+                )}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </div>
+      </td>
+    </tr>
+  );
+
+  const table = (rows: UserAdminRow[]) => (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[820px] table-fixed text-sm">
+        <colgroup><col className="w-[26%]" /><col className="w-[18%]" /><col className="w-[15%]" /><col className="w-[10%]" /><col className="w-[13%]" /><col className="w-[18%]" /></colgroup>
+        <thead>
+          <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
+            <th className="h-8 px-3 text-start font-semibold">Logs in with</th>
+            <th className="px-3 text-start font-semibold">Name</th>
+            <th className="px-3 text-start font-semibold">Role</th>
+            <th className="px-3 text-start font-semibold">Password</th>
+            <th className="px-3 text-start font-semibold">Last login</th>
+            <th className="px-3 text-end font-semibold">Actions</th>
+          </tr>
+        </thead>
+        <tbody>{rows.map(row)}</tbody>
+      </table>
+    </div>
+  );
+
   return (
-    <Card>
-      <CardHeader
-        icon={<Users />}
-        title="Users"
-        count={users.data?.length}
-        actions={
-          <Button onClick={() => setAdding(true)} data-testid="add-user">
-            <Plus /> Add user
-          </Button>
-        }
-      />
-      <p className="px-4 pb-2 text-muted">People log in with their email and password. The office sets a temporary password; each person then chooses their own.</p>
-      {users.isLoading ? (
-        <Spinner />
-      ) : (
-        <ul className="divide-y divide-line-soft border-t border-line-soft">
-          {users.data?.map((u) => (
-            <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {u.name ?? u.email}
-                  {u.isSuperAdmin && <span className="ms-2 text-xs font-normal text-success">Super Admin</span>}
-                </p>
-                <p className="truncate text-xs text-muted">
-                  {u.employeeCode ? `${u.employeeCode} · ` : ""}
-                  {u.email}
-                  {u.jobTitle ? ` · ${u.jobTitle}` : ""}
-                </p>
-              </div>
-              <p className="text-xs text-muted sm:w-48">
-                {!u.hasPassword ? "No password yet" : u.mustChangePassword ? "Temporary password" : "Password set"}
-                <br />
-                {u.lastLoginAt ? `Last seen ${formatAppDateTime(u.lastLoginAt)}` : "Never logged in"}
-              </p>
-              <StatusPill status={u.status === "active" ? "active" : "inactive"} />
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <Button size="icon" variant="ghost" aria-label={`Actions for ${u.email}`}>
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content align="end" className="z-50 min-w-48 rounded-[var(--radius-card)] bg-card py-1 shadow-[var(--shadow-pop)]">
-                    <DropdownMenu.Item onSelect={() => setResetting(u)} className="cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover">
-                      Set temporary password
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item onSelect={() => setEditingCode(u)} className="cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover">
-                      {u.employeeCode ? "Change employee code" : "Add employee code"}
-                    </DropdownMenu.Item>
-                    {u.id !== me.id && (
-                      <>
-                        <DropdownMenu.Item
-                          onSelect={() => update.mutate({ id: u.id, body: { isSuperAdmin: !u.isSuperAdmin } })}
-                          className="cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover"
-                        >
-                          {u.isSuperAdmin ? "Remove Super Admin" : "Make Super Admin"}
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item
-                          onSelect={() => update.mutate({ id: u.id, body: { status: u.status === "active" ? "disabled" : "active" } })}
-                          className="cursor-pointer px-3 py-1.5 text-danger outline-none data-[highlighted]:bg-hover"
-                        >
-                          {u.status === "active" ? "Disable account" : "Enable account"}
-                        </DropdownMenu.Item>
-                      </>
-                    )}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-3">
+      <Card className="flex flex-wrap items-end gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted">
+            <Link to="/admin" className="hover:underline">Admin</Link> › User access
+          </p>
+          <h1 className="text-xl font-semibold">User access</h1>
+          <p className="mt-1 max-w-2xl text-muted">
+            Only the people listed here can log in. They use their employee code or email, and a password you set here. At the first login they choose their own password.
+          </p>
+        </div>
+        <Button variant="brand" onClick={() => setAdding(true)} data-testid="add-user">
+          <Plus /> Add a person
+        </Button>
+      </Card>
+      <ErrorBox message={error} />
+      <Card>
+        <CardHeader icon={<Lock />} title="Has access" count={active.length} />
+        {users.isLoading ? <Spinner /> : table(active)}
+      </Card>
+      {removed.length > 0 && (
+        <Card>
+          <CardHeader icon={<Users />} title="No access" count={removed.length} />
+          {table(removed)}
+        </Card>
       )}
       {adding && <AddUserDialog open={adding} onOpenChange={setAdding} />}
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
       {editingCode && <EmployeeCodeDialog user={editingCode} onClose={() => setEditingCode(null)} />}
-    </Card>
+    </div>
   );
 }

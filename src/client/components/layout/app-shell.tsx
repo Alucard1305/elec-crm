@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -44,6 +44,7 @@ function NotificationsBell() {
 
 function UserMenu() {
   const { user } = useSession();
+  const navigate = useNavigate();
   const [pwOpen, setPwOpen] = useState(false);
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
@@ -68,6 +69,11 @@ function UserMenu() {
           <DropdownMenu.Item onSelect={() => setPwOpen(true)} className="block cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover" data-testid="menu-password">
             {user.hasPassword ? t("user.changePassword") : t("user.setPassword")}
           </DropdownMenu.Item>
+          {user.isSuperAdmin && (
+            <DropdownMenu.Item onSelect={() => navigate("/admin/users")} className="block cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover" data-testid="menu-user-access">
+              User access
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item onSelect={logout} className="block cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover" data-testid="menu-logout">
             {t("user.signOut")}
           </DropdownMenu.Item>

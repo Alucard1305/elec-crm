@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/states";
 import { HomePage } from "@/pages/home";
 import { ClientsListPage, ClientRecordPage } from "@/pages/clients";
 import { AdminPage } from "@/pages/admin";
+import { UserAccessPage } from "@/pages/admin-users";
 import { LoginPage } from "@/pages/login";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
 
@@ -32,6 +33,7 @@ export function App() {
             <Route path="clients" element={<ClientsListPage />} />
             <Route path="clients/:id" element={<ClientRecordPage />} />
             <Route path="admin" element={<AdminPage />} />
+            <Route path="admin/users" element={<UserAccessPage />} />
             {MODULES.filter((m) => !BUILT.has(m.key)).map((m) => (
               <Route key={m.key} path={`${m.path.slice(1)}/*`} element={<ComingSoonPage module={m} />} />
             ))}

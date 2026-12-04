@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, Palette, Plus, ShieldCheck } from "lucide-react";
+import { ChevronRight, Hash, Lock, Palette, Plus, ShieldCheck } from "lucide-react";
 import { DOC_TYPES, formatDocNumber } from "@shared/numbering";
 import { todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
@@ -14,7 +14,7 @@ import { Field, FormGrid, Input, Select } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState, Spinner } from "@/components/ui/states";
 import { t } from "@/lib/i18n";
-import { UsersCard } from "./admin-users";
+import { Link } from "react-router-dom";
 
 const DOC_LABELS: Record<(typeof DOC_TYPES)[number], string> = {
   estimate: "Estimate",
@@ -145,10 +145,19 @@ export function AdminPage() {
       <Card className="p-4">
         <p className="text-xs text-muted">Setup</p>
         <h1 className="text-xl font-semibold">Admin</h1>
-        <p className="mt-1 max-w-2xl text-muted">Users, divisions and document numbering are available now. Permissions, approvers, email senders and templates are added in Phase 4.</p>
+        <p className="mt-1 max-w-2xl text-muted">User access, divisions and document numbering are available now. Permissions, approvers, email senders and templates are added in Phase 4.</p>
       </Card>
 
-      <UsersCard />
+      <Link to="/admin/users" className="block" data-testid="user-access-link">
+        <Card className="flex items-center gap-3 p-4 hover:bg-hover">
+          <span className="grid size-9 shrink-0 place-items-center rounded bg-[var(--div-primary)] text-[var(--div-on-primary)] [&_svg]:size-4"><Lock /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">User access</span>
+            <span className="block text-muted">Who can log in, their employee codes, roles and passwords.</span>
+          </span>
+          <ChevronRight className="size-4 text-muted" />
+        </Card>
+      </Link>
 
       <Card>
         <CardHeader icon={<Palette />} title="Divisions" count={divisions.length} />

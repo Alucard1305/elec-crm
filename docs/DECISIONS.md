@@ -48,3 +48,9 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
     the email or an optional employee code (`users.employee_code`, unique, case-insensitive). The
     code is set in Admin › Users (Add user, or ⋯ › Add/Change employee code). Cloudflare Access was
     removed from the Worker on 2026-12-04; password login is now the only way in.
+
+16. **User access page.** Admin › User access (`/admin/users`, also in the user menu) lists who can
+    log in, like the Workforce Tracker's page: login (code/email), name, role, password state, last
+    login, Set/Change password, employee code, Remove access (disables, never deletes). Migration 0003
+    adds Claudio Natali (info@elec-qatar.com, Super Admin, no password yet) and disables every other
+    user except the first (Alberto). It only acts on a database that already has users.
