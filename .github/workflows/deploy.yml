@@ -62,3 +62,13 @@ jobs:
       - name: Build and deploy
         if: steps.secrets.outputs.ready == 'true'
         run: npm run deploy
+      - name: Email service key (only when the RESEND_API_KEY GitHub secret is set)
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          if [ -n "$RESEND_API_KEY" ]; then
+            printf '%s' "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY
+          else
+            echo "RESEND_API_KEY not set: emails open in the user's email app."
+          fi
