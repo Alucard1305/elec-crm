@@ -9,6 +9,9 @@ import { loadCurrentUser, userIdFromAccessEmail } from "./lib/users";
 import { sessionUserId } from "./lib/sessions";
 import { core } from "./routes/core";
 import { clients } from "./routes/clients";
+import { suppliers } from "./routes/suppliers";
+import { products } from "./routes/products";
+import { projects } from "./routes/projects";
 import { search } from "./routes/search";
 import { admin } from "./routes/admin";
 import { authPublic, account } from "./routes/auth";
@@ -44,6 +47,9 @@ app.use("*", async (c, next) => {
 app.route("/", core);
 app.route("/account", account);
 app.route("/clients", clients);
+app.route("/suppliers", suppliers);
+app.route("/products", products);
+app.route("/projects", projects);
 app.route("/search", search);
 app.route("/admin", admin);
 

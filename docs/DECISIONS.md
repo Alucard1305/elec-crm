@@ -60,3 +60,13 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
     code is locked once the client has projects (project codes start with it). DELETE (bottom of the
     client page, Super Admin only) sets status "deleted": hidden from lists, search and the record
     URL, history kept. The main menu bar is now dark charcoal with the division accent underline.
+
+18. **Phase 1 data rules.** Clients, suppliers and contacts are never hard-deleted (status
+    "deleted"/"inactive"). Products are switched off with "Active" instead of deleted. Project codes
+    come from one INSERT … SELECT so the sequence is atomic; imported projects keep their old
+    number (10357-4) and new ones continue after the highest. Margin uses cost converted to QAR with
+    the latest exchange rate; without a rate the margin shows "—".
+19. **Import runs in the browser in chunks of 12 rows.** The free D1 plan allows 50 queries per
+    request, so each chunk is checked with 2–4 reads and written in one batch (rolled back as a
+    whole on error). The same endpoint does the dry-run check. Number cells accept both 1,900.00 and
+    1.900,00; dates are day-first.

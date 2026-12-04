@@ -4,8 +4,8 @@ import { likePattern } from "../lib/http";
 import type { SearchResult } from "../../shared/types";
 
 /**
- * Global search. Phase 0: client code/name and project code (prefix lookups on indexed columns).
- * Phase 1 adds products; Phase 2 adds document numbers.
+ * Global search: client code/name, project code, product code/description, supplier code/name.
+ * Phase 2 adds document numbers.
  */
 export const search = new Hono<AppEnv>();
 
@@ -13,7 +13,7 @@ search.get("/", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 60);
   if (q.length < 2) return c.json({ results: [] });
   const db = c.env.DB;
-  const [cl, pr] = await db.batch([
+  const [cl, pr, pd, sp] = await db.batch([
     db.prepare(
       `SELECT id, code, name, city FROM clients WHERE status <> 'deleted' AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY code LIMIT 6`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "prefix")),
@@ -21,6 +21,13 @@ search.get("/", async (c) => {
       `SELECT p.id, p.code, p.description, c.name AS clientName FROM projects p JOIN clients c ON c.id = p.client_id
        WHERE p.code LIKE ?1 ESCAPE '\\' ORDER BY p.code LIMIT 6`,
     ).bind(likePattern(q, "prefix")),
+    db.prepare(
+      `SELECT id, code, description, brand FROM products WHERE is_active = 1 AND (code LIKE ?1 ESCAPE '\\' OR description LIKE ?2 ESCAPE '\\')
+       ORDER BY CASE WHEN code LIKE ?1 ESCAPE '\\' THEN 0 ELSE 1 END, code LIMIT 5`,
+    ).bind(likePattern(q, "prefix"), likePattern(q, "contains")),
+    db.prepare(
+      `SELECT id, code, name, city FROM suppliers WHERE status <> 'deleted' AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY name LIMIT 4`,
+    ).bind(likePattern(q, "prefix"), likePattern(q, "prefix")),
   ]);
   const results: SearchResult[] = [
     ...((cl?.results ?? []) as { id: number; code: string; name: string; city: string | null }[]).map((r) => ({
@@ -36,6 +43,20 @@ search.get("/", async (c) => {
       title: `${r.code} - ${r.description}`,
       subtitle: r.clientName,
       href: `/projects/${r.id}`,
+    })),
+    ...((pd?.results ?? []) as { id: number; code: string; description: string; brand: string | null }[]).map((r) => ({
+      kind: "product" as const,
+      id: r.id,
+      title: `${r.code} · ${r.description}`,
+      subtitle: r.brand ?? "Product",
+      href: `/products/${r.id}`,
+    })),
+    ...((sp?.results ?? []) as { id: number; code: string; name: string; city: string | null }[]).map((r) => ({
+      kind: "supplier" as const,
+      id: r.id,
+      title: `${r.code} · ${r.name}`,
+      subtitle: r.city ? `Supplier · ${r.city}` : "Supplier",
+      href: `/suppliers/${r.id}`,
     })),
   ];
   return c.json({ results });

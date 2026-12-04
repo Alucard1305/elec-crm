@@ -4,6 +4,7 @@ import type { AppEnv } from "../env";
 import { DOC_TYPES } from "../../shared/numbering";
 import { configureSequence } from "../lib/numbering";
 import { usersAdmin } from "./users-admin";
+import { importApi } from "./import";
 
 /** Admin endpoints available in Phase 0: number sequences (view + continue numbering). */
 export const admin = new Hono<AppEnv>();
@@ -47,3 +48,4 @@ admin.put("/number-sequences", async (c) => {
 });
 
 admin.route("/users", usersAdmin);
+admin.route("/import", importApi);

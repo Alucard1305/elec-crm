@@ -14,7 +14,12 @@ export function RelatedList<T>({
   viewAllHref,
   actions,
   emptyText = t("record.none"),
+  showAll,
+  footer,
 }: {
+  /** Show every item instead of the first 6. */
+  showAll?: boolean;
+  footer?: ReactNode;
   icon: ReactNode;
   title: string;
   items: T[];
@@ -32,13 +37,14 @@ export function RelatedList<T>({
         <p className="px-4 pb-4 text-muted">{emptyText}</p>
       ) : (
         <ul className="divide-y divide-line-soft px-4">
-          {items.slice(0, 6).map((it) => (
+          {(showAll ? items : items.slice(0, 6)).map((it) => (
             <li key={getKey(it)} className="py-2">
               {renderItem(it)}
             </li>
           ))}
         </ul>
       )}
+      {footer}
       {viewAllHref && items.length > 0 && (
         <div className="border-t border-line-soft py-2 text-center">
           <Link to={viewAllHref} className="text-sm text-info hover:underline">

@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Hash, Lock, Palette, Plus, ShieldCheck } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Hash, Lock, Palette, Plus, ShieldCheck } from "lucide-react";
 import { DOC_TYPES, formatDocNumber } from "@shared/numbering";
 import { todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
@@ -148,6 +148,7 @@ export function AdminPage() {
         <p className="mt-1 max-w-2xl text-muted">User access, divisions and document numbering are available now. Permissions, approvers, email senders and templates are added in Phase 4.</p>
       </Card>
 
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       <Link to="/admin/users" className="block" data-testid="user-access-link">
         <Card className="flex items-center gap-3 p-4 hover:bg-hover">
           <span className="grid size-9 shrink-0 place-items-center rounded bg-[var(--div-primary)] text-[var(--div-on-primary)] [&_svg]:size-4"><Lock /></span>
@@ -158,6 +159,17 @@ export function AdminPage() {
           <ChevronRight className="size-4 text-muted" />
         </Card>
       </Link>
+      <Link to="/admin/import" className="block" data-testid="import-link">
+        <Card className="flex items-center gap-3 p-4 hover:bg-hover">
+          <span className="grid size-9 shrink-0 place-items-center rounded bg-[var(--div-primary)] text-[var(--div-on-primary)] [&_svg]:size-4"><FileSpreadsheet /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Import from FileMaker / Excel</span>
+            <span className="block text-muted">Clients, contacts, suppliers, products and projects from .xlsx or .csv files.</span>
+          </span>
+          <ChevronRight className="size-4 text-muted" />
+        </Card>
+      </Link>
+      </div>
 
       <Card>
         <CardHeader icon={<Palette />} title="Divisions" count={divisions.length} />

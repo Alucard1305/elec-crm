@@ -48,3 +48,14 @@ describe("dates (Asia/Qatar)", () => {
     expect(daysBetween("2026-01-01", "2026-03-01")).toBe(59);
   });
 });
+
+describe("parseQty", () => {
+  it("parses quantities with up to 3 decimals", async () => {
+    const { parseQty } = await import("../../src/shared/format");
+    expect(parseQty("1,234.5")).toBe(1234500);
+    expect(parseQty("2")).toBe(2000);
+    expect(parseQty("0.125")).toBe(125);
+    expect(parseQty("1.2345")).toBeNull();
+    expect(parseQty("abc")).toBeNull();
+  });
+});

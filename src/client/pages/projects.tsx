@@ -1,0 +1,270 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileText, FolderKanban, Pencil, Plus, Receipt, Truck, Wallet, ClipboardList, Scale } from "lucide-react";
+import type { ActivityItem } from "@shared/types";
+import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES } from "@shared/entities";
+import { formatAppDate } from "@shared/format";
+import { api } from "@/lib/api";
+import { useSession, usePermission, permissionFor } from "@/lib/session";
+import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Button } from "@/components/ui/button";
+import { Card, CardHeader } from "@/components/ui/card";
+import { Spinner, ErrorState } from "@/components/ui/states";
+import { HighlightsPanel } from "@/components/record/highlights";
+import { RecordLayout, DetailsSection } from "@/components/record/details";
+import { RelatedList } from "@/components/record/related-list";
+import { ActivityTimeline } from "@/components/record/activity-timeline";
+import { PathBar } from "@/components/record/path-bar";
+import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
+import { ClientPicker } from "@/components/record/client-picker";
+
+export interface ProjectListRow {
+  id: number;
+  code: string;
+  description: string;
+  type: string;
+  status: string;
+  startDate: string | null;
+  endDate: string | null;
+  updatedAt: number;
+  clientId: number;
+  clientCode: string;
+  clientName: string;
+  divisionName: string;
+}
+
+export const projectTypeLabel = (v: string) => PROJECT_TYPES.find((t) => t.value === v)?.label ?? v;
+
+const columns: ListColumn<ProjectListRow>[] = [
+  {
+    accessorKey: "code",
+    header: "Project code",
+    cell: ({ row }) => (
+      <Link to={`/projects/${row.original.id}`} className="font-medium whitespace-nowrap text-info hover:underline">
+        {row.original.code}
+      </Link>
+    ),
+  },
+  { accessorKey: "description", header: "Description" },
+  {
+    id: "client",
+    accessorKey: "clientName",
+    header: "Client",
+    cell: ({ row }) => (
+      <Link to={`/clients/${row.original.clientId}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
+        {row.original.clientName}
+      </Link>
+    ),
+    exportValue: (r) => `${r.clientCode} ${r.clientName}`,
+  },
+  { id: "division", accessorKey: "divisionName", header: "Division" },
+  { accessorKey: "type", header: "Type", cell: ({ getValue }) => projectTypeLabel(getValue<string>()), exportValue: (r) => projectTypeLabel(r.type) },
+  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => formatAppDate(getValue<string>()), exportValue: (r) => r.startDate ?? "" },
+];
+
+/** New or edit project. With `clientId` preset (from a client page) the client box is fixed. */
+export function ProjectFormDialog({
+  project,
+  preset,
+  onClose,
+}: {
+  project?: Record<string, unknown> & { id: number };
+  preset?: { clientId: number; clientLabel: string };
+  onClose: () => void;
+}) {
+  const { divisions, division } = useSession();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const startClient = project ? String(project.client_id) : preset ? String(preset.clientId) : "";
+  const [clientId, setClientId] = useState(startClient);
+  const contacts = useQuery({
+    queryKey: ["client-contacts", clientId],
+    queryFn: () => api<RefOption[]>(`/projects/client-contacts/${clientId}`),
+    enabled: !!clientId,
+  });
+  const initial = project ?? {
+    clientId: preset?.clientId ?? null,
+    divisionId: division?.id ?? null,
+  };
+  const label = project ? `${project.client_code} · ${project.client_name}` : preset?.clientLabel;
+  return (
+    <EntityFormDialog
+      title={project ? `Edit project ${project.code}` : "New project"}
+      fields={PROJECT_FIELDS}
+      initial={initial}
+      idPrefix="project"
+      submitLabel={project ? undefined : "Create project"}
+      hints={project ? { clientId: "The client cannot change: the project code starts with the client code." } : { description: "The project code is given automatically: client code - next number (e.g. 10357-4)." }}
+      refOptions={{
+        divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
+        contactId: contacts.data ?? [],
+      }}
+      custom={{
+        clientId: (value, set) => (
+          <ClientPicker
+            id="project-clientId"
+            value={value}
+            initialLabel={label}
+            disabled={!!project || !!preset}
+            onChange={(id) => {
+              set(id);
+              setClientId(id);
+            }}
+          />
+        ),
+      }}
+      onValuesChange={(v, key) => (key === "clientId" ? { ...v, contactId: "" } : undefined)}
+      onSubmit={async (json) => {
+        if (project) {
+          await api(`/projects/${project.id}`, { method: "PUT", json });
+          await qc.invalidateQueries({ queryKey: ["project", String(project.id)] });
+        } else {
+          const r = await api<{ id: number }>("/projects", { method: "POST", json });
+          await qc.invalidateQueries({ queryKey: ["client"] });
+          navigate(`/projects/${r.id}`);
+        }
+        await qc.invalidateQueries({ queryKey: ["projects"] });
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+export function ProjectsListPage() {
+  const { division } = useSession();
+  const canEdit = usePermission("projects") === "edit";
+  const [creating, setCreating] = useState(false);
+  const [params] = useSearchParams();
+  const clientId = params.get("clientId") ?? undefined;
+  return (
+    <>
+      {creating && <ProjectFormDialog onClose={() => setCreating(false)} />}
+      <DataTable<ProjectListRow>
+        title="Projects"
+        icon={<FolderKanban />}
+        endpoint="/projects"
+        queryKey="projects"
+        columns={columns}
+        views={[
+          { key: "open", label: "Open projects", params: { open: "1" } },
+          { key: "all", label: "All projects", params: {} },
+          { key: "amc", label: "AMC projects", params: { type: "amc" } },
+          { key: "completed", label: "Completed", params: { status: "completed" } },
+          { key: "on_hold", label: "On hold", params: { status: "on_hold" } },
+        ]}
+        extraParams={{ divisionId: division?.id, clientId }}
+        rowHref={(r) => `/projects/${r.id}`}
+        actions={
+          canEdit && (
+            <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-project">
+              <Plus /> New project
+            </Button>
+          )
+        }
+        mobileTitle={(r) => `${r.code} - ${r.description}`}
+        mobileSubtitle={(r) => (
+          <span className="flex items-center gap-2">
+            {r.clientName} · {r.divisionName} <StatusPill status={r.status} />
+          </span>
+        )}
+      />
+    </>
+  );
+}
+
+interface ProjectDetail {
+  project: Record<string, string | number | null> & { id: number; code: string; description: string; status: string; division_id: number; client_id: number };
+  activity: ActivityItem[];
+}
+
+export function ProjectRecordPage() {
+  const { id } = useParams();
+  const { user, divisions } = useSession();
+  const [editing, setEditing] = useState(false);
+  const q = useQuery({ queryKey: ["project", id], queryFn: () => api<ProjectDetail>(`/projects/${id}`) });
+  if (q.isLoading) return <Spinner />;
+  if (q.isError || !q.data) return <ErrorState message="This project could not be loaded." onRetry={() => q.refetch()} />;
+  const { project: p, activity } = q.data;
+  const div = divisions.find((d) => d.id === p.division_id) ?? null;
+  const canEdit = permissionFor(user, div, "projects") === "edit";
+  const offPath = p.status === "on_hold" || p.status === "cancelled" ? { label: PROJECT_STATUSES.find((s) => s.value === p.status)!.label } : undefined;
+  const contact = p.contact_name ? `${p.contact_title ?? ""} ${p.contact_name}`.trim() : null;
+  return (
+    <RecordLayout
+      header={
+        <HighlightsPanel
+          icon={<FolderKanban />}
+          objectLabel={`Project · ${p.division_name}`}
+          title={`${p.code} - ${p.description}`}
+          actions={
+            <>
+              {canEdit && (
+                <Button onClick={() => setEditing(true)} data-testid="project-edit">
+                  <Pencil /> Edit
+                </Button>
+              )}
+              <Button variant="brand" disabled title="Arrives in Phase 2">
+                New estimate
+              </Button>
+            </>
+          }
+          fields={[
+            { label: "Client", value: <Link to={`/clients/${p.client_id}`} className="text-info hover:underline">{`${p.client_code} · ${p.client_name}`}</Link> },
+            { label: "Division", value: p.division_name },
+            { label: "Type", value: projectTypeLabel(String(p.type)) },
+            { label: "Start", value: formatAppDate(p.start_date as string | null) || null },
+            { label: "Contact", value: contact },
+          ]}
+        />
+      }
+      path={
+        <PathBar
+          stages={[
+            { key: "open", label: "Open" },
+            { key: "in_progress", label: "In progress" },
+            { key: "completed", label: "Completed" },
+          ]}
+          current={String(p.status)}
+          offPath={offPath}
+        />
+      }
+      main={
+        <>
+          <DetailsSection
+            fields={[
+              { label: "Project code", value: p.code },
+              { label: "Description", value: p.description },
+              { label: "Client", value: `${p.client_code} · ${p.client_name}` },
+              { label: "Division", value: p.division_name },
+              { label: "Type", value: projectTypeLabel(String(p.type)) },
+              { label: "Status", value: <StatusPill status={p.status} /> },
+              { label: "Site / location", value: p.site_location },
+              { label: "Client contact", value: contact ? [contact, p.contact_mobile ?? p.contact_phone, p.contact_email].filter(Boolean).join(" · ") : null },
+              { label: "Start date", value: formatAppDate(p.start_date as string | null) || null },
+              { label: "End date", value: formatAppDate(p.end_date as string | null) || null },
+              { label: "Notes", value: p.notes, wide: true },
+            ]}
+          />
+          <Card>
+            <CardHeader icon={<Scale />} title="Cost vs revenue" />
+            <p className="px-4 pb-4 text-muted">Invoiced, paid, purchases and expenses for this project appear here from Phase 2 and 3, with the profit.</p>
+          </Card>
+          <ActivityTimeline items={activity} />
+          {editing && <ProjectFormDialog project={p} onClose={() => setEditing(false)} />}
+        </>
+      }
+      side={
+        <>
+          <RelatedList icon={<FileText />} title="Estimates" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Estimates arrive in Phase 2." />
+          <RelatedList icon={<ClipboardList />} title="Client POs" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Client POs arrive in Phase 2." />
+          <RelatedList icon={<Receipt />} title="Invoices" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Invoices arrive in Phase 2." />
+          <RelatedList icon={<Truck />} title="Delivery notes" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Delivery notes arrive in Phase 2." />
+          <RelatedList icon={<Wallet />} title="Payments" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Payments arrive in Phase 2." />
+        </>
+      }
+    />
+  );
+}

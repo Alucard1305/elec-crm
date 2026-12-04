@@ -343,6 +343,7 @@ export const supplierContacts = sqliteTable(
     phone: text("phone"),
     email: text("email"),
     isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+    status: text("status").notNull().default("active"),
     ...audit(),
   },
   (t) => [index("supplier_contacts_supplier_idx").on(t.supplierId)],
@@ -373,6 +374,7 @@ export const products = sqliteTable(
     index("products_category_idx").on(t.category),
     index("products_brand_idx").on(t.brand),
     index("products_supplier_idx").on(t.defaultSupplierId),
+    index("products_code_desc_idx").on(t.isActive, t.code),
   ],
 );
 

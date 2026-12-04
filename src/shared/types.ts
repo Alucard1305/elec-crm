@@ -67,7 +67,7 @@ export interface ActivityItem {
 }
 
 export interface SearchResult {
-  kind: "client" | "project" | "product" | "document";
+  kind: "client" | "project" | "product" | "supplier" | "document";
   id: number;
   title: string;
   subtitle: string;

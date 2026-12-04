@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, FolderKanban, Search } from "lucide-react";
+import { Building2, Factory, FolderKanban, Package, Search } from "lucide-react";
 import type { SearchResult } from "@shared/types";
 import { api, qs } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -16,9 +16,9 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-const ICONS = { client: Building2, project: FolderKanban, product: Search, document: Search };
+const ICONS = { client: Building2, project: FolderKanban, product: Package, supplier: Factory, document: Search };
 
-/** Global search box (SPEC §3): client code, client name, project code. Keyboard: ↑ ↓ Enter Esc, "/" to focus. */
+/** Global search box (SPEC §3): clients, projects, products and suppliers. Keyboard: ↑ ↓ Enter Esc, "/" to focus. */
 export function GlobalSearch({ className }: { className?: string }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);

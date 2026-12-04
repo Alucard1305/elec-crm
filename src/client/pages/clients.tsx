@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
-import { ClientDeleteCard, ClientEditDialog } from "./client-edit";
+import { ProjectFormDialog } from "./projects";
+import { ClientDeleteCard, ClientEditDialog, ContactDialog, NewClientDialog, type ContactRow } from "./client-edit";
 import { Building2, FolderKanban, Receipt, UserRound, FileText, Wallet, Plus } from "lucide-react";
 import type { ActivityItem, ClientListRow } from "@shared/types";
 import { formatAppDate, formatMoney } from "@shared/format";
@@ -41,7 +42,10 @@ const columns: ListColumn<ClientListRow>[] = [
 export function ClientsListPage() {
   const { division } = useSession();
   const canEdit = usePermission("clients") === "edit";
+  const [creating, setCreating] = useState(false);
   return (
+    <>
+    {creating && <NewClientDialog onClose={() => setCreating(false)} />}
     <DataTable<ClientListRow>
       title="Clients"
       icon={<Building2 />}
@@ -52,12 +56,16 @@ export function ClientsListPage() {
       views={[
         { key: "all", label: "All clients", params: {} },
         { key: "active", label: "Active clients", params: { status: "active" } },
+        { key: "open", label: "With open projects", params: { openProjects: "1" } },
+        { key: "qatar", label: "Clients in Qatar", params: { country: "Qatar" } },
+        { key: "abroad", label: "Clients outside Qatar", params: { abroad: "1" } },
+        { key: "inactive", label: "Inactive clients", params: { status: "inactive" } },
       ]}
       extraParams={{ divisionId: division?.id }}
       rowHref={(r) => `/clients/${r.id}`}
       actions={
         canEdit && (
-          <Button variant="neutral" disabled title="Creating clients arrives in Phase 1">
+          <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-client">
             <Plus /> New client
           </Button>
         )
@@ -69,12 +77,13 @@ export function ClientsListPage() {
         </span>
       )}
     />
+    </>
   );
 }
 
 interface ClientDetail {
   client: Record<string, string | number | null> & { id: number; code: string; name: string; status: string };
-  contacts: { id: number; title: string | null; name: string; role: string | null; phone: string | null; mobile: string | null; email: string | null; isPrimary: number }[];
+  contacts: ContactRow[];
   projects: { id: number; code: string; description: string; type: string; status: string; startDate: string | null; divisionName: string }[];
   activity: ActivityItem[];
 }
@@ -85,6 +94,9 @@ export function ClientRecordPage() {
   const { user } = useSession();
   const canEdit = usePermission("clients") === "edit";
   const [editing, setEditing] = useState(false);
+  const [contact, setContact] = useState<ContactRow | "new" | null>(null);
+  const [newProject, setNewProject] = useState(false);
+  const canAddProject = usePermission("projects") === "edit";
   const q = useQuery({ queryKey: ["client", id], queryFn: () => api<ClientDetail>(`/clients/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message="This client could not be loaded." onRetry={() => q.refetch()} />;
@@ -154,6 +166,8 @@ export function ClientRecordPage() {
           />
           <ActivityTimeline items={activity} />
           {user.isSuperAdmin && <ClientDeleteCard client={c} projectCount={projects.length} />}
+          {newProject && <ProjectFormDialog preset={{ clientId: c.id, clientLabel: `${c.code} · ${c.name}` }} onClose={() => setNewProject(false)} />}
+          {contact && <ContactDialog base={`/clients/${c.id}`} queryKey={["client", String(c.id)]} contact={contact === "new" ? null : contact} onClose={() => setContact(null)} />}
           {editing && <ClientEditDialog client={c} hasProjects={projects.length > 0} onClose={() => setEditing(false)} />}
         </>
       }
@@ -164,13 +178,21 @@ export function ClientRecordPage() {
             title="Contacts"
             items={contacts}
             getKey={(x) => x.id}
+            showAll
+            actions={
+              canEdit && (
+                <Button size="sm" onClick={() => setContact("new")} data-testid="add-contact">
+                  <Plus /> Add
+                </Button>
+              )
+            }
             renderItem={(x) => (
-              <div>
+              <button type="button" className="block w-full text-start disabled:cursor-default" disabled={!canEdit} onClick={() => setContact(x)}>
                 <p className="font-medium">
                   {x.title} {x.name} {x.isPrimary ? <span className="text-xs font-normal text-muted">(primary)</span> : null}
                 </p>
-                <p className="text-xs text-muted">{[x.role, x.mobile ?? x.phone, x.email].filter(Boolean).join(" · ")}</p>
-              </div>
+                <p className="text-xs text-muted">{[x.role, x.mobile, x.phone, x.email].filter(Boolean).join(" · ")}</p>
+              </button>
             )}
           />
           <RelatedList
@@ -178,8 +200,23 @@ export function ClientRecordPage() {
             title="Projects"
             items={projects}
             getKey={(x) => x.id}
+            viewAllHref={projects.length > 6 ? `/projects?clientId=${c.id}` : undefined}
+            actions={
+              canAddProject && (
+                <Button size="sm" onClick={() => setNewProject(true)} data-testid="client-new-project">
+                  <Plus /> New
+                </Button>
+              )
+            }
+            footer={
+              projects.length > 0 && (
+                <p className="border-t border-line-soft px-4 py-2 text-xs text-muted">
+                  {projects.filter((x) => ["open", "in_progress", "on_hold"].includes(x.status)).length} open · {projects.filter((x) => x.status === "completed").length} completed
+                </p>
+              )
+            }
             renderItem={(x) => (
-              <div className="flex items-start gap-2">
+              <Link to={`/projects/${x.id}`} className="flex items-start gap-2 hover:underline">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
                     {x.code} - {x.description}
@@ -190,7 +227,7 @@ export function ClientRecordPage() {
                   </p>
                 </div>
                 <StatusPill status={x.status} />
-              </div>
+              </Link>
             )}
           />
           <RelatedList icon={<FileText />} title="Estimates" items={[]} getKey={() => 0} renderItem={() => null} emptyText="Estimates arrive in Phase 2." />

@@ -10,7 +10,7 @@ const en = {
   "division.all": "All Divisions",
   "division.switch": "Switch division",
   "division.allHint": "Combined view of every division",
-  "search.placeholder": "Search clients, projects, codes…",
+  "search.placeholder": "Search clients, projects, products…",
   "search.noResults": "Nothing found for “{q}”.",
   "search.minChars": "Type at least 2 characters.",
   "user.signedInAs": "Signed in as",

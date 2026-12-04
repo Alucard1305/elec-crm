@@ -2,7 +2,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pageQuery } from "../lib/http";
-import type { ClientListRow, CurrentUser, Paged } from "../../shared/types";
+import type { ClientListRow, Paged } from "../../shared/types";
+import { CLIENT_FIELDS, CONTACT_FIELDS } from "../../shared/entities";
+import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, schemaFor, updateWithAudit } from "../lib/entity";
 
 /**
  * Client endpoints: list, record, edit and delete (soft: status "deleted", hidden everywhere).
@@ -26,12 +28,15 @@ const listQuery = pageQuery.extend({
   dir: z.enum(["asc", "desc"]).default("asc"),
   status: z.string().optional(),
   divisionId: z.coerce.number().int().optional(),
+  country: z.string().trim().max(80).optional(),
+  abroad: z.literal("1").optional(),
+  openProjects: z.literal("1").optional(),
 });
 
 clients.get("/", async (c) => {
   const parsed = listQuery.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: "Invalid query" }, 400);
-  const { page, pageSize, q, sort, dir, status, divisionId } = parsed.data;
+  const { page, pageSize, q, sort, dir, status, divisionId, country, abroad, openProjects } = parsed.data;
   const where: string[] = ["c.status <> 'deleted'"];
   const params: unknown[] = [];
   if (q) {
@@ -42,6 +47,12 @@ clients.get("/", async (c) => {
     params.push(status);
     where.push(`c.status = ?${params.length}`);
   }
+  if (country) {
+    params.push(country);
+    where.push(`c.country = ?${params.length}`);
+  }
+  if (abroad) where.push("c.country <> 'Qatar'");
+  if (openProjects) where.push("EXISTS (SELECT 1 FROM projects po WHERE po.client_id = c.id AND po.status IN ('open','in_progress','on_hold'))");
   if (divisionId) {
     params.push(divisionId);
     where.push(`EXISTS (SELECT 1 FROM projects px WHERE px.client_id = c.id AND px.division_id = ?${params.length})`);
@@ -71,10 +82,10 @@ clients.get("/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const [client, contacts, projects, activity] = await db.batch([
     db.prepare("SELECT * FROM clients WHERE id = ?1").bind(id),
-    db.prepare("SELECT id, title, name, role, phone, mobile, email, is_primary AS isPrimary FROM contacts WHERE client_id = ?1 ORDER BY is_primary DESC, name LIMIT 50").bind(id),
+    db.prepare("SELECT id, title, name, role, phone, mobile, email, is_primary AS isPrimary FROM contacts WHERE client_id = ?1 AND status = 'active' ORDER BY is_primary DESC, name LIMIT 100").bind(id),
     db.prepare(
       `SELECT p.id, p.code, p.description, p.type, p.status, p.start_date AS startDate, d.name AS divisionName, d.slug AS divisionSlug
-       FROM projects p JOIN divisions d ON d.id = p.division_id WHERE p.client_id = ?1 ORDER BY p.seq DESC LIMIT 50`,
+       FROM projects p JOIN divisions d ON d.id = p.division_id WHERE p.client_id = ?1 ORDER BY p.seq DESC LIMIT 200`,
     ).bind(id),
     db.prepare(
       `SELECT a.id, a.action, a.summary, a.at, u.name AS userName FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
@@ -86,74 +97,56 @@ clients.get("/:id{[0-9]+}", async (c) => {
   return c.json({ client: row, contacts: contacts?.results ?? [], projects: projects?.results ?? [], activity: activity?.results ?? [] });
 });
 
-/** Edit rights on clients: Super Admin, or no division restricted to view/none (matches the client-side rule). */
-function canEditClients(user: CurrentUser): boolean {
-  if (user.isSuperAdmin) return true;
-  const levels = Object.values(user.permissions.clients ?? {});
-  return !levels.some((l) => l !== "edit");
+
+const clientSchema = schemaFor(CLIENT_FIELDS);
+const contactSchema = schemaFor(CONTACT_FIELDS);
+type Row = Record<string, string | number | boolean | null>;
+
+/** Next free client code: highest numeric code + 1 (the 9xxxx demo range is ignored). Starts at 10001. */
+export async function nextClientCode(db: D1Database): Promise<string> {
+  const r = await db
+    .prepare("SELECT MAX(CAST(code AS INTEGER)) AS m FROM clients WHERE code GLOB '[0-9]*' AND CAST(code AS INTEGER) < 90000")
+    .first<{ m: number | null }>();
+  return String((r?.m ?? 10000) + 1);
 }
 
-const opt = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v ? v : null));
+clients.get("/next-code", async (c) => c.json({ code: await nextClientCode(c.env.DB) }));
 
-const clientBody = z.object({
-  code: z.string().trim().regex(/^[0-9]{1,10}$/, "The client code must be a number"),
-  type: z.enum(["company", "individual"]),
-  name: z.string().trim().min(1, "Enter the client name").max(200),
-  country: z.string().trim().min(1, "Enter the country").max(80),
-  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Currency must be 3 letters, e.g. QAR"),
-  address: opt(300),
-  poBox: opt(40),
-  city: opt(80),
-  phone: opt(60),
-  email: z.union([z.literal(""), z.string().trim().toLowerCase().email("Enter a valid email")]).nullable().optional().transform((v) => (v ? v : null)),
-  website: opt(200),
-  crNumber: opt(60),
-  taxNumber: opt(60),
-  paymentTerms: opt(120),
-  /** Minor units (fils/cents), or null. */
-  creditLimit: z.number().int().min(0).nullable().optional().transform((v) => v ?? null),
-  industry: opt(80),
-  notes: opt(4000),
-  status: z.enum(["active", "inactive", "archived"]),
+clients.post("/", async (c) => {
+  const user = c.get("user");
+  if (!canEditModule(user, "clients")) return c.json({ error: "You can view clients but not add them." }, 403);
+  const parsed = clientSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const data = parsed.data as Row;
+  const db = c.env.DB;
+  const dupe = await db.prepare("SELECT name, status FROM clients WHERE code = ?1").bind(data.code).first<{ name: string; status: string }>();
+  if (dupe) return c.json({ error: `Client code ${data.code} is already used by “${dupe.name}”${dupe.status === "deleted" ? " (deleted)" : ""}.` }, 409);
+  const { cols, values } = columnsFor(CLIENT_FIELDS, data);
+  const row = await insertStatement(db, "clients", cols, values, user.id).first<{ id: number }>();
+  await auditStatement(db, { userId: user.id, entityType: "client", entityId: row!.id, action: "create", summary: `Created client ${data.code} · ${data.name}` }).run();
+  return c.json({ id: row!.id }, 201);
 });
-
-const FIELD_COLUMNS: Record<string, string> = {
-  code: "code", type: "type", name: "name", country: "country", currency: "currency", address: "address", poBox: "po_box",
-  city: "city", phone: "phone", email: "email", website: "website", crNumber: "cr_number", taxNumber: "tax_number",
-  paymentTerms: "payment_terms", creditLimit: "credit_limit", industry: "industry", notes: "notes", status: "status",
-};
 
 clients.put("/:id{[0-9]+}", async (c) => {
   const user = c.get("user");
-  if (!canEditClients(user)) return c.json({ error: "You can view clients but not change them." }, 403);
+  if (!canEditModule(user, "clients")) return c.json({ error: "You can view clients but not change them." }, 403);
   const id = Number(c.req.param("id"));
-  const parsed = clientBody.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "Please check the values." }, 400);
-  const b = parsed.data;
+  const parsed = clientSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const data = parsed.data as Row;
   const db = c.env.DB;
   const old = await db.prepare("SELECT * FROM clients WHERE id = ?1 AND status <> 'deleted'").bind(id).first<Record<string, unknown>>();
   if (!old) return c.json({ error: "Client not found" }, 404);
-  if (b.code !== old.code && (await db.prepare("SELECT 1 AS x FROM projects WHERE client_id = ?1").bind(id).first())) {
-    return c.json({ error: "The client code cannot change because this client already has projects (their codes start with it)." }, 409);
+  if (data.code !== old.code) {
+    if (await db.prepare("SELECT 1 AS x FROM projects WHERE client_id = ?1").bind(id).first()) {
+      return c.json({ error: "The client code cannot change because this client already has projects (their codes start with it)." }, 409);
+    }
+    if (await db.prepare("SELECT 1 AS x FROM clients WHERE code = ?1 AND id <> ?2").bind(data.code, id).first()) {
+      return c.json({ error: `Client code ${data.code} is already used by another client.` }, 409);
+    }
   }
-  if (b.code !== old.code && (await db.prepare("SELECT 1 AS x FROM clients WHERE code = ?1 AND id <> ?2").bind(b.code, id).first())) {
-    return c.json({ error: `Client code ${b.code} is already used by another client.` }, 409);
-  }
-  const changes: Record<string, [unknown, unknown]> = {};
-  for (const [k, col] of Object.entries(FIELD_COLUMNS)) {
-    const nv = b[k as keyof typeof b] ?? null;
-    if ((old[col] ?? null) !== nv) changes[k] = [old[col] ?? null, nv];
-  }
-  if (!Object.keys(changes).length) return c.json({ ok: true, changed: 0 });
-  const cols = Object.values(FIELD_COLUMNS);
-  const values = Object.keys(FIELD_COLUMNS).map((k) => b[k as keyof typeof b] ?? null);
-  await db.batch([
-    db.prepare(`UPDATE clients SET ${cols.map((col, i) => `${col} = ?${i + 1}`).join(", ")}, updated_at = ?${cols.length + 1}, updated_by = ?${cols.length + 2} WHERE id = ?${cols.length + 3}`)
-      .bind(...values, Date.now(), user.id, id),
-    db.prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary, changes) VALUES (?1, 'client', ?2, 'update', ?3, ?4)")
-      .bind(user.id, id, `Edited ${Object.keys(changes).length === 1 ? "1 field" : `${Object.keys(changes).length} fields`}: ${Object.keys(changes).join(", ")}`, JSON.stringify(changes)),
-  ]);
-  return c.json({ ok: true, changed: Object.keys(changes).length });
+  const changed = await updateWithAudit(db, { table: "clients", entityType: "client", id, fields: CLIENT_FIELDS, old, data, userId: user.id });
+  return c.json({ ok: true, changed });
 });
 
 /** Delete = move to the bin (status "deleted"): hidden from lists and search, kept for history. Super Admin only. */
@@ -166,8 +159,60 @@ clients.delete("/:id{[0-9]+}", async (c) => {
   if (!old) return c.json({ error: "Client not found" }, 404);
   await db.batch([
     db.prepare("UPDATE clients SET status = 'deleted', updated_at = ?1, updated_by = ?2 WHERE id = ?3").bind(Date.now(), user.id, id),
-    db.prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary) VALUES (?1, 'client', ?2, 'delete', ?3)")
-      .bind(user.id, id, `Deleted client ${old.code} · ${old.name}`),
+    auditStatement(db, { userId: user.id, entityType: "client", entityId: id, action: "delete", summary: `Deleted client ${old.code} · ${old.name}` }),
+  ]);
+  return c.json({ ok: true });
+});
+
+// ---- Contacts of a client ----
+
+async function clearOtherPrimary(db: D1Database, clientId: number, keepId: number) {
+  await db.prepare("UPDATE contacts SET is_primary = 0 WHERE client_id = ?1 AND id <> ?2 AND is_primary = 1").bind(clientId, keepId).run();
+}
+
+clients.post("/:id{[0-9]+}/contacts", async (c) => {
+  const user = c.get("user");
+  if (!canEditModule(user, "clients")) return c.json({ error: "You can view clients but not change them." }, 403);
+  const clientId = Number(c.req.param("id"));
+  const parsed = contactSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const data = parsed.data as Row;
+  const db = c.env.DB;
+  if (!(await db.prepare("SELECT 1 AS x FROM clients WHERE id = ?1 AND status <> 'deleted'").bind(clientId).first())) return c.json({ error: "Client not found" }, 404);
+  const { cols, values } = columnsFor(CONTACT_FIELDS, data);
+  const row = await insertStatement(db, "contacts", ["client_id", ...cols], [clientId, ...values], user.id).first<{ id: number }>();
+  if (data.isPrimary) await clearOtherPrimary(db, clientId, row!.id);
+  await auditStatement(db, { userId: user.id, entityType: "client", entityId: clientId, action: "update", summary: `Added contact ${data.name}` }).run();
+  return c.json({ id: row!.id }, 201);
+});
+
+clients.put("/:id{[0-9]+}/contacts/:cid{[0-9]+}", async (c) => {
+  const user = c.get("user");
+  if (!canEditModule(user, "clients")) return c.json({ error: "You can view clients but not change them." }, 403);
+  const clientId = Number(c.req.param("id"));
+  const cid = Number(c.req.param("cid"));
+  const parsed = contactSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const data = parsed.data as Row;
+  const db = c.env.DB;
+  const old = await db.prepare("SELECT * FROM contacts WHERE id = ?1 AND client_id = ?2").bind(cid, clientId).first<Record<string, unknown>>();
+  if (!old) return c.json({ error: "Contact not found" }, 404);
+  await updateWithAudit(db, { table: "contacts", entityType: "contact", id: cid, fields: CONTACT_FIELDS, old, data, userId: user.id });
+  if (data.isPrimary) await clearOtherPrimary(db, clientId, cid);
+  return c.json({ ok: true });
+});
+
+clients.delete("/:id{[0-9]+}/contacts/:cid{[0-9]+}", async (c) => {
+  const user = c.get("user");
+  if (!canEditModule(user, "clients")) return c.json({ error: "You can view clients but not change them." }, 403);
+  const clientId = Number(c.req.param("id"));
+  const cid = Number(c.req.param("cid"));
+  const db = c.env.DB;
+  const old = await db.prepare("SELECT name FROM contacts WHERE id = ?1 AND client_id = ?2").bind(cid, clientId).first<{ name: string }>();
+  if (!old) return c.json({ error: "Contact not found" }, 404);
+  await db.batch([
+    db.prepare("UPDATE contacts SET status = 'inactive', is_primary = 0, updated_at = ?1, updated_by = ?2 WHERE id = ?3").bind(Date.now(), user.id, cid),
+    auditStatement(db, { userId: user.id, entityType: "client", entityId: clientId, action: "update", summary: `Removed contact ${old.name}` }),
   ]);
   return c.json({ ok: true });
 });

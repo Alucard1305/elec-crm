@@ -39,6 +39,17 @@ export function parseMoney(input: string): number | null {
   return neg ? -value : value;
 }
 
+/** Parses "1,234.5" → 1234500 (quantity × 1000). Returns null when not a number. */
+export function parseQty(input: string): number | null {
+  const s = input.trim().replace(/,/g, "");
+  if (!/^-?\d+(\.\d{0,3})?$/.test(s)) return null;
+  const neg = s.startsWith("-");
+  const [i = "0", d = ""] = s.replace("-", "").split(".");
+  const value = Number(i) * 1000 + Number(d.padEnd(3, "0"));
+  if (!Number.isSafeInteger(value)) return null;
+  return neg ? -value : value;
+}
+
 /** Formats a quantity stored × 1000 with up to 3 decimals, trimming trailing zeros: 2500 → "2.5". */
 export function formatQty(qtyMilli: number | null | undefined): string {
   if (qtyMilli === null || qtyMilli === undefined) return "";

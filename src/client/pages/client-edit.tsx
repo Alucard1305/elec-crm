@@ -1,159 +1,159 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { formatMoney, parseMoney } from "@shared/format";
+import { CLIENT_FIELDS, CONTACT_FIELDS, type FieldDef } from "@shared/entities";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Field, FormGrid, Input, Select, Textarea } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
+import { EntityFormDialog, ErrorBox } from "@/components/record/entity-form";
 import { t } from "@/lib/i18n";
 
 export type ClientRow = Record<string, string | number | null> & { id: number; code: string; name: string; status: string };
 
-const str = (v: string | number | null | undefined) => (v === null || v === undefined ? "" : String(v));
-
-function ErrorBox({ message }: { message: string | null }) {
-  return message ? (
-    <p role="alert" className="rounded border border-danger/30 bg-[#fddde3] px-3 py-2 text-danger">
-      {message}
-    </p>
-  ) : null;
-}
-
 /** Edit every client field in one form (Salesforce-style edit modal). */
 export function ClientEditDialog({ client: c, hasProjects, onClose }: { client: ClientRow; hasProjects: boolean; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({
-    code: str(c.code), type: str(c.type) || "company", name: str(c.name), country: str(c.country), currency: str(c.currency),
-    address: str(c.address), poBox: str(c.po_box), city: str(c.city), phone: str(c.phone), email: str(c.email), website: str(c.website),
-    crNumber: str(c.cr_number), taxNumber: str(c.tax_number), paymentTerms: str(c.payment_terms),
-    creditLimit: c.credit_limit === null || c.credit_limit === undefined ? "" : formatMoney(Number(c.credit_limit)),
-    industry: str(c.industry), notes: str(c.notes), status: str(c.status),
-  });
-  const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const save = useMutation({
-    mutationFn: () => {
-      const credit = f.creditLimit.trim() ? parseMoney(f.creditLimit) : null;
-      if (f.creditLimit.trim() && credit === null) throw new ApiError(400, "Credit limit must be a number, e.g. 50,000.00");
-      return api(`/clients/${c.id}`, { method: "PUT", json: { ...f, creditLimit: credit } });
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["client", String(c.id)] });
-      qc.invalidateQueries({ queryKey: ["clients"] });
-      onClose();
-    },
-    onError: (e) => setError(e instanceof ApiError ? e.message : "Saving failed. Try again."),
-  });
   return (
-    <Modal
-      open
-      onOpenChange={(v) => !v && onClose()}
+    <EntityFormDialog
       title={`Edit ${c.code} · ${c.name}`}
-      footer={
-        <>
-          <Button onClick={onClose}>{t("form.cancel")}</Button>
-          <Button variant="brand" onClick={() => save.mutate()} disabled={save.isPending} data-testid="client-save">
-            {save.isPending ? t("form.saving") : t("form.save")}
-          </Button>
-        </>
+      fields={CLIENT_FIELDS}
+      initial={c}
+      idPrefix="client"
+      disabled={{ code: hasProjects }}
+      hints={hasProjects ? { code: "Locked: project codes start with it." } : {}}
+      onSubmit={async (json) => {
+        await api(`/clients/${c.id}`, { method: "PUT", json });
+        await qc.invalidateQueries({ queryKey: ["client", String(c.id)] });
+        await qc.invalidateQueries({ queryKey: ["clients"] });
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+/** New client form; suggests the next free client code. */
+export function NewClientDialog({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const next = useQuery({ queryKey: ["clients-next-code"], queryFn: () => api<{ code: string }>("/clients/next-code"), staleTime: 0 });
+  if (next.isLoading) return null;
+  return (
+    <EntityFormDialog
+      title="New client"
+      fields={CLIENT_FIELDS}
+      initial={{ code: next.data?.code ?? "" }}
+      idPrefix="client"
+      submitLabel="Create client"
+      hints={{ code: "Suggested: the next free code. You can change it." }}
+      onSubmit={async (json) => {
+        const r = await api<{ id: number }>("/clients", { method: "POST", json });
+        await qc.invalidateQueries({ queryKey: ["clients"] });
+        navigate(`/clients/${r.id}`);
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+export interface ContactRow {
+  id: number;
+  title: string | null;
+  name: string;
+  role: string | null;
+  phone: string | null;
+  mobile?: string | null;
+  email: string | null;
+  isPrimary: number;
+}
+
+/** Add or edit one contact of a client; editing also offers Remove. */
+export function ContactDialog({
+  base,
+  queryKey,
+  fields = CONTACT_FIELDS,
+  contact,
+  onClose,
+}: {
+  /** e.g. "/clients/12" or "/suppliers/3" */
+  base: string;
+  queryKey: unknown[];
+  fields?: FieldDef[];
+  contact: ContactRow | null;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey });
+  const [confirming, setConfirming] = useState(false);
+  if (confirming && contact) {
+    return (
+      <Modal
+        open
+        onOpenChange={(v) => !v && onClose()}
+        title={`Remove ${contact.name}?`}
+        footer={
+          <>
+            <Button onClick={() => setConfirming(false)}>{t("form.cancel")}</Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                await api(`${base}/contacts/${contact.id}`, { method: "DELETE" });
+                await refresh();
+                onClose();
+              }}
+            >
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <p>The contact is removed from this client. It stays in the history.</p>
+      </Modal>
+    );
+  }
+  return (
+    <EntityFormDialog
+      title={contact ? `Edit contact ${contact.name}` : "New contact"}
+      fields={fields}
+      initial={contact ? { ...contact, isPrimary: Boolean(contact.isPrimary) } : null}
+      idPrefix="contact"
+      before={
+        contact ? (
+          <div className="flex justify-end">
+            <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirming(true)}>
+              <Trash2 /> Remove contact
+            </Button>
+          </div>
+        ) : undefined
       }
-    >
-      <div className="space-y-4">
-        <FormGrid>
-          <Field label="Name" htmlFor="c-name" required wide>
-            <Input id="c-name" value={f.name} onChange={set("name")} data-testid="client-name" />
-          </Field>
-          <Field label="Client code" htmlFor="c-code" required hint={hasProjects ? "Locked: project codes start with it." : "Must be unique across all divisions."}>
-            <Input id="c-code" value={f.code} onChange={set("code")} disabled={hasProjects} inputMode="numeric" />
-          </Field>
-          <Field label="Type" htmlFor="c-type">
-            <Select id="c-type" value={f.type} onChange={set("type")}>
-              <option value="company">Company</option>
-              <option value="individual">Individual</option>
-            </Select>
-          </Field>
-          <Field label="Country" htmlFor="c-country" required>
-            <Input id="c-country" value={f.country} onChange={set("country")} />
-          </Field>
-          <Field label="Default currency" htmlFor="c-cur" required>
-            <Select id="c-cur" value={f.currency} onChange={set("currency")}>
-              {["QAR", "EUR", "USD", "AED", "SAR", "GBP"].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-              {!["QAR", "EUR", "USD", "AED", "SAR", "GBP"].includes(f.currency) && <option>{f.currency}</option>}
-            </Select>
-          </Field>
-          <Field label="Address" htmlFor="c-addr" wide>
-            <Input id="c-addr" value={f.address} onChange={set("address")} />
-          </Field>
-          <Field label="City" htmlFor="c-city">
-            <Input id="c-city" value={f.city} onChange={set("city")} />
-          </Field>
-          <Field label="PO Box" htmlFor="c-po">
-            <Input id="c-po" value={f.poBox} onChange={set("poBox")} />
-          </Field>
-          <Field label="Phone" htmlFor="c-phone">
-            <Input id="c-phone" value={f.phone} onChange={set("phone")} type="tel" />
-          </Field>
-          <Field label="Email" htmlFor="c-email">
-            <Input id="c-email" value={f.email} onChange={set("email")} type="email" />
-          </Field>
-          <Field label="Website" htmlFor="c-web">
-            <Input id="c-web" value={f.website} onChange={set("website")} />
-          </Field>
-          <Field label="Industry" htmlFor="c-ind">
-            <Input id="c-ind" value={f.industry} onChange={set("industry")} />
-          </Field>
-          <Field label="CR number" htmlFor="c-cr">
-            <Input id="c-cr" value={f.crNumber} onChange={set("crNumber")} />
-          </Field>
-          <Field label="Tax number" htmlFor="c-tax">
-            <Input id="c-tax" value={f.taxNumber} onChange={set("taxNumber")} />
-          </Field>
-          <Field label="Payment terms" htmlFor="c-terms">
-            <Input id="c-terms" value={f.paymentTerms} onChange={set("paymentTerms")} placeholder="e.g. 30 DAYS" />
-          </Field>
-          <Field label={`Credit limit (${f.currency || "QAR"})`} htmlFor="c-credit">
-            <Input id="c-credit" value={f.creditLimit} onChange={set("creditLimit")} inputMode="decimal" className="text-end" placeholder="0.00" />
-          </Field>
-          <Field label="Status" htmlFor="c-status">
-            <Select id="c-status" value={f.status} onChange={set("status")}>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="archived">Archived</option>
-            </Select>
-          </Field>
-          <Field label="Notes" htmlFor="c-notes" wide>
-            <Textarea id="c-notes" value={f.notes} onChange={set("notes")} />
-          </Field>
-        </FormGrid>
-        <ErrorBox message={error} />
-      </div>
-    </Modal>
+      onSubmit={async (json) => {
+        await api(contact ? `${base}/contacts/${contact.id}` : `${base}/contacts`, { method: contact ? "PUT" : "POST", json });
+        await refresh();
+      }}
+      onClose={onClose}
+    />
   );
 }
 
 /** Bottom of the client page: Delete (moves the client to the bin; Super Admin only). */
-export function ClientDeleteCard({ client: c, projectCount }: { client: ClientRow; projectCount: number }) {
+export function ClientDeleteCard({ client: c, projectCount, base = "/clients", listPath = "/clients", noun = "client", queryKey = "clients" }: { client: ClientRow; projectCount: number; base?: string; listPath?: string; noun?: string; queryKey?: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const del = useMutation({
-    mutationFn: () => api(`/clients/${c.id}`, { method: "DELETE" }),
+    mutationFn: () => api(`${base}/${c.id}`, { method: "DELETE" }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["clients"] });
-      navigate("/clients");
+      qc.invalidateQueries({ queryKey: [queryKey] });
+      navigate(listPath);
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : "Deleting failed. Try again."),
   });
   return (
     <Card className="flex flex-wrap items-center gap-3 p-4">
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">Delete this client</p>
+        <p className="font-semibold">Delete this {noun}</p>
         <p className="text-muted">It disappears from lists and search. Its history is kept.</p>
       </div>
       <Button variant="danger" onClick={() => setOpen(true)} data-testid="client-delete">
@@ -175,7 +175,7 @@ export function ClientDeleteCard({ client: c, projectCount }: { client: ClientRo
         >
           <div className="space-y-3">
             <p>
-              The client will no longer appear in the client list or in search
+              The {noun} will no longer appear in lists or in search
               {projectCount > 0 ? `. Its ${projectCount} ${projectCount === 1 ? "project stays" : "projects stay"} in the records.` : "."}
             </p>
             <ErrorBox message={error} />

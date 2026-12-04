@@ -1,0 +1,248 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDownUp, Package, Pencil, Plus } from "lucide-react";
+import type { ActivityItem } from "@shared/types";
+import { PRODUCT_FIELDS } from "@shared/entities";
+import { formatAppDate, formatMoney, formatQty } from "@shared/format";
+import { api } from "@/lib/api";
+import { usePermission } from "@/lib/session";
+import { cn } from "@/lib/cn";
+import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Button } from "@/components/ui/button";
+import { Spinner, ErrorState } from "@/components/ui/states";
+import { HighlightsPanel } from "@/components/record/highlights";
+import { RecordLayout, DetailsSection } from "@/components/record/details";
+import { RelatedList } from "@/components/record/related-list";
+import { ActivityTimeline } from "@/components/record/activity-timeline";
+import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
+
+export interface ProductRow {
+  id: number;
+  code: string;
+  description: string;
+  brand: string | null;
+  category: string | null;
+  unit: string;
+  costPrice: number;
+  costCurrency: string;
+  /** Cost in QAR minor units (null when no exchange rate is set for the cost currency). */
+  costQar: number | null;
+  sellingPrice: number;
+  stockQty: number;
+  reorderLevel: number;
+  isActive: number;
+  updatedAt: number;
+  supplierName: string | null;
+  supplierId: number | null;
+}
+
+/** Margin on the selling price, in %, or null when it cannot be computed. */
+export function marginPct(p: Pick<ProductRow, "costQar" | "sellingPrice">): number | null {
+  if (p.costQar === null || !p.sellingPrice) return null;
+  return ((p.sellingPrice - p.costQar) / p.sellingPrice) * 100;
+}
+
+export function MarginText({ p }: { p: Pick<ProductRow, "costQar" | "sellingPrice"> }) {
+  const m = marginPct(p);
+  if (m === null) return <span className="text-muted">—</span>;
+  return <span className={cn("font-medium", m < 0 ? "text-danger" : m < 10 ? "text-warning" : "text-success")}>{m.toFixed(1)}%</span>;
+}
+
+export function StockText({ p }: { p: Pick<ProductRow, "stockQty" | "reorderLevel" | "unit"> }) {
+  const low = p.reorderLevel > 0 && p.stockQty <= p.reorderLevel;
+  return (
+    <span className={cn(p.stockQty <= 0 ? "text-muted" : low ? "font-medium text-warning" : "")}>
+      {formatQty(p.stockQty)} {p.unit}
+    </span>
+  );
+}
+
+const columns: ListColumn<ProductRow>[] = [
+  {
+    accessorKey: "code",
+    header: "Code",
+    cell: ({ row }) => (
+      <Link to={`/products/${row.original.id}`} className="font-medium whitespace-nowrap text-info hover:underline">
+        {row.original.code}
+      </Link>
+    ),
+  },
+  { accessorKey: "description", header: "Description" },
+  { accessorKey: "brand", header: "Brand" },
+  { accessorKey: "stockQty", header: "Stock", numeric: true, cell: ({ row }) => <StockText p={row.original} />, exportValue: (r) => formatQty(r.stockQty) },
+  {
+    accessorKey: "costPrice",
+    header: "Cost",
+    numeric: true,
+    cell: ({ row }) => `${row.original.costCurrency === "QAR" ? "" : row.original.costCurrency + " "}${formatMoney(row.original.costPrice)}`,
+    exportValue: (r) => `${r.costCurrency} ${formatMoney(r.costPrice)}`,
+  },
+  { accessorKey: "sellingPrice", header: "Price (QAR)", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => formatMoney(r.sellingPrice) },
+  { id: "margin", header: "Margin", enableSorting: false, numeric: true, cell: ({ row }) => <MarginText p={row.original} />, exportValue: (r) => marginPct(r)?.toFixed(1) ?? "" },
+  { id: "supplier", accessorKey: "supplierName", header: "Supplier", enableSorting: false },
+];
+
+function ProductFormDialog({ product, onClose }: { product?: ProductRow; onClose: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const suppliers = useQuery({ queryKey: ["supplier-options"], queryFn: () => api<RefOption[]>("/suppliers/options") });
+  return (
+    <EntityFormDialog
+      title={product ? `Edit ${product.code}` : "New product"}
+      fields={PRODUCT_FIELDS}
+      initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive) } : null}
+      idPrefix="product"
+      submitLabel={product ? undefined : "Create product"}
+      refOptions={{ defaultSupplierId: suppliers.data ?? [] }}
+      hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock." }}
+      onSubmit={async (json) => {
+        if (product) {
+          await api(`/products/${product.id}`, { method: "PUT", json });
+          await qc.invalidateQueries({ queryKey: ["product", String(product.id)] });
+        } else {
+          const r = await api<{ id: number }>("/products", { method: "POST", json });
+          navigate(`/products/${r.id}`);
+        }
+        await qc.invalidateQueries({ queryKey: ["products"] });
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+export function ProductsListPage() {
+  const canEdit = usePermission("products") === "edit";
+  const [creating, setCreating] = useState(false);
+  const [params] = useSearchParams();
+  const supplierId = params.get("supplierId") ?? undefined;
+  return (
+    <>
+      {creating && <ProductFormDialog onClose={() => setCreating(false)} />}
+      <DataTable<ProductRow>
+        title="Products"
+        icon={<Package />}
+        endpoint="/products"
+        queryKey="products"
+        columns={columns}
+        initialSort={[{ id: "code", desc: false }]}
+        views={[
+          { key: "all", label: "All products", params: {} },
+          { key: "stock", label: "In stock", params: { inStock: "1" } },
+          { key: "low", label: "Low stock (reorder)", params: { lowStock: "1" } },
+          { key: "noprice", label: "Without selling price", params: { noPrice: "1" } },
+          { key: "inactive", label: "Inactive products", params: { inactive: "1" } },
+        ]}
+        extraParams={{ supplierId }}
+        rowHref={(r) => `/products/${r.id}`}
+        actions={
+          canEdit && (
+            <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-product">
+              <Plus /> New product
+            </Button>
+          )
+        }
+        mobileTitle={(r) => `${r.code} · ${r.description}`}
+        mobileSubtitle={(r) => (
+          <span>
+            QAR {formatMoney(r.sellingPrice)} · <StockText p={r} />
+          </span>
+        )}
+      />
+    </>
+  );
+}
+
+interface ProductDetail {
+  product: ProductRow & { supplierCode: string | null };
+  movements: { id: number; qty: number; reason: string; date: string; notes: string | null; divisionName: string | null }[];
+  activity: ActivityItem[];
+}
+
+const REASONS: Record<string, string> = {
+  opening: "Opening stock",
+  adjustment: "Correction",
+  delivery_note: "Delivered to client",
+  supplier_po_receipt: "Received from supplier",
+};
+
+export function ProductRecordPage() {
+  const { id } = useParams();
+  const canEdit = usePermission("products") === "edit";
+  const [editing, setEditing] = useState(false);
+  const q = useQuery({ queryKey: ["product", id], queryFn: () => api<ProductDetail>(`/products/${id}`) });
+  if (q.isLoading) return <Spinner />;
+  if (q.isError || !q.data) return <ErrorState message="This product could not be loaded." onRetry={() => q.refetch()} />;
+  const { product: p, movements, activity } = q.data;
+  const cost = `${p.costCurrency} ${formatMoney(p.costPrice)}`;
+  return (
+    <RecordLayout
+      header={
+        <HighlightsPanel
+          icon={<Package />}
+          objectLabel={p.brand ? `Product · ${p.brand}` : "Product"}
+          title={`${p.code} · ${p.description}`}
+          actions={
+            canEdit && (
+              <Button onClick={() => setEditing(true)} data-testid="product-edit">
+                <Pencil /> Edit
+              </Button>
+            )
+          }
+          fields={[
+            { label: "Selling price", value: `QAR ${formatMoney(p.sellingPrice)}` },
+            { label: "Cost", value: cost },
+            { label: "Margin", value: <MarginText p={p} /> },
+            { label: "In stock", value: <StockText p={p} /> },
+            { label: "Supplier", value: p.supplierId ? <Link to={`/suppliers/${p.supplierId}`} className="text-info hover:underline">{p.supplierName}</Link> : null },
+          ]}
+        />
+      }
+      main={
+        <>
+          <DetailsSection
+            fields={[
+              { label: "Product code", value: p.code },
+              { label: "Description", value: p.description },
+              { label: "Brand", value: p.brand },
+              { label: "Category", value: p.category },
+              { label: "Unit", value: p.unit },
+              { label: "Status", value: <StatusPill status={p.isActive ? "active" : "inactive"} /> },
+              { label: "Cost price", value: cost },
+              { label: "Cost in QAR", value: p.costQar === null ? <span className="text-muted">Set the {p.costCurrency} exchange rate in Admin</span> : `QAR ${formatMoney(Math.round(p.costQar))}` },
+              { label: "Selling price", value: `QAR ${formatMoney(p.sellingPrice)}` },
+              { label: "Margin", value: <MarginText p={p} /> },
+              { label: "Stock", value: <StockText p={p} /> },
+              { label: "Reorder level", value: p.reorderLevel ? `${formatQty(p.reorderLevel)} ${p.unit}` : null },
+            ]}
+          />
+          <ActivityTimeline items={activity} />
+          {editing && <ProductFormDialog product={p} onClose={() => setEditing(false)} />}
+        </>
+      }
+      side={
+        <RelatedList
+          icon={<ArrowDownUp />}
+          title="Stock movements"
+          items={movements}
+          getKey={(x) => x.id}
+          showAll
+          emptyText="No stock movements yet."
+          renderItem={(m) => (
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{REASONS[m.reason] ?? m.reason}</p>
+                <p className="text-xs text-muted">{[formatAppDate(m.date), m.divisionName, m.notes].filter(Boolean).join(" · ")}</p>
+              </div>
+              <span className={cn("num font-medium", m.qty < 0 ? "text-danger" : "text-success")}>
+                {m.qty > 0 ? "+" : ""}
+                {formatQty(m.qty)}
+              </span>
+            </div>
+          )}
+        />
+      }
+    />
+  );
+}

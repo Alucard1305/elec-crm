@@ -34,5 +34,36 @@ Waiting on the owner
 - Live at https://elec-crm.natali-alberto01.workers.dev (04 Dec 2026).
 - Sign-in changed to email + password like the Workforce Tracker, with Admin › Users.
 
-## Next: Phase 1 — Clients, products & projects
+- Login with employee code or email; Admin › User access (only Alberto and Claudio for now).
+- Client edit + delete, darker menu bar (04 Dec 2026).
+
+## Phase 1 — Clients, products & projects ✅ (04 Dec 2026)
+
+Done
+- Shared field definitions (`src/shared/entities.ts`) drive API validation, forms and the import
+  wizard; generic form dialog (`components/record/entity-form.tsx`); every create/update/delete
+  writes the audit log with the changed fields (`lib/entity.ts`).
+- Clients: New client (suggests next free code, 9xxxx demo range ignored), edit, delete (Super
+  Admin, soft), contacts add/edit/remove with one primary, saved views (active, with open
+  projects, in Qatar, outside Qatar, inactive). Client 360°: contacts, projects with open/completed
+  totals and "New project", document lists ready for Phase 2.
+- Suppliers: list (views: active, all, Qatar, abroad), record page with contacts and products,
+  create/edit/delete.
+- Products: list with stock, cost (any currency), selling price (QAR), margin % (cost converted
+  with the latest exchange rate), views (in stock, low stock, no price, inactive); record page with
+  stock movements; stock edits are recorded as corrections. `GET /api/products/search` is the fast
+  search for line items (every word must match code, description or brand; exact code first).
+- Projects: code = client code + next number per client (one SQL statement, unique index backstop),
+  division, type, status path, dates, client contact; list per division with views; project page
+  with cost-vs-revenue placeholder.
+- Global search: clients, projects, products, suppliers.
+- Import wizard (Admin › Import): .xlsx/.csv/.tab, FileMaker CSV without header row, Mac text
+  encoding, auto column matching (English/Italian names), saved matchings, dry-run check with
+  errors and "similar name" warnings, duplicates inside the file, skip or update existing records,
+  12-row chunks per request (D1 free-plan query limit), progress, stop, problem list download,
+  import history. Targets: clients, contacts, suppliers, products, projects.
+- Tests: 40 unit tests (formatting, numbering, passwords, import parsing, project codes), e2e for
+  the client → contact → project flow and product search.
+
+## Next: Phase 2 — Sales & money
 See `docs/PHASE-PROMPTS.md`. Remove demo data (codes 9xxxx) before importing real FileMaker data.

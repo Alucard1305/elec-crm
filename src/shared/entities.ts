@@ -1,0 +1,145 @@
+/**
+ * Field definitions shared by the API (validation), the forms (layout) and the import wizard
+ * (column mapping). One place to add a field.
+ *
+ * Kinds and how values travel in JSON:
+ *  - text / textarea / email / phone / code / date (YYYY-MM-DD): string or null
+ *  - select: one of `options` values
+ *  - money: integer minor units (fils/cents) or null; forms show 1,900.00
+ *  - qty: integer thousandths (milli) ; forms show 1,234.5
+ *  - ref: integer id of another record (client, division, supplier, contact)
+ */
+export type FieldKind = "text" | "textarea" | "email" | "phone" | "code" | "date" | "select" | "money" | "qty" | "ref" | "boolean";
+
+export interface FieldDef {
+  key: string;
+  /** Database column. */
+  col: string;
+  label: string;
+  kind: FieldKind;
+  required?: boolean;
+  max?: number;
+  /** For select. */
+  options?: { value: string; label: string }[];
+  /** For ref: which list to pick from. */
+  ref?: "client" | "division" | "supplier" | "contact";
+  /** Regex the value must match (code fields). */
+  pattern?: string;
+  patternMessage?: string;
+  wide?: boolean;
+  hint?: string;
+  /** Default for new records. */
+  default?: string | number | boolean | null;
+  /** Extra names the import wizard recognises for this field (lowercase). */
+  aliases?: string[];
+  /** Not shown in forms (set by the system), but may be imported. */
+  importOnly?: boolean;
+}
+
+export const CURRENCIES = ["QAR", "EUR", "USD", "AED", "SAR", "GBP"] as const;
+const currencyOptions = CURRENCIES.map((c) => ({ value: c, label: c }));
+
+export const CLIENT_STATUSES = [
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+  { value: "archived", label: "Archived" },
+];
+
+export const CLIENT_FIELDS: FieldDef[] = [
+  { key: "name", col: "name", label: "Name", kind: "text", required: true, max: 200, wide: true, aliases: ["client", "client name", "company", "company name", "customer", "customer name", "ragione sociale", "cliente"] },
+  { key: "code", col: "code", label: "Client code", kind: "code", required: true, max: 10, pattern: "^[0-9]{1,10}$", patternMessage: "The client code must be a number", hint: "Unique across all divisions.", aliases: ["client code", "code", "customer code", "client no", "client number", "codice", "codice cliente", "id"] },
+  { key: "type", col: "type", label: "Type", kind: "select", options: [{ value: "company", label: "Company" }, { value: "individual", label: "Individual" }], default: "company" },
+  { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese", "nazione"] },
+  { key: "currency", col: "currency", label: "Default currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
+  { key: "address", col: "address", label: "Address", kind: "text", max: 300, wide: true, aliases: ["street", "indirizzo", "address 1"] },
+  { key: "city", col: "city", label: "City", kind: "text", max: 80, aliases: ["town", "città", "citta"] },
+  { key: "poBox", col: "po_box", label: "PO Box", kind: "text", max: 40, aliases: ["p.o. box", "po box", "p.o.box", "pobox", "box"] },
+  { key: "phone", col: "phone", label: "Phone", kind: "phone", max: 60, aliases: ["tel", "telephone", "phone number", "telefono"] },
+  { key: "email", col: "email", label: "Email", kind: "email", max: 200, aliases: ["e-mail", "mail"] },
+  { key: "website", col: "website", label: "Website", kind: "text", max: 200, aliases: ["web", "url", "sito"] },
+  { key: "industry", col: "industry", label: "Industry", kind: "text", max: 80, aliases: ["sector", "settore"] },
+  { key: "crNumber", col: "cr_number", label: "CR number", kind: "text", max: 60, aliases: ["cr", "cr no", "commercial registration"] },
+  { key: "taxNumber", col: "tax_number", label: "Tax number", kind: "text", max: 60, aliases: ["tax", "tax no", "vat", "vat number", "trn"] },
+  { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, aliases: ["terms", "payment", "pagamento"] },
+  { key: "creditLimit", col: "credit_limit", label: "Credit limit", kind: "money", aliases: ["credit", "fido"] },
+  { key: "status", col: "status", label: "Status", kind: "select", options: CLIENT_STATUSES, default: "active" },
+  { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks", "comments"] },
+];
+
+export const CONTACT_FIELDS: FieldDef[] = [
+  { key: "title", col: "title", label: "Title", kind: "select", options: ["", "Mr.", "Ms.", "Mrs.", "Eng.", "Dr."].map((v) => ({ value: v, label: v || "—" })), aliases: ["salutation"] },
+  { key: "name", col: "name", label: "Name", kind: "text", required: true, max: 120, aliases: ["contact", "contact name", "full name", "nome"] },
+  { key: "role", col: "role", label: "Role / job title", kind: "text", max: 120, aliases: ["position", "job title", "designation", "ruolo"] },
+  { key: "phone", col: "phone", label: "Phone", kind: "phone", max: 60, aliases: ["tel", "telephone", "office phone"] },
+  { key: "mobile", col: "mobile", label: "Mobile", kind: "phone", max: 60, aliases: ["mobile phone", "cell", "gsm", "cellulare"] },
+  { key: "email", col: "email", label: "Email", kind: "email", max: 200, aliases: ["e-mail", "mail"] },
+  { key: "isPrimary", col: "is_primary", label: "Primary contact", kind: "boolean", default: false, aliases: ["primary", "main"] },
+];
+
+export const SUPPLIER_FIELDS: FieldDef[] = [
+  { key: "name", col: "name", label: "Name", kind: "text", required: true, max: 200, wide: true, aliases: ["supplier", "supplier name", "vendor", "company", "fornitore"] },
+  { key: "code", col: "code", label: "Supplier code", kind: "code", required: true, max: 20, pattern: "^[A-Za-z0-9._-]{1,20}$", patternMessage: "Letters, numbers, dots and dashes only", aliases: ["supplier code", "code", "vendor code", "codice"] },
+  { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese"] },
+  { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
+  { key: "address", col: "address", label: "Address", kind: "text", max: 300, wide: true, aliases: ["street", "indirizzo"] },
+  { key: "city", col: "city", label: "City", kind: "text", max: 80, aliases: ["town", "città"] },
+  { key: "poBox", col: "po_box", label: "PO Box", kind: "text", max: 40, aliases: ["p.o. box", "po box", "pobox"] },
+  { key: "phone", col: "phone", label: "Phone", kind: "phone", max: 60, aliases: ["tel", "telephone"] },
+  { key: "email", col: "email", label: "Email", kind: "email", max: 200, aliases: ["e-mail", "mail"] },
+  { key: "website", col: "website", label: "Website", kind: "text", max: 200, aliases: ["web", "url"] },
+  { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, aliases: ["terms"] },
+  { key: "status", col: "status", label: "Status", kind: "select", options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }], default: "active" },
+  { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks"] },
+];
+
+export const SUPPLIER_CONTACT_FIELDS: FieldDef[] = CONTACT_FIELDS.filter((f) => f.key !== "mobile");
+
+export const UNITS = ["PCS", "SET", "LOT", "M", "M2", "M3", "KG", "L", "BOX", "ROLL", "PAIR", "HR", "DAY", "JOB", "LS"] as const;
+
+export const PRODUCT_FIELDS: FieldDef[] = [
+  { key: "code", col: "code", label: "Product code", kind: "code", required: true, max: 40, pattern: "^[^\\s].{0,39}$", patternMessage: "Enter the product code", aliases: ["code", "item code", "article", "article code", "part number", "part no", "sku", "codice", "codice articolo", "ref"] },
+  { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 500, wide: true, aliases: ["item", "item description", "product", "product name", "name", "descrizione"] },
+  { key: "brand", col: "brand", label: "Brand", kind: "text", max: 80, aliases: ["make", "manufacturer", "marca"] },
+  { key: "category", col: "category", label: "Category", kind: "text", max: 80, aliases: ["group", "family", "type", "categoria"] },
+  { key: "unit", col: "unit", label: "Unit", kind: "select", options: UNITS.map((u) => ({ value: u, label: u })), default: "PCS", aliases: ["uom", "unit of measure", "um", "unità"] },
+  { key: "costPrice", col: "cost_price", label: "Cost price", kind: "money", default: 0, aliases: ["cost", "purchase price", "buy price", "costo", "prezzo acquisto"] },
+  { key: "costCurrency", col: "cost_currency", label: "Cost currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["cost currency", "purchase currency"] },
+  { key: "sellingPrice", col: "selling_price", label: "Selling price (QAR)", kind: "money", default: 0, aliases: ["price", "sale price", "selling price", "unit price", "list price", "prezzo", "prezzo vendita"] },
+  { key: "stockQty", col: "stock_qty_milli", label: "Stock quantity", kind: "qty", default: 0, aliases: ["stock", "qty", "quantity", "on hand", "giacenza", "quantità"] },
+  { key: "reorderLevel", col: "reorder_level_milli", label: "Reorder level", kind: "qty", default: 0, aliases: ["reorder", "min stock", "minimum"] },
+  { key: "defaultSupplierId", col: "default_supplier_id", label: "Main supplier", kind: "ref", ref: "supplier", aliases: ["supplier", "supplier code", "vendor", "fornitore"] },
+  { key: "isActive", col: "is_active", label: "Active", kind: "boolean", default: true },
+];
+
+export const PROJECT_TYPES = [
+  { value: "supply", label: "Supply" },
+  { value: "installation", label: "Supply & installation" },
+  { value: "maintenance", label: "Maintenance" },
+  { value: "amc", label: "AMC" },
+  { value: "other", label: "Other" },
+];
+
+export const PROJECT_STATUSES = [
+  { value: "open", label: "Open" },
+  { value: "in_progress", label: "In progress" },
+  { value: "completed", label: "Completed" },
+  { value: "on_hold", label: "On hold" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+export const PROJECT_FIELDS: FieldDef[] = [
+  { key: "clientId", col: "client_id", label: "Client", kind: "ref", ref: "client", required: true, aliases: ["client code", "client", "customer code", "codice cliente"] },
+  { key: "divisionId", col: "division_id", label: "Division", kind: "ref", ref: "division", required: true, aliases: ["division", "company", "divisione"] },
+  { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
+  { key: "type", col: "type", label: "Type", kind: "select", options: PROJECT_TYPES, default: "supply", aliases: ["project type", "tipo"] },
+  { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
+  { key: "siteLocation", col: "site_location", label: "Site / location", kind: "text", max: 200, aliases: ["site", "location", "cantiere"] },
+  { key: "startDate", col: "start_date", label: "Start date", kind: "date", aliases: ["start", "date", "data inizio", "data"] },
+  { key: "endDate", col: "end_date", label: "End date", kind: "date", aliases: ["end", "finish", "data fine"] },
+  { key: "contactId", col: "contact_id", label: "Client contact", kind: "ref", ref: "contact" },
+  { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks"] },
+];
+
+export const PROJECT_IMPORT_EXTRA: FieldDef[] = [
+  { key: "code", col: "code", label: "Project code (e.g. 10357-4)", kind: "code", max: 30, importOnly: true, aliases: ["project code", "job no", "job number", "codice progetto", "commessa"] },
+];

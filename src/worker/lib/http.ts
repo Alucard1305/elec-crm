@@ -11,3 +11,41 @@ export function likePattern(text: string, mode: "prefix" | "contains" = "contain
   const escaped = text.replace(/[\\%_]/g, (m) => "\\" + m);
   return mode === "prefix" ? `${escaped}%` : `%${escaped}%`;
 }
+
+/** Runs a paged list query and its count in one round trip. `from` includes joins and WHERE. */
+export async function pagedList<T>(
+  db: D1Database,
+  q: { select: string; from: string; params: unknown[]; orderBy: string; page: number; pageSize: number },
+): Promise<{ rows: T[]; total: number; page: number; pageSize: number }> {
+  const offset = (q.page - 1) * q.pageSize;
+  const [rows, count] = await db.batch([
+    db.prepare(`SELECT ${q.select} ${q.from} ORDER BY ${q.orderBy} LIMIT ${q.pageSize} OFFSET ${offset}`).bind(...q.params),
+    db.prepare(`SELECT COUNT(*) AS n ${q.from}`).bind(...q.params),
+  ]);
+  return {
+    rows: (rows?.results ?? []) as T[],
+    total: (count?.results?.[0] as { n: number } | undefined)?.n ?? 0,
+    page: q.page,
+    pageSize: q.pageSize,
+  };
+}
+
+/** Small WHERE builder with numbered parameters. */
+export class Where {
+  parts: string[] = [];
+  params: unknown[] = [];
+  add(sqlWithQ: (n: (v: unknown) => string) => string) {
+    this.parts.push(sqlWithQ((v) => {
+      this.params.push(v);
+      return `?${this.params.length}`;
+    }));
+    return this;
+  }
+  raw(sql: string) {
+    this.parts.push(sql);
+    return this;
+  }
+  get sql() {
+    return this.parts.length ? `WHERE ${this.parts.join(" AND ")}` : "";
+  }
+}
