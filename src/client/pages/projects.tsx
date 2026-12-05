@@ -19,6 +19,7 @@ import { PathBar } from "@/components/record/path-bar";
 import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
 import { DocRelatedList } from "./documents";
+import { AttachmentsCard } from "@/components/record/attachments";
 import { PaymentsRelated } from "./payments";
 
 export interface ProjectListRow {
@@ -269,6 +270,7 @@ export function ProjectRecordPage() {
           <DocRelatedList type="invoice" filter={{ projectId: p.id }} newHref={`/invoices/new?projectId=${p.id}`} />
           <DocRelatedList type="delivery_note" filter={{ projectId: p.id }} />
           <PaymentsRelated projectId={p.id} />
+          <AttachmentsCard entityType="project" entityId={p.id} />
         </>
       }
     />

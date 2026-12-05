@@ -32,6 +32,7 @@ import { PathBar } from "@/components/record/path-bar";
 import { EntityFields, ErrorBox, fromFormValues, toFormValues, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
 import { LineGrid, emptyLine, liveCost, liveTotal, parsePercent, toApiLines, toEditLine, type ApiLine, type EditLine } from "@/components/doc/line-grid";
+import { AttachmentsCard } from "@/components/record/attachments";
 import { ProjectFormDialog } from "./projects";
 
 export const DOC_ICONS: Record<SalesDocType, ReactNode> = {
@@ -1181,6 +1182,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
       }
       side={
         <>
+          <AttachmentsCard entityType={type} entityId={d.id} title={type === "client_po" ? "Client PO scan and files" : type === "delivery_note" ? "Signed copy and files" : "Files"} />
           <RelatedList
             icon={<History />}
             title="Revisions"

@@ -1,0 +1,132 @@
+import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileText, Image as ImageIcon, Paperclip, Upload, X } from "lucide-react";
+import { formatAppDate } from "@shared/format";
+import { api } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { RelatedList } from "./related-list";
+
+interface AttachmentRow {
+  id: number;
+  fileName: string;
+  contentType: string | null;
+  sizeBytes: number | null;
+  createdAt: number;
+  userName: string | null;
+}
+
+const MAX = 10 * 1024 * 1024;
+const size = (b: number | null) => (!b ? "" : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+
+/** "Files" list on a record page: upload scans/photos (camera on phones), open, remove. */
+export function AttachmentsCard({ entityType, entityId, title = "Files" }: { entityType: string; entityId: number; title?: string }) {
+  const qc = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<AttachmentRow | null>(null);
+  const key = ["attachments", entityType, entityId];
+  const q = useQuery({ queryKey: key, queryFn: () => api<{ rows: AttachmentRow[]; storage: boolean }>(`/attachments?entityType=${entityType}&entityId=${entityId}`) });
+  const refresh = () => void qc.invalidateQueries({ queryKey: key });
+
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const f of Array.from(files)) {
+        if (f.size > MAX) throw new Error(`${f.name} is bigger than 10 MB.`);
+        const res = await fetch(`/api/attachments?entityType=${entityType}&entityId=${entityId}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": f.type || "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) },
+          body: f,
+        });
+        if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `${f.name} could not be uploaded.`);
+      }
+      refresh();
+      void qc.invalidateQueries({ queryKey: ["doc"] });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  };
+  const remove = async () => {
+    if (!removing) return;
+    try {
+      await api(`/attachments/${removing.id}/remove`, { method: "POST", json: {} });
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setRemoving(null);
+  };
+
+  const rows = q.data?.rows ?? [];
+  const storageOff = q.data && !q.data.storage;
+  return (
+    <>
+      <RelatedList
+        icon={<Paperclip />}
+        title={title}
+        items={rows}
+        getKey={(r) => r.id}
+        showAll
+        emptyText={q.isLoading ? "Loading…" : storageOff ? "File storage is not switched on yet." : "No files yet. Add a scan, photo or PDF."}
+        actions={
+          !storageOff && (
+            <>
+              <input
+                ref={input}
+                type="file"
+                multiple
+                accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt,.csv"
+                className="hidden"
+                onChange={(e) => void upload(e.target.files)}
+                data-testid={`attach-input-${entityType}`}
+              />
+              <Button size="sm" onClick={() => input.current?.click()} disabled={busy} aria-label="Add file" data-testid={`attach-add-${entityType}`}>
+                <Upload /> {busy ? "Uploading…" : "Add"}
+              </Button>
+            </>
+          )
+        }
+        renderItem={(r) => (
+          <span className="flex items-center gap-2">
+            <span className="text-muted [&_svg]:size-4">{r.contentType?.startsWith("image/") ? <ImageIcon /> : <FileText />}</span>
+            <a href={`/api/attachments/${r.id}/file`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 hover:underline">
+              <span className="block truncate text-info">{r.fileName}</span>
+              <span className="block truncate text-xs text-muted">
+                {formatAppDate(r.createdAt)} · {r.userName ?? "—"} · {size(r.sizeBytes)}
+              </span>
+            </a>
+            <button type="button" className="rounded p-1 text-muted hover:bg-hover hover:text-danger" aria-label={`Remove ${r.fileName}`} onClick={() => setRemoving(r)}>
+              <X className="size-4" />
+            </button>
+          </span>
+        )}
+        footer={error ? <p className="px-4 pb-2 text-sm text-danger" role="alert">{error}</p> : undefined}
+      />
+      {removing && (
+        <Modal
+          open
+          onOpenChange={(v) => !v && setRemoving(null)}
+          title={`Remove ${removing.fileName}?`}
+          footer={
+            <>
+              <Button onClick={() => setRemoving(null)}>Back</Button>
+              <Button variant="danger" onClick={() => void remove()}>
+                Remove
+              </Button>
+            </>
+          }
+        >
+          <p>The file disappears from this record. It is kept in storage and the removal is noted in the history.</p>
+        </Modal>
+      )}
+    </>
+  );
+}

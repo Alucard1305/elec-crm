@@ -21,6 +21,7 @@ import { PathBar } from "@/components/record/path-bar";
 import { ErrorBox } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
 import { Modal } from "@/components/ui/modal";
+import { AttachmentsCard } from "@/components/record/attachments";
 
 /** Number, or "Draft #id" before approval ("#id" for imported payments without a number). */
 const payLabel = (p: { id: number; number: string | null; status: string }) => p.number ?? (p.status === "approved" || p.status === "cancelled" ? `#${p.id}` : `Draft #${p.id}`);
@@ -631,6 +632,8 @@ export function PaymentRecordPage() {
         </>
       }
       side={
+        <>
+        <AttachmentsCard entityType="payment" entityId={p.id} title="Cheque photo and files" />
         <RelatedList
           icon={<Wallet />}
           title="Invoices paid"
@@ -650,6 +653,7 @@ export function PaymentRecordPage() {
           )}
           emptyText="Not allocated to invoices (advance payment)."
         />
+        </>
       }
     />
   );

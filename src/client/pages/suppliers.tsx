@@ -16,6 +16,7 @@ import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { EntityFormDialog } from "@/components/record/entity-form";
+import { AttachmentsCard } from "@/components/record/attachments";
 import { ClientDeleteCard, ContactDialog, type ClientRow, type ContactRow } from "./client-edit";
 
 interface SupplierListRow {
@@ -238,6 +239,7 @@ export function SupplierRecordPage() {
               </Link>
             )}
           />
+          <AttachmentsCard entityType="supplier" entityId={s.id} />
         </>
       }
     />

@@ -17,6 +17,7 @@ import { documents } from "./routes/documents";
 import { approvals } from "./routes/approvals";
 import { links, publicLinks } from "./routes/links";
 import { email } from "./routes/email";
+import { attachmentsApi } from "./routes/attachments";
 import { money } from "./routes/money";
 import { DocError } from "./lib/documents";
 import { admin } from "./routes/admin";
@@ -62,6 +63,7 @@ app.route("/docs", documents);
 app.route("/", approvals);
 app.route("/", links);
 app.route("/", email);
+app.route("/", attachmentsApi);
 app.route("/", money);
 app.route("/admin", admin);
 

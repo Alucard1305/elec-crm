@@ -19,6 +19,7 @@ import { RelatedList } from "@/components/record/related-list";
 import { DocRelatedList } from "./documents";
 import { PaymentsRelated } from "./payments";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
+import { AttachmentsCard } from "@/components/record/attachments";
 import { PathBar } from "@/components/record/path-bar";
 
 const columns: ListColumn<ClientListRow>[] = [
@@ -245,6 +246,7 @@ export function ClientRecordPage() {
           <DocRelatedList type="invoice" filter={{ clientId: c.id }} />
           <DocRelatedList type="delivery_note" filter={{ clientId: c.id }} />
           <PaymentsRelated clientId={c.id} />
+          <AttachmentsCard entityType="client" entityId={c.id} />
         </>
       }
     />
