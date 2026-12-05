@@ -286,7 +286,7 @@ export function HomePage() {
                     {d.logoKey && <img src={d.logoKey} alt="" className="max-h-10 max-w-full object-contain" />}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold group-hover:underline">{d.name}</span>
+                    <span className="block truncate text-lg leading-tight font-bold group-hover:underline">{d.name}</span>
                     <span className="block text-xs text-muted">{p ? `${p.open} open of ${p.total} projects` : "No projects yet"}</span>
                   </span>
                 </button>

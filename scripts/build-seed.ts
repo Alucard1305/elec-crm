@@ -36,14 +36,14 @@ out.push(
     {
       id: 1, slug: "elec-qatar", name: "Elec Qatar", legal_name: "Elec Qatar W.L.L.", tagline: "Grade A - Kahramaa Certified",
       activity_line: ACTIVITY, address: ADDRESS, city: "Doha", country: "Qatar", website: "elec-qatar.com",
-      logo_key: "/brand/logo-elec-qatar.png", primary_color: "#1A1A1A", accent_color: "#F2E030", sort_order: 1, is_group: 1,
+      logo_key: "/brand/logo-elec-qatar-line.png", primary_color: "#1A1A1A", accent_color: "#F2E030", sort_order: 1, is_group: 1,
       default_payment_terms: "30 DAYS",
     },
     {
       id: 2, slug: "eq-technical", name: "EQ Technical", legal_name: "E Q Technical Maintenance Trading and Contracting W.L.L.",
       tagline: "Maintenance, Trading & Contracting", activity_line: ACTIVITY, address: ADDRESS, city: "Doha", country: "Qatar",
       phone: "+974 7766 5980", email: "info@eq-technical.com", cr_number: "251720",
-      logo_key: "/brand/logo-eq-technical.png", stamp_key: "/brand/stamp-eq-technical.png", primary_color: "#1A1A1A", accent_color: "#F2E030", sort_order: 2, is_group: 0,
+      logo_key: "/brand/logo-eq-technical-line.png", stamp_key: "/brand/stamp-eq-technical.png", primary_color: "#1A1A1A", accent_color: "#F2E030", sort_order: 2, is_group: 0,
       default_payment_terms: "CASH",
     },
     {

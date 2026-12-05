@@ -38,7 +38,7 @@ export function GateScreen({ kind, message }: { kind: "access" | "auth" | "error
       <Card className="w-full max-w-md overflow-hidden">
         <div className="h-1.5 bg-[linear-gradient(90deg,#1a1a1a_0_70%,#f2e030_70%)]" aria-hidden />
         <div className="p-6 text-center">
-          <img src="/brand/logo-elec-qatar.png" alt="Elec Qatar" className="mx-auto mb-4 h-14" />
+          <img src="/brand/logo-elec-qatar-line.png" alt="Elec Qatar" className="mx-auto mb-4 h-14" />
           <div className="mx-auto mb-2 grid size-10 place-items-center rounded-full bg-canvas text-ink-2">{kind === "access" ? <KeyRound className="size-5" /> : <Lock className="size-5" />}</div>
           <h1 className="text-lg font-semibold">{title}</h1>
           <p className="mt-2 text-muted">{body}</p>

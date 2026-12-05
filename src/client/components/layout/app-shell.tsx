@@ -173,9 +173,7 @@ function MobileNav() {
 export function AppShell() {
   const { division, divisions } = useSession();
   const group = divisions.find((d) => d.isGroup);
-  const rawLogo = (division ?? group)?.logoKey;
-  // Header version of the group logo: bigger, without the "Grade A" line (documents keep the full logo).
-  const logo = rawLogo === "/brand/logo-elec-qatar.png" ? "/brand/logo-elec-qatar-header.png" : rawLogo;
+  const logo = (division ?? group)?.logoKey;
   const { pathname } = useLocation();
   return (
     <div className="min-h-dvh">

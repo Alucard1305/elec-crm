@@ -30,7 +30,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[radial-gradient(ellipse_at_top,#36302b,#1f1b19)] p-4">
       <main className="w-full max-w-[17rem] rounded-xl border-t-4 border-[#f2e030] bg-white px-5 pt-7 pb-6 shadow-[0_20px_50px_rgb(0_0_0/0.45)] sm:max-w-[17.5rem]">
-        <img src="/brand/logo-elec-qatar.png" alt="Elec Qatar" className="mx-auto h-12" />
+        <img src="/brand/logo-elec-qatar-line.png" alt="Elec Qatar" className="mx-auto h-12" />
         <p className="mt-2 text-center text-[0.7rem] font-semibold tracking-[0.18em] text-[#5c5650]">{t("login.product")}</p>
         <form onSubmit={submit} className="mt-6 space-y-3" noValidate>
           <div className="space-y-1">
