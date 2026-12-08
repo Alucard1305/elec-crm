@@ -43,6 +43,6 @@ test("global search and client-code jump", async ({ page }) => {
 });
 
 test("unbuilt modules show their phase", async ({ page }) => {
-  await page.goto("/rfqs");
-  await expect(page.getByText("RFQs arrives in Phase 3")).toBeVisible();
+  await page.goto("/employees");
+  await expect(page.getByText("Employees arrives in Phase 4")).toBeVisible();
 });

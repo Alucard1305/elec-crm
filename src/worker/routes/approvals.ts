@@ -32,8 +32,14 @@ approvals.get("/approvals", async (c) => {
      JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
      WHERE d.status = 'submitted' ${divFilter}`,
   );
-  const { results } = await c.env.DB.prepare(`${parts.join(" UNION ALL ")} ORDER BY submittedAt LIMIT 200`).all();
-  return c.json({ rows: results });
+  // One statement per table: D1 allows at most 5 terms in a compound SELECT.
+  const db = c.env.DB;
+  const out = await db.batch(parts.map((sql) => db.prepare(`${sql} LIMIT 200`)));
+  const rows = out
+    .flatMap((r) => (r.results ?? []) as { submittedAt: number | null }[])
+    .sort((x, y) => (x.submittedAt ?? 0) - (y.submittedAt ?? 0))
+    .slice(0, 200);
+  return c.json({ rows });
 });
 
 approvals.get("/notifications", async (c) => {

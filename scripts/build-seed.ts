@@ -9,6 +9,7 @@
  * easy to recognise and delete before the real FileMaker data is imported in Phase 1.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
+import { amcSchedule, type AmcFrequency } from "../src/shared/purchasing";
 
 const q = (v: unknown): string => {
   if (v === null || v === undefined) return "NULL";
@@ -280,17 +281,27 @@ out.push(
   ),
 );
 
-// AMC contracts for the AMC projects
+// AMC contracts for the AMC projects, with their visit schedule
 const amcProjects = demoProjects.map((p, i) => ({ p, id: i + 1 })).filter(({ p }) => p[3] === "amc");
+const amcFreq = (i: number) => (["monthly", "quarterly", "monthly", "twice_yearly"] as AmcFrequency[])[i % 4]!;
 out.push(
   insert(
     "amc_contracts",
     amcProjects.map(({ p, id }, i) => ({
-      division_id: p[1], project_id: id, start_date: p[5], end_date: `${p[5].slice(0, 4)}-12-31`,
-      visit_frequency: ["monthly", "quarterly", "monthly", "twice_yearly"][i % 4], visits_per_period: 1,
+      id: i + 1, division_id: p[1], project_id: id, start_date: p[5], end_date: `${p[5].slice(0, 4)}-12-31`,
+      visit_frequency: amcFreq(i), visits_per_period: 1,
       billing_basis: "per_period", value_per_unit: [500_000, 1_200_000, 650_000, 900_000][i % 4], currency: "QAR",
       scope: "Preventive maintenance as per contract scope.", renewal_reminder_days: 30, status: "active",
     })),
+  ),
+);
+
+out.push(
+  insert(
+    "amc_visits",
+    amcProjects.flatMap(({ p }, i) =>
+      amcSchedule(p[5], `${p[5].slice(0, 4)}-12-31`, amcFreq(i), 1).map((v) => ({ contract_id: i + 1, scheduled_date: v.date, period_no: v.periodNo, status: "scheduled" })),
+    ),
   ),
 );
 

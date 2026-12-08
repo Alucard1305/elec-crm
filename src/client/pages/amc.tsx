@@ -292,7 +292,7 @@ export function AmcRecordPage() {
               {canEdit && (perVisit ? "Tick done visits to invoice them." : "Tick periods to invoice them.")}
             </p>
             {visits.length === 0 ? (
-              <p className="px-4 pb-4 text-muted">No visits planned.</p>
+              <p className="px-4 pb-4 text-muted">No visits planned. Edit the contract and save it to plan them.</p>
             ) : (
               <div className="overflow-x-auto px-4 pb-3">
                 <table className="w-full text-sm">
