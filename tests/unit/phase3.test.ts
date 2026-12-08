@@ -7,6 +7,7 @@ import { approvals } from "../../src/worker/routes/approvals";
 import { money } from "../../src/worker/routes/money";
 import { expenses } from "../../src/worker/routes/expenses";
 import { amc } from "../../src/worker/routes/amc";
+import { profit } from "../../src/worker/routes/profit";
 import { addMonths, amcSchedule, periodLabel } from "../../src/shared/purchasing";
 import { DocError } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
@@ -46,6 +47,7 @@ export function setupPhase3(extra: (app: Hono<AppEnv>) => void = () => {}) {
   app.route("/", money);
   app.route("/", expenses);
   app.route("/", amc);
+  app.route("/", profit);
   extra(app);
   app.onError((err, c) =>
     err instanceof DocError
@@ -426,5 +428,28 @@ describe("AMC contracts", () => {
     const rem = (await call("GET", "/amc/reminders")).body as { renewals: { id: number; daysLeft: number }[]; lateVisits: unknown[] };
     expect(rem.renewals.map((r) => r.id)).toEqual([id]); // ends within 30 days of today
     expect(rem.lateVisits.length).toBeGreaterThan(0);
+  });
+});
+
+describe("project profit", () => {
+  it("counts invoices before VAT, POs, expenses not on a PO and delivered stock not bought for the project", async () => {
+    const { call, raw } = setupPhase3();
+    raw.exec(`
+      INSERT INTO products (id, code, description, unit, cost_price, cost_currency) VALUES (2, 'PUMP', 'Pump', 'PCS', 10000, 'EUR');
+      INSERT INTO invoices (division_id, project_id, client_id, doc_date, status, total, vat_amount) VALUES (2, 1, 1, '2026-03-01', 'approved', 1050000, 50000);
+      INSERT INTO invoices (division_id, project_id, client_id, doc_date, status, total, vat_amount) VALUES (2, 1, 1, '2026-03-02', 'draft', 999999, 0);
+      INSERT INTO invoices (division_id, project_id, client_id, doc_date, status, total, vat_amount, is_latest_revision) VALUES (2, 1, 1, '2026-03-02', 'approved', 999999, 0, 0);
+      INSERT INTO supplier_purchase_orders (id, division_id, project_id, supplier_id, doc_date, status, currency, exchange_rate_micros, total, vat_amount) VALUES (1, 2, 1, 1, '2026-02-01', 'approved', 'EUR', 4000000, 50000, 0);
+      INSERT INTO supplier_po_lines (supplier_po_id, product_id, description, qty_milli, unit_price, line_total) VALUES (1, 1, 'TCCA', 1000, 50000, 50000);
+      INSERT INTO expenses (division_id, project_id, expense_date, category, description, amount, method, status) VALUES (2, 1, '2026-02-02', 'Transport', 'Truck', 30000, 'cash', 'approved');
+      INSERT INTO expenses (division_id, project_id, supplier_po_id, expense_date, category, description, amount, method, status) VALUES (2, 1, 1, '2026-02-03', 'Materials', 'Pays the PO', 200000, 'transfer', 'approved');
+      INSERT INTO delivery_notes (id, division_id, project_id, client_id, doc_date, status) VALUES (1, 2, 1, 1, '2026-03-01', 'approved');
+      INSERT INTO delivery_note_lines (delivery_note_id, product_id, description, qty_milli) VALUES (1, 1, 'TCCA (bought on the PO)', 1000), (1, 2, 'Pump from stock', 2000);
+    `);
+    const r = (await call("GET", "/reports/profit?groupBy=project")).body as { rows: Record<string, unknown>[]; totals: Record<string, unknown> };
+    // Revenue 10,000.00; PO EUR 500 = 2,000.00; expense 300.00; 2 pumps × EUR 100 = 800.00.
+    expect(r.rows).toEqual([expect.objectContaining({ id: 1, revenue: 1000000, purchases: 200000, expenses: 30000, goods: 80000, cost: 310000, profit: 690000, marginBp: 6900 })]);
+    expect(r.totals).toMatchObject({ profit: 690000 });
+    expect(((await call("GET", "/reports/profit?groupBy=division&from=2026-03-01")).body as { rows: { purchases: number; revenue: number }[] }).rows[0]).toMatchObject({ purchases: 0, revenue: 1000000 });
   });
 });

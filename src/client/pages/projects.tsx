@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, Pencil, Plus, Scale } from "lucide-react";
+import { FolderKanban, Pencil, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES } from "@shared/entities";
 import { formatAppDate } from "@shared/format";
@@ -10,7 +10,6 @@ import { useSession, usePermission, permissionFor } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
 import { Spinner, ErrorState } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
@@ -23,6 +22,7 @@ import { AttachmentsCard } from "@/components/record/attachments";
 import { PaymentsRelated } from "./payments";
 import { ExpensesRelated } from "./expenses";
 import { AmcRelated } from "./amc";
+import { ProjectProfitCard } from "./reports";
 
 export interface ProjectListRow {
   id: number;
@@ -257,10 +257,7 @@ export function ProjectRecordPage() {
               { label: "Notes", value: p.notes, wide: true },
             ]}
           />
-          <Card>
-            <CardHeader icon={<Scale />} title="Cost vs revenue" />
-            <p className="px-4 pb-4 text-muted">Invoiced, paid, purchases and expenses for this project appear here from Phase 2 and 3, with the profit.</p>
-          </Card>
+          <ProjectProfitCard projectId={p.id} />
           <ActivityTimeline items={activity} />
           {editing && <ProjectFormDialog project={p} onClose={() => setEditing(false)} />}
         </>

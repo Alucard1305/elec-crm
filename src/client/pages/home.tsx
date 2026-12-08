@@ -8,6 +8,7 @@ import { formatAppDate } from "@shared/format";
 import { StatusPill } from "@/components/ui/status-pill";
 import { PendingApprovalsCard } from "./approvals";
 import { AmcRemindersCard } from "./amc";
+import { ProfitDashboardCard } from "./reports";
 import { formatMoney, formatNumber } from "@shared/format";
 import { api, ApiError, qs } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -308,6 +309,7 @@ export function HomePage() {
               <UnpaidInvoicesCard d={dash.data} />
               <EstimatesCard d={dash.data} />
               <AmcRemindersCard />
+              <ProfitDashboardCard />
             </>
           ) : (
             <Card className="p-4 text-muted">The dashboard could not be loaded.</Card>
