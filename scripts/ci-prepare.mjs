@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 const DB_NAME = "elec-crm-db";
 const BUCKET = "elec-crm-files";
 
-const wrangler = (args) => execFileSync("npx", ["wrangler", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const wrangler = (args) => execFileSync("npx", ["wrangler", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" }); // Windows: npx is npx.cmd
 const warn = (msg) => {
   console.log(`::warning::${msg}`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ⚠️ ${msg}\n`);
