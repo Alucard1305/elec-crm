@@ -75,6 +75,27 @@ After changing `src/db/schema.ts`, run `npm run db:generate` to create a new mig
 
 ## Backups
 
-Cloudflare D1 keeps 7 days of history (Time Travel): restore with
-`npx wrangler d1 time-travel restore elec-crm-db --timestamp=<time>`. Weekly backups to R2 and an
-"Export everything to Excel" button come in Phase 4.
+There are three safety nets, from quickest to most complete:
+
+1. **Undo the last 7 days (Time Travel).** Cloudflare keeps every change to the database for 7 days.
+   To put the whole database back to how it was at a moment:
+   `npx wrangler d1 time-travel restore elec-crm-db --timestamp=2026-12-08T10:00:00+03:00`.
+   Everything after that moment is lost, so first note what was entered since.
+2. **Weekly copy (automatic).** Every Sunday at 02:00 Qatar time GitHub saves the whole database to R2 as
+   `backups/YYYY-MM-DD.sql` (workflow *Weekly database backup*; run it by hand from the **Actions** tab
+   any time). The last 12 weeks are kept. Uploaded files are never deleted by the app, so they need no copy.
+   GitHub pauses scheduled jobs in a repository with no commits for 60 days: if that happens, the
+   **Actions** tab shows a button to switch it back on.
+3. **Your own Excel copy.** **Admin › Export everything › Export to Excel** downloads every table into
+   one Excel file. Keep it somewhere safe; it contains salaries and bank details.
+
+**Restoring a weekly copy** (needs a developer, about 15 minutes):
+1. Cloudflare dashboard › **R2** › `elec-crm-files` › `backups/` › download the `.sql` file you want.
+2. Load it into a new, empty database and check it:
+   ```bash
+   npx wrangler d1 create elec-crm-check
+   npx wrangler d1 execute elec-crm-check --remote --file=2026-12-06.sql
+   ```
+3. To make it the live database: export the current one first (`npx wrangler d1 export elec-crm-db --remote --output=before-restore.sql`),
+   delete `elec-crm-db` in the dashboard, create it again with the same name, load the file into it as in step 2,
+   then run **Actions › Test and deploy › Run workflow** so the app points at the new database.

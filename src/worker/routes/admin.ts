@@ -325,3 +325,34 @@ admin.put("/salary-rules", async (c) => {
   ]);
   return c.json({ ok: true });
 });
+
+// ---------------------------------------------------------------------------
+// Export everything: every table, page by page, for the "Export to Excel" button.
+// Login sessions and password / link secrets are left out.
+// ---------------------------------------------------------------------------
+
+const EXPORT_PAGE = 1000;
+const SECRET_COLUMN = /password|token|secret/i;
+
+async function exportTables(db: D1Database): Promise<string[]> {
+  const { results } = await db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT IN ('sessions', 'd1_migrations') ORDER BY name")
+    .all<{ name: string }>();
+  return results.map((r) => r.name);
+}
+
+admin.get("/export", async (c) => c.json({ tables: await exportTables(c.env.DB) }));
+
+admin.get("/export/:table{[a-z_]+}", async (c) => {
+  const table = c.req.param("table");
+  const db = c.env.DB;
+  // The name is checked against the real table list before it goes into the SQL.
+  if (!(await exportTables(db)).includes(table)) return c.json({ error: "Unknown table." }, 404);
+  const offset = Math.max(0, Number(c.req.query("offset")) || 0);
+  const { results } = await db.prepare(`SELECT * FROM "${table}" ORDER BY rowid LIMIT ?1 OFFSET ?2`).bind(EXPORT_PAGE + 1, offset).all<Record<string, unknown>>();
+  const rows = results.slice(0, EXPORT_PAGE).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !SECRET_COLUMN.test(k))));
+  if (offset === 0) {
+    await db.prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary) VALUES (?1, 'export', 0, 'export', ?2)").bind(c.get("user").id, `Exported ${table}`).run();
+  }
+  return c.json({ rows, nextOffset: results.length > EXPORT_PAGE ? offset + EXPORT_PAGE : null });
+});

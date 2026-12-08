@@ -82,3 +82,19 @@ describe("admin", () => {
     expect(audit.body.hasMore).toBe(false);
   });
 });
+
+describe("export", () => {
+  it("lists tables without sessions and hides secret columns", async () => {
+    const { call, raw } = setup();
+    raw.exec("UPDATE users SET password_hash = 'secret-hash' WHERE id = 1");
+    const tables = (await call("GET", "/admin/export")).body.tables as string[];
+    expect(tables).toContain("invoices");
+    expect(tables).not.toContain("sessions");
+    expect((await call("GET", "/admin/export/sessions")).status).toBe(404);
+    const users = await call("GET", "/admin/export/users");
+    const first = (users.body.rows as Record<string, unknown>[])[0]!;
+    expect(first.email).toBe("owner@example.com");
+    expect(Object.keys(first).some((k) => /password/.test(k))).toBe(false);
+    expect(users.body.nextOffset).toBeNull();
+  });
+});

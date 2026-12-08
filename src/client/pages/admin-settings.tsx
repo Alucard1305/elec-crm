@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calculator, History, Mail, Pencil, Star, Trash2, Plus } from "lucide-react";
+import { Calculator, Download, History, Mail, Pencil, Star, Trash2, Plus } from "lucide-react";
 import type { Division } from "@shared/types";
 import { formatAppDateTime } from "@shared/format";
 import { DEFAULT_SALARY_RULES, type SalaryRules } from "@shared/people";
@@ -542,5 +542,83 @@ export function AuditLogPage() {
         </div>
       </Card>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Export everything to Excel
+// ---------------------------------------------------------------------------
+
+type Cell = { value: string | number; type?: NumberConstructor; fontWeight?: "bold" } | null;
+
+/** Every table as its own sheet, plus a first sheet explaining the raw values. */
+async function exportEverything(onProgress: (msg: string) => void) {
+  const { tables } = await api<{ tables: string[] }>("/admin/export");
+  const sheets: Cell[][][] = [];
+  for (const [i, table] of tables.entries()) {
+    onProgress(`Reading ${table.replace(/_/g, " ")} (${i + 1} of ${tables.length})…`);
+    const rows: Record<string, unknown>[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const page: { rows: Record<string, unknown>[]; nextOffset: number | null } = await api(`/admin/export/${table}?offset=${offset}`);
+      rows.push(...page.rows);
+      offset = page.nextOffset;
+    }
+    const cols = rows[0] ? Object.keys(rows[0]) : ["(empty)"];
+    sheets.push([
+      cols.map((value) => ({ value, fontWeight: "bold" as const })),
+      ...rows.map((r) =>
+        cols.map((k): Cell => {
+          const v = r[k];
+          if (v === null || v === undefined) return null;
+          return typeof v === "number" ? { value: v, type: Number } : { value: String(v).slice(0, 32000) };
+        }),
+      ),
+    ]);
+  }
+  onProgress("Building the Excel file…");
+  const readMe: Cell[][] = [
+    "Complete copy of the CRM database, one sheet per table.",
+    "Amounts are in dirhams × 100 (12345 = 123.45). Quantities are × 1000. Hours are × 100.",
+    "Dates of changes (created_at, updated_at, at) are milliseconds since 1 Jan 1970.",
+    "Passwords, login sessions and secure-link codes are not included.",
+    `Exported ${new Date().toLocaleString("en-GB")}.`,
+  ].map((value) => [{ value }]);
+  const { default: writeXlsxFile } = await import("write-excel-file");
+  await writeXlsxFile([readMe, ...sheets] as never, { sheets: ["Read me", ...tables.map((t) => t.slice(0, 31))], fileName: `CRM-export-${new Date().toISOString().slice(0, 10)}.xlsx` });
+}
+
+export function ExportCard() {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setError(null);
+    setBusy("Starting…");
+    try {
+      await exportEverything(setBusy);
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Card>
+      <CardHeader
+        icon={<Download />}
+        title="Export everything"
+        actions={
+          <Button onClick={() => void run()} disabled={!!busy} data-testid="export-all">
+            <Download /> {busy ? "Exporting…" : "Export to Excel"}
+          </Button>
+        }
+      />
+      <p className="px-4 pb-4 text-muted" role="status">
+        {busy ?? "Downloads every table of the CRM into one Excel file, to keep your own copy. A full backup of the database is also saved automatically every Sunday."}
+      </p>
+      <div className="px-4 pb-2">
+        <ErrorBox message={error} />
+      </div>
+    </Card>
   );
 }
