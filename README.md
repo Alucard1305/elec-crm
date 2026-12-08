@@ -46,8 +46,10 @@ The first deploy fills the CRM with demo data (clients with codes 9xxxx and "(De
 products and documents) so it can be tried out. Before importing the real data, a developer runs:
 
 ```bash
+node scripts/ci-prepare.mjs   # writes the real database id into wrangler.jsonc
 npx wrangler d1 export elec-crm-db --remote --output=before-clear.sql
 npx wrangler d1 execute elec-crm-db --remote --file=scripts/clear-business-data.sql
+git checkout wrangler.jsonc   # put the placeholder id back
 ```
 
 This keeps the companies, users, permissions, approvers, templates and settings, and removes every
