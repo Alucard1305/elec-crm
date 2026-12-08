@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, FileSpreadsheet, Hash, Lock, Palette, Plus, ShieldCheck } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Hash, History, Lock, Palette, Pencil, Plus, ShieldCheck } from "lucide-react";
 import { DOC_TYPES, formatDocNumber } from "@shared/numbering";
 import { todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
@@ -17,6 +17,8 @@ import { t } from "@/lib/i18n";
 import { Link } from "react-router-dom";
 import { ExchangeRatesCard } from "./admin-fx";
 import { ApproversCard } from "./admin-approvers";
+import { DivisionDialog, EmailTemplatesCard, SalaryRulesCard, SenderEmailsCard } from "./admin-settings";
+import type { Division } from "@shared/types";
 
 const DOC_LABELS: Record<(typeof DOC_TYPES)[number], string> = {
   estimate: "Estimate",
@@ -138,6 +140,7 @@ function SequenceForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
 export function AdminPage() {
   const { divisions, user } = useSession();
   const [open, setOpen] = useState(false);
+  const [editingDiv, setEditingDiv] = useState<Division | null>(null);
   const seqs = useQuery({ queryKey: ["number-sequences"], queryFn: () => api<SeqRow[]>("/admin/number-sequences"), enabled: user.isSuperAdmin });
 
   if (!user.isSuperAdmin) return <EmptyState icon={<ShieldCheck />} title="Only the Group Super Admin can open Admin." />;
@@ -147,7 +150,7 @@ export function AdminPage() {
       <Card className="p-4">
         <p className="text-xs text-muted">Setup</p>
         <h1 className="text-xl font-semibold">Admin</h1>
-        <p className="mt-1 max-w-2xl text-muted">User access, approvers, VAT, import, divisions, exchange rates and document numbering. The permissions matrix, email senders and templates come later.</p>
+        <p className="mt-1 max-w-2xl text-muted">User access and permissions, approvers, VAT, import, divisions, email senders and templates, salary rules, exchange rates, document numbering and the audit log.</p>
       </Card>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -156,7 +159,7 @@ export function AdminPage() {
           <span className="grid size-9 shrink-0 place-items-center rounded bg-[var(--div-primary)] text-[var(--div-on-primary)] [&_svg]:size-4"><Lock /></span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">User access</span>
-            <span className="block text-muted">Who can log in, their employee codes, roles and passwords.</span>
+            <span className="block text-muted">Who can log in, their roles, passwords and what each person may see or change.</span>
           </span>
           <ChevronRight className="size-4 text-muted" />
         </Card>
@@ -166,7 +169,17 @@ export function AdminPage() {
           <span className="grid size-9 shrink-0 place-items-center rounded bg-[var(--div-primary)] text-[var(--div-on-primary)] [&_svg]:size-4"><FileSpreadsheet /></span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">Import from FileMaker / Excel</span>
-            <span className="block text-muted">Clients, contacts, suppliers, products and projects from .xlsx or .csv files.</span>
+            <span className="block text-muted">Clients, suppliers, products, projects, past invoices and payments, employees and attendance from .xlsx or .csv files.</span>
+          </span>
+          <ChevronRight className="size-4 text-muted" />
+        </Card>
+      </Link>
+      <Link to="/admin/audit" className="block" data-testid="audit-link">
+        <Card className="flex items-center gap-3 p-4 hover:bg-hover">
+          <span className="grid size-9 shrink-0 place-items-center rounded bg-[var(--div-primary)] text-[var(--div-on-primary)] [&_svg]:size-4"><History /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Audit log</span>
+            <span className="block text-muted">Who changed what, and when.</span>
           </span>
           <ChevronRight className="size-4 text-muted" />
         </Card>
@@ -190,6 +203,9 @@ export function AdminPage() {
                   {d.primaryColor}
                   <span className="size-4 rounded-sm border border-line" style={{ background: d.accentColor }} aria-hidden />
                   {d.accentColor}
+                  <Button size="sm" className="ms-auto" onClick={() => setEditingDiv(d)} aria-label={`Edit ${d.name}`} data-testid={`edit-division-${d.id}`}>
+                    <Pencil /> Edit
+                  </Button>
                 </div>
               </div>
             </div>
@@ -238,7 +254,13 @@ export function AdminPage() {
           </div>
         )}
       </Card>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <SenderEmailsCard />
+        <EmailTemplatesCard />
+      </div>
+      <SalaryRulesCard />
       <ExchangeRatesCard />
+      {editingDiv && <DivisionDialog division={editingDiv} onClose={() => setEditingDiv(null)} />}
       {open && <SequenceForm open={open} onOpenChange={setOpen} />}
     </div>
   );

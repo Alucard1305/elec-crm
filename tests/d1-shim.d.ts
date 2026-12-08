@@ -9,5 +9,8 @@ interface D1Database {
   prepare(query: string): D1PreparedStatement;
   batch(statements: D1PreparedStatement[]): Promise<{ results?: unknown[] }[]>;
 }
-type R2Bucket = unknown;
+interface R2Bucket {
+  put(key: string, value: ArrayBuffer, options?: unknown): Promise<unknown>;
+  get(key: string): Promise<{ body: ReadableStream } | null>;
+}
 type Fetcher = unknown;

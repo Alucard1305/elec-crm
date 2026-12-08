@@ -4,6 +4,7 @@ import type { AppEnv } from "../env";
 import { hashPassword, passwordProblem } from "../lib/password";
 import { destroyAllSessions } from "../lib/sessions";
 import type { UserAdminRow } from "../../shared/types";
+import { MODULES } from "../../shared/modules";
 
 /** Admin › Users: the office creates accounts and sets passwords (like the Workforce Tracker). */
 export const usersAdmin = new Hono<AppEnv>();
@@ -110,6 +111,40 @@ usersAdmin.post("/:id{[0-9]+}/password", async (c) => {
     db.prepare("UPDATE users SET password_hash = ?1, password_changed_at = ?2, must_change_password = 1, failed_logins = 0, locked_until = NULL, updated_at = ?2, updated_by = ?3 WHERE id = ?4")
       .bind(await hashPassword(parsed.data.password), Date.now(), me, id),
     db.prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary) VALUES (?1, 'user', ?2, 'update', 'Temporary password set by admin')").bind(me, id),
+  ]);
+  return c.json({ ok: true });
+});
+
+/** Permissions matrix for one user: module × division → none / view / edit. A missing row means edit. */
+usersAdmin.get("/:id{[0-9]+}/permissions", async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT module, division_id AS divisionId, level FROM user_permissions WHERE user_id = ?1").bind(Number(c.req.param("id"))).all();
+  return c.json({ rows: results });
+});
+
+const permBody = z.object({
+  rows: z
+    .array(z.object({ module: z.enum(MODULES.filter((m) => m.key !== "admin").map((m) => m.key) as [string, ...string[]]), divisionId: z.number().int().positive(), level: z.enum(["none", "view", "edit"]) }))
+    .max(1000),
+});
+
+/** Replaces the user's whole matrix in one statement (D1 allows ~100 bound values, so rows travel as JSON). */
+usersAdmin.put("/:id{[0-9]+}/permissions", async (c) => {
+  const id = Number(c.req.param("id"));
+  const b = permBody.safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ error: "Please check the permissions." }, 400);
+  const db = c.env.DB;
+  const me = c.get("user").id;
+  const restricted = b.data.rows.filter((r) => r.level !== "edit").length;
+  await db.batch([
+    db.prepare("DELETE FROM user_permissions WHERE user_id = ?1").bind(id),
+    db
+      .prepare(
+        `INSERT INTO user_permissions (user_id, division_id, module, level, created_by, updated_by)
+         SELECT ?1, json_extract(value, '$.divisionId'), json_extract(value, '$.module'), json_extract(value, '$.level'), ?2, ?2
+         FROM json_each(?3) WHERE json_extract(value, '$.divisionId') IN (SELECT id FROM divisions)`,
+      )
+      .bind(id, me, JSON.stringify(b.data.rows)),
+    db.prepare("INSERT INTO audit_log (user_id, entity_type, entity_id, action, summary) VALUES (?1, 'user', ?2, 'update', ?3)").bind(me, id, `Permissions saved (${restricted} restricted)`),
   ]);
   return c.json({ ok: true });
 });

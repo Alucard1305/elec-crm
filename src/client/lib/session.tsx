@@ -85,9 +85,9 @@ export function permissionFor(user: CurrentUser, division: Division | null, modu
   const perModule = user.permissions[moduleKey];
   if (!perModule) return "edit";
   if (division) return perModule[String(division.id)] ?? "edit";
-  // All Divisions: visible if any division allows it.
+  // All Divisions: the best level any division gives. The permissions matrix writes a row for every division.
   const levels = Object.values(perModule);
-  return levels.length && levels.every((l) => l === "none") ? "none" : "edit";
+  return levels.includes("edit") ? "edit" : levels.includes("view") ? "view" : levels.length ? "none" : "edit";
 }
 
 export function usePermission(moduleKey: string): "none" | "view" | "edit" {

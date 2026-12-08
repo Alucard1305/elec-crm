@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
-import { auditStatement } from "../lib/entity";
+import { auditStatement, canEditModule, canViewModule } from "../lib/entity";
 
 /**
  * Uploaded files (scans, signed copies, cheque photos, …) on any record (SPEC §6 attachments).
@@ -10,6 +10,39 @@ export const attachmentsApi = new Hono<AppEnv>();
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc", "employee", "salary_run", "letter"] as const;
+/** Record type → [permission module, table holding division_id or null for shared records]. */
+const ACCESS: Record<(typeof ENTITY_TYPES)[number], [string, string | null]> = {
+  client: ["clients", null],
+  supplier: ["suppliers", null],
+  product: ["products", null],
+  project: ["projects", "projects"],
+  estimate: ["estimates", "estimates"],
+  client_po: ["client_pos", "client_purchase_orders"],
+  invoice: ["invoices", "invoices"],
+  delivery_note: ["delivery_notes", "delivery_notes"],
+  payment: ["payments", "payments_received"],
+  rfq: ["rfqs", "rfqs"],
+  supplier_po: ["supplier_pos", "supplier_purchase_orders"],
+  expense: ["expenses", "expenses"],
+  amc: ["amc", "amc_contracts"],
+  employee: ["employees", "employees"],
+  salary_run: ["employees", "salary_runs"],
+  letter: ["letters", "letters"],
+};
+
+/** True when the user may see (or, with edit, change) files on this record. */
+async function allowed(db: D1Database, user: AppEnv["Variables"]["user"], type: string, id: number, edit: boolean): Promise<boolean> {
+  const [module, table] = ACCESS[type as keyof typeof ACCESS] ?? [];
+  if (!module) return false;
+  let divisionId: number | null = null;
+  if (table) {
+    const row = await db.prepare(`SELECT division_id FROM ${table} WHERE id = ?1`).bind(id).first<{ division_id: number }>();
+    if (!row) return false;
+    divisionId = row.division_id;
+  }
+  return edit ? canEditModule(user, module, divisionId) : canViewModule(user, module, divisionId);
+}
+
 const ALLOWED = /^(application\/pdf|image\/(png|jpeg|gif|webp|heic|heif)|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.ms-excel)|text\/(plain|csv))$/;
 
 const entityOf = (c: { req: { query: (k: string) => string | undefined } }) => {
@@ -21,6 +54,7 @@ const entityOf = (c: { req: { query: (k: string) => string | undefined } }) => {
 attachmentsApi.get("/attachments", async (c) => {
   const e = entityOf(c);
   if (!e) return c.json({ error: "Unknown record." }, 400);
+  if (!(await allowed(c.env.DB, c.get("user"), e.type, e.id, false))) return c.json({ error: "Record not found." }, 404);
   const { results } = await c.env.DB.prepare(
     `SELECT a.id, a.file_name AS fileName, a.content_type AS contentType, a.size_bytes AS sizeBytes, a.description, a.created_at AS createdAt, u.name AS userName
      FROM attachments a LEFT JOIN users u ON u.id = a.created_by
@@ -34,6 +68,7 @@ attachmentsApi.get("/attachments", async (c) => {
 attachmentsApi.post("/attachments", async (c) => {
   const e = entityOf(c);
   if (!e) return c.json({ error: "Unknown record." }, 400);
+  if (!(await allowed(c.env.DB, c.get("user"), e.type, e.id, true))) return c.json({ error: "You cannot add files to this record." }, 403);
   const bucket = c.env.FILES;
   if (!bucket) return c.json({ error: "File storage (R2) is not switched on yet." }, 503);
   const type = (c.req.header("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
@@ -62,8 +97,8 @@ attachmentsApi.post("/attachments", async (c) => {
 attachmentsApi.get("/attachments/:id{[0-9]+}/file", async (c) => {
   const bucket = c.env.FILES;
   if (!bucket) return c.json({ error: "File storage (R2) is not switched on yet." }, 503);
-  const a = await c.env.DB.prepare("SELECT r2_key, file_name, content_type FROM attachments WHERE id = ?1 AND status = 'active'").bind(Number(c.req.param("id"))).first<{ r2_key: string; file_name: string; content_type: string | null }>();
-  if (!a) return c.json({ error: "File not found." }, 404);
+  const a = await c.env.DB.prepare("SELECT r2_key, file_name, content_type, entity_type, entity_id FROM attachments WHERE id = ?1 AND status = 'active'").bind(Number(c.req.param("id"))).first<{ r2_key: string; file_name: string; content_type: string | null; entity_type: string; entity_id: number }>();
+  if (!a || !(await allowed(c.env.DB, c.get("user"), a.entity_type, a.entity_id, false))) return c.json({ error: "File not found." }, 404);
   const obj = await bucket.get(a.r2_key);
   if (!obj) return c.json({ error: "File not found in storage." }, 404);
   const download = c.req.query("download") === "1";
@@ -84,6 +119,7 @@ attachmentsApi.post("/attachments/:id{[0-9]+}/remove", async (c) => {
   const a = await db.prepare("SELECT entity_type, entity_id, file_name FROM attachments WHERE id = ?1 AND status = 'active'").bind(id).first<{ entity_type: string; entity_id: number; file_name: string }>();
   if (!a) return c.json({ error: "File not found." }, 404);
   const user = c.get("user");
+  if (!(await allowed(db, user, a.entity_type, a.entity_id, true))) return c.json({ error: "You cannot remove files from this record." }, 403);
   await db.batch([
     db.prepare("UPDATE attachments SET status = 'removed', updated_at = ?2, updated_by = ?3 WHERE id = ?1").bind(id, Date.now(), user.id),
     auditStatement(db, { userId: user.id, entityType: a.entity_type, entityId: a.entity_id, action: "detach", summary: `Removed file ${a.file_name}` }),

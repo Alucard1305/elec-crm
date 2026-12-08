@@ -19,6 +19,7 @@ export interface Division {
   logoKey: string | null;
   stampKey?: string | null;
   footerText?: string | null;
+  defaultPaymentTerms?: string | null;
   primaryColor: string;
   accentColor: string;
   isGroup: boolean;

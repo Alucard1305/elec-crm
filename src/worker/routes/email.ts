@@ -21,8 +21,8 @@ export const email = new Hono<AppEnv>();
 
 const LINK_DAYS = 60;
 
-const DEFAULT_SUBJECT = "{title} {number} · {project}";
-const DEFAULT_BODY = `Dear {contact},
+export const DEFAULT_SUBJECT = "{title} {number} · {project}";
+export const DEFAULT_BODY = `Dear {contact},
 
 Please find our {titleLower} {number} for {project} at this secure link:
 {link}

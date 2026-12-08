@@ -11,6 +11,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, FormGrid, Input, Select } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
+import { PermissionsDialog } from "./admin-permissions";
 import { EmptyState, Spinner } from "@/components/ui/states";
 import { t } from "@/lib/i18n";
 
@@ -177,6 +178,7 @@ export function UserAccessPage() {
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<UserAdminRow | null>(null);
   const [editingCode, setEditingCode] = useState<UserAdminRow | null>(null);
+  const [perms, setPerms] = useState<UserAdminRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const users = useQuery({ queryKey: ["admin-users"], queryFn: () => api<UserAdminRow[]>("/admin/users"), enabled: me.isSuperAdmin });
   const update = useMutation({
@@ -236,6 +238,9 @@ export function UserAccessPage() {
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content align="end" className="z-50 min-w-48 rounded-[var(--radius-card)] bg-card py-1 shadow-[var(--shadow-pop)]">
+                <DropdownMenu.Item onSelect={() => setPerms(u)} className={menuItem} data-testid={`perms-${u.id}`}>
+                  Permissions
+                </DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => setEditingCode(u)} className={menuItem}>
                   {u.employeeCode ? "Change employee code" : "Add employee code"}
                 </DropdownMenu.Item>
@@ -307,6 +312,7 @@ export function UserAccessPage() {
       {adding && <AddUserDialog open={adding} onOpenChange={setAdding} />}
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
       {editingCode && <EmployeeCodeDialog user={editingCode} onClose={() => setEditingCode(null)} />}
+      {perms && <PermissionsDialog user={perms} onClose={() => setPerms(null)} />}
     </div>
   );
 }

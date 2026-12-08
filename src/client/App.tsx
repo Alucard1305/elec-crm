@@ -22,6 +22,7 @@ import { AmcListPage, AmcRecordPage } from "@/pages/amc";
 import { ProfitReportPage } from "@/pages/reports";
 import { AttendancePage, EmployeeRecordPage, EmployeesListPage, SalaryRunRecordPage, SalaryRunsListPage } from "@/pages/people";
 import { LetterEditorPage, LetterRecordPage, LettersListPage, LetterTemplatesPage } from "@/pages/letters";
+import { AuditLogPage } from "@/pages/admin-settings";
 import { PublicDocPage } from "@/pages/public-doc";
 import { SALES_DOCS } from "@shared/documents";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
@@ -113,6 +114,7 @@ function SignedInApp() {
             <Route path="admin" element={<AdminPage />} />
             <Route path="admin/users" element={<UserAccessPage />} />
             <Route path="admin/import" element={<ImportPage />} />
+            <Route path="admin/audit" element={<AuditLogPage />} />
             {MODULES.filter((m) => !BUILT.has(m.key)).map((m) => (
               <Route key={m.key} path={`${m.path.slice(1)}/*`} element={<ComingSoonPage module={m} />} />
             ))}
