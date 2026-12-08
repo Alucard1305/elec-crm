@@ -1,7 +1,13 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
-import { APPROVED_STATUSES, SALES_DOCS, isSalesDocType, type SalesDocType } from "../../shared/documents";
+import {
+  APPROVED_STATUSES,
+  PARTY,
+  SALES_DOCS,
+  isSalesDocType,
+  type SalesDocType,
+} from "../../shared/documents";
 import { formatDocDate, formatMoney } from "../../shared/format";
 import { auditStatement, canViewModule, firstIssue } from "../lib/entity";
 import { newToken } from "./links";
@@ -52,13 +58,15 @@ interface DocRow {
   division_email: string | null;
 }
 
+/** client_id / contact_id / client_name hold the supplier for RFQs and supplier POs. */
 async function loadDoc(db: D1Database, type: SalesDocType, id: number) {
+  const P = PARTY[SALES_DOCS[type].party];
   return db
     .prepare(
-      `SELECT d.id, d.division_id, d.status, d.number, d.revision, d.currency, ${SALES_DOCS[type].prices ? "d.total" : "NULL AS total"}, d.subject, d.client_id, d.contact_id,
+      `SELECT d.id, d.division_id, d.status, d.number, d.revision, d.currency, ${SALES_DOCS[type].prices ? "d.total" : "NULL AS total"}, d.subject, d.${P.col} AS client_id, d.${P.contactCol} AS contact_id,
               c.name AS client_name, ct.title AS contact_title, ct.name AS contact_name, p.code AS project_code, p.description AS project_name,
               v.name AS division_name, v.legal_name, v.email AS division_email
-       FROM ${SALES_DOCS[type].table} d JOIN clients c ON c.id = d.client_id LEFT JOIN contacts ct ON ct.id = d.contact_id
+       FROM ${SALES_DOCS[type].table} d ${P.join}
        LEFT JOIN projects p ON p.id = d.project_id JOIN divisions v ON v.id = d.division_id WHERE d.id = ?1`,
     )
     .bind(id)
@@ -101,9 +109,22 @@ email.get("/docs/:type/:id{[0-9]+}/email-draft", async (c) => {
   if (!d) return c.json({ error: "Document not found." }, 404);
   if (!canViewModule(user, SALES_DOCS[type].module, d.division_id)) return c.json({ error: "You do not have access to this division." }, 403);
   const [contacts, tpl, sender] = await Promise.all([
-    db.prepare("SELECT id, title, name, email, is_primary AS isPrimary FROM contacts WHERE client_id = ?1 AND status = 'active' AND email IS NOT NULL AND email <> '' ORDER BY is_primary DESC, name").bind(d.client_id).all<{ id: number; title: string | null; name: string; email: string; isPrimary: number }>(),
     db
-      .prepare("SELECT subject, body FROM email_templates WHERE doc_type = ?1 AND (division_id = ?2 OR division_id IS NULL) ORDER BY division_id IS NULL, is_default DESC, id LIMIT 1")
+      .prepare(
+        `SELECT id, title, name, email, is_primary AS isPrimary FROM ${PARTY[SALES_DOCS[type].party].contactsTable} WHERE ${PARTY[SALES_DOCS[type].party].col} = ?1 AND status = 'active' AND email IS NOT NULL AND email <> '' ORDER BY is_primary DESC, name`,
+      )
+      .bind(d.client_id)
+      .all<{
+        id: number;
+        title: string | null;
+        name: string;
+        email: string;
+        isPrimary: number;
+      }>(),
+    db
+      .prepare(
+        "SELECT subject, body FROM email_templates WHERE doc_type = ?1 AND (division_id = ?2 OR division_id IS NULL) ORDER BY division_id IS NULL, is_default DESC, id LIMIT 1",
+      )
       .bind(type, d.division_id)
       .first<{ subject: string; body: string }>(),
     senderFor(db, d.division_id, d.division_email),

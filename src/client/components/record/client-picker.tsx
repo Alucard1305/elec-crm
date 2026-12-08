@@ -5,7 +5,79 @@ import { api, qs } from "@/lib/api";
 import { Input } from "@/components/ui/form";
 
 /** Search box that picks one client by code or name. `value` is the client id as a string. */
-export function ClientPicker({ id, value, initialLabel, onChange, disabled }: { id: string; value: string; initialLabel?: string; onChange: (id: string, row?: ClientListRow) => void; disabled?: boolean }) {
+export function ClientPicker(props: {
+  id: string;
+  value: string;
+  initialLabel?: string;
+  onChange: (id: string, row?: ClientListRow) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <SearchPicker<ClientListRow>
+      {...props}
+      endpoint="/clients"
+      extra={{ status: "active" }}
+      noun="client"
+      placeholder="Type client code or name…"
+      sub={(r) => r.city ?? r.country}
+    />
+  );
+}
+
+export interface ProjectPickRow {
+  id: number;
+  code: string;
+  description: string;
+  clientName: string;
+  divisionId: number;
+  divisionName: string;
+}
+
+/** Search box that picks one open project by code, name or client. */
+export function ProjectPicker(props: {
+  id: string;
+  value: string;
+  initialLabel?: string;
+  onChange: (id: string, row?: ProjectPickRow) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <SearchPicker<ProjectPickRow & { name: string }>
+      {...props}
+      endpoint="/projects"
+      noun="project"
+      placeholder="Type project code, name or client…"
+      label={(r) => `${r.code} - ${r.description}`}
+      sub={(r) => `${r.clientName} · ${r.divisionName}`}
+    />
+  );
+}
+
+function SearchPicker<R extends { id: number; code: string; name?: string }>({
+  id,
+  value,
+  initialLabel,
+  onChange,
+  disabled,
+  endpoint,
+  extra,
+  noun,
+  placeholder,
+  label = (r) => `${r.code} · ${r.name}`,
+  sub,
+}: {
+  id: string;
+  value: string;
+  initialLabel?: string;
+  onChange: (id: string, row?: R) => void;
+  disabled?: boolean;
+  endpoint: string;
+  extra?: Record<string, string>;
+  noun: string;
+  placeholder: string;
+  label?: (r: R) => string;
+  sub: (r: R) => string | null;
+}) {
   const [text, setText] = useState(initialLabel ?? "");
   const [open, setOpen] = useState(false);
   const [debounced, setDebounced] = useState("");
@@ -14,8 +86,11 @@ export function ClientPicker({ id, value, initialLabel, onChange, disabled }: { 
     return () => clearTimeout(h);
   }, [text]);
   const results = useQuery({
-    queryKey: ["client-picker", debounced],
-    queryFn: () => api<Paged<ClientListRow>>(`/clients${qs({ q: debounced, pageSize: 8, status: "active" })}`),
+    queryKey: [`${noun}-picker`, debounced],
+    queryFn: () =>
+      api<Paged<R>>(
+        `${endpoint}${qs({ q: debounced, pageSize: 8, ...extra })}`,
+      ),
     enabled: open && debounced.length > 0,
   });
   return (
@@ -25,7 +100,7 @@ export function ClientPicker({ id, value, initialLabel, onChange, disabled }: { 
         data-testid={id}
         value={text}
         disabled={disabled}
-        placeholder="Type client code or name…"
+        placeholder={placeholder}
         autoComplete="off"
         onChange={(e) => {
           setText(e.target.value);
@@ -37,9 +112,16 @@ export function ClientPicker({ id, value, initialLabel, onChange, disabled }: { 
         aria-invalid={!value && text ? true : undefined}
       />
       {open && debounced && (
-        <ul role="listbox" className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-[var(--radius-card)] bg-card py-1 shadow-[var(--shadow-pop)]">
-          {results.isLoading && <li className="px-3 py-1.5 text-muted">Searching…</li>}
-          {results.data?.rows.length === 0 && <li className="px-3 py-1.5 text-muted">No client found</li>}
+        <ul
+          role="listbox"
+          className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-[var(--radius-card)] bg-card py-1 shadow-[var(--shadow-pop)]"
+        >
+          {results.isLoading && (
+            <li className="px-3 py-1.5 text-muted">Searching…</li>
+          )}
+          {results.data?.rows.length === 0 && (
+            <li className="px-3 py-1.5 text-muted">No {noun} found</li>
+          )}
           {results.data?.rows.map((r) => (
             <li key={r.id}>
               <button
@@ -49,13 +131,13 @@ export function ClientPicker({ id, value, initialLabel, onChange, disabled }: { 
                 className="block w-full px-3 py-1.5 text-start hover:bg-hover"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setText(`${r.code} · ${r.name}`);
+                  setText(label(r));
                   setOpen(false);
                   onChange(String(r.id), r);
                 }}
               >
-                <span className="font-medium">{r.code}</span> · {r.name}
-                <span className="block text-xs text-muted">{r.city ?? r.country}</span>
+                {label(r)}
+                <span className="block text-xs text-muted">{sub(r)}</span>
               </button>
             </li>
           ))}

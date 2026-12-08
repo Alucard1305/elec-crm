@@ -1,13 +1,57 @@
 /**
- * Sales documents (SPEC §5, §6): Estimates, Client POs, Invoices, Delivery Notes.
- * Shared by the Worker (validation, totals) and the app (forms, lists, PDFs).
+ * Documents run by one engine (SPEC §5, §6): Estimates, Client POs, Invoices, Delivery Notes (to clients)
+ * and RFQs, Supplier POs (to suppliers). Shared by the Worker (validation, totals) and the app (forms, lists, PDFs).
  */
 import type { FieldDef } from "./entities";
 import { CURRENCIES } from "./entities";
 import type { DocType } from "./numbering";
 
-export type SalesDocType = "estimate" | "client_po" | "invoice" | "delivery_note";
-export const SALES_DOC_TYPES: SalesDocType[] = ["estimate", "client_po", "invoice", "delivery_note"];
+export type SalesDocType =
+  | "estimate"
+  | "client_po"
+  | "invoice"
+  | "delivery_note"
+  | "rfq"
+  | "supplier_po";
+export const SALES_DOC_TYPES: SalesDocType[] = [
+  "estimate",
+  "client_po",
+  "invoice",
+  "delivery_note",
+  "rfq",
+  "supplier_po",
+];
+
+/** Who the document is addressed to. */
+export type Party = "client" | "supplier";
+
+/**
+ * Columns and SQL for each party. `join` aliases the party as `c` and its contact as `ct` with the same
+ * column names for both, so lists, record pages, PDFs and emails read them the same way.
+ */
+export const PARTY = {
+  client: {
+    label: "Client",
+    key: "clientId",
+    col: "client_id",
+    contactKey: "contactId",
+    contactCol: "contact_id",
+    contactsTable: "contacts",
+    path: "/clients",
+    join: "JOIN clients c ON c.id = d.client_id LEFT JOIN contacts ct ON ct.id = d.contact_id",
+  },
+  supplier: {
+    label: "Supplier",
+    key: "supplierId",
+    col: "supplier_id",
+    contactKey: "supplierContactId",
+    contactCol: "supplier_contact_id",
+    contactsTable: "supplier_contacts",
+    path: "/suppliers",
+    join: `JOIN (SELECT id, code, name, address, city, po_box, country, phone, email, NULL AS tax_number FROM suppliers) c ON c.id = d.supplier_id
+           LEFT JOIN (SELECT id, title, name, email, phone, NULL AS mobile FROM supplier_contacts) ct ON ct.id = d.supplier_contact_id`,
+  },
+} as const;
 
 export interface DocConfig {
   type: SalesDocType;
@@ -28,6 +72,9 @@ export interface DocConfig {
   /** Header discount / VAT / retention in the totals box. */
   discount: boolean;
   retention: boolean;
+  party: Party;
+  /** Lines keep an internal unit cost (estimates, invoices). */
+  lineCost: boolean;
 }
 
 export const SALES_DOCS: Record<SalesDocType, DocConfig> = {
@@ -45,6 +92,8 @@ export const SALES_DOCS: Record<SalesDocType, DocConfig> = {
     prices: true,
     discount: true,
     retention: false,
+    party: "client",
+    lineCost: true,
   },
   client_po: {
     type: "client_po",
@@ -60,6 +109,8 @@ export const SALES_DOCS: Record<SalesDocType, DocConfig> = {
     prices: true,
     discount: false,
     retention: false,
+    party: "client",
+    lineCost: false,
   },
   invoice: {
     type: "invoice",
@@ -75,6 +126,8 @@ export const SALES_DOCS: Record<SalesDocType, DocConfig> = {
     prices: true,
     discount: true,
     retention: true,
+    party: "client",
+    lineCost: true,
   },
   delivery_note: {
     type: "delivery_note",
@@ -90,6 +143,42 @@ export const SALES_DOCS: Record<SalesDocType, DocConfig> = {
     prices: false,
     discount: false,
     retention: false,
+    party: "client",
+    lineCost: false,
+  },
+  rfq: {
+    type: "rfq",
+    label: "RFQ",
+    plural: "RFQs",
+    pdfTitle: "Request for Quotation",
+    table: "rfqs",
+    linesTable: "rfq_lines",
+    lineFk: "rfq_id",
+    module: "rfqs",
+    path: "/rfqs",
+    numberType: "rfq",
+    prices: false,
+    discount: false,
+    retention: false,
+    party: "supplier",
+    lineCost: false,
+  },
+  supplier_po: {
+    type: "supplier_po",
+    label: "Supplier PO",
+    plural: "Supplier POs",
+    pdfTitle: "Purchase Order",
+    table: "supplier_purchase_orders",
+    linesTable: "supplier_po_lines",
+    lineFk: "supplier_po_id",
+    module: "supplier_pos",
+    path: "/supplier-pos",
+    numberType: "supplier_po",
+    prices: true,
+    discount: true,
+    retention: false,
+    party: "supplier",
+    lineCost: false,
   },
 };
 
@@ -121,10 +210,86 @@ const COMMON_FIELDS: FieldDef[] = [
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR" },
 ];
 
-const SUBJECT: FieldDef = { key: "subject", col: "subject", label: "Object", kind: "text", max: 300, wide: true, hint: "Shown as “Object” on the document. Empty = the project code and name." };
-const TERMS: FieldDef = { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 300 };
-const NOTES: FieldDef = { key: "notes", col: "notes", label: "Notes on the document", kind: "textarea", max: 4000, wide: true };
-const INTERNAL: FieldDef = { key: "internalNotes", col: "internal_notes", label: "Internal notes (never printed)", kind: "textarea", max: 4000, wide: true };
+/** Supplier documents: the project is picked directly (any client's project). */
+const SUPPLIER_FIELDS: FieldDef[] = [
+  {
+    key: "divisionId",
+    col: "division_id",
+    label: "Division",
+    kind: "ref",
+    ref: "division",
+    required: true,
+  },
+  {
+    key: "supplierId",
+    col: "supplier_id",
+    label: "Supplier",
+    kind: "ref",
+    ref: "supplier",
+    required: true,
+  },
+  {
+    key: "projectId",
+    col: "project_id",
+    label: "Project",
+    kind: "ref",
+    required: true,
+  },
+  {
+    key: "supplierContactId",
+    col: "supplier_contact_id",
+    label: "Attention (contact)",
+    kind: "ref",
+  },
+  {
+    key: "docDate",
+    col: "doc_date",
+    label: "Date",
+    kind: "date",
+    required: true,
+  },
+  {
+    key: "currency",
+    col: "currency",
+    label: "Currency",
+    kind: "select",
+    options: currencyOptions,
+    default: "QAR",
+  },
+];
+
+const SUBJECT: FieldDef = {
+  key: "subject",
+  col: "subject",
+  label: "Object",
+  kind: "text",
+  max: 300,
+  wide: true,
+  hint: "Shown as “Object” on the document. Empty = the project code and name.",
+};
+const TERMS: FieldDef = {
+  key: "paymentTerms",
+  col: "payment_terms",
+  label: "Payment terms",
+  kind: "text",
+  max: 300,
+};
+const NOTES: FieldDef = {
+  key: "notes",
+  col: "notes",
+  label: "Notes on the document",
+  kind: "textarea",
+  max: 4000,
+  wide: true,
+};
+const INTERNAL: FieldDef = {
+  key: "internalNotes",
+  col: "internal_notes",
+  label: "Internal notes (never printed)",
+  kind: "textarea",
+  max: 4000,
+  wide: true,
+};
 
 export const DOC_HEADER_FIELDS: Record<SalesDocType, FieldDef[]> = {
   estimate: [
@@ -162,6 +327,49 @@ export const DOC_HEADER_FIELDS: Record<SalesDocType, FieldDef[]> = {
     { key: "deliveredAt", col: "delivered_at", label: "Delivery date", kind: "date" },
     { key: "receivedByName", col: "received_by_name", label: "Received by", kind: "text", max: 120 },
     SUBJECT,
+    NOTES,
+    INTERNAL,
+  ],
+  rfq: [
+    ...SUPPLIER_FIELDS,
+    {
+      key: "replyDueDate",
+      col: "reply_due_date",
+      label: "Reply by",
+      kind: "date",
+    },
+    SUBJECT,
+    NOTES,
+    INTERNAL,
+  ],
+  // Header block as on the existing PO (docs/assets/po-sample-eq-technical.pdf).
+  supplier_po: [
+    ...SUPPLIER_FIELDS,
+    SUBJECT,
+    {
+      key: "deliveryText",
+      col: "delivery_text",
+      label: "Delivery",
+      kind: "text",
+      max: 300,
+      default: "YOUR STORES - DOHA QATAR.",
+    },
+    {
+      key: "goodsText",
+      col: "goods_text",
+      label: "Goods",
+      kind: "text",
+      max: 300,
+      default: "IMMEDIATE",
+    },
+    {
+      key: "paymentText",
+      col: "payment_text",
+      label: "Payment",
+      kind: "text",
+      max: 300,
+      default: "CASH",
+    },
     NOTES,
     INTERNAL,
   ],

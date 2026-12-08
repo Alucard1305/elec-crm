@@ -27,6 +27,15 @@ const TONES: Record<string, Tone> = {
   cleared: "success",
   bounced: "danger",
   unallocated: "warning",
+  replied: "success",
+  not_received: "warning",
+  partially_received: "info",
+  received: "success",
+  scheduled: "info",
+  done: "success",
+  skipped: "neutral",
+  expired: "danger",
+  renewed: "neutral",
 };
 
 const toneClass: Record<Tone, string> = {

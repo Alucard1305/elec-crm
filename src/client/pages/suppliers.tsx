@@ -14,6 +14,7 @@ import { Spinner, ErrorState } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
+import { DocRelatedList } from "./documents";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { EntityFormDialog } from "@/components/record/entity-form";
 import { AttachmentsCard } from "@/components/record/attachments";
@@ -238,6 +239,16 @@ export function SupplierRecordPage() {
                 </p>
               </Link>
             )}
+          />
+          <DocRelatedList
+            type="rfq"
+            filter={{ supplierId: s.id }}
+            newHref={`/rfqs/new?supplierId=${s.id}`}
+          />
+          <DocRelatedList
+            type="supplier_po"
+            filter={{ supplierId: s.id }}
+            newHref={`/supplier-pos/new?supplierId=${s.id}`}
           />
           <AttachmentsCard entityType="supplier" entityId={s.id} />
         </>

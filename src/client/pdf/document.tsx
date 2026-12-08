@@ -37,7 +37,13 @@ export interface PdfDivision {
 }
 
 export interface PdfData {
-  kind: "estimate" | "client_po" | "invoice" | "delivery_note";
+  kind:
+    | "estimate"
+    | "client_po"
+    | "invoice"
+    | "delivery_note"
+    | "rfq"
+    | "supplier_po";
   title: string;
   number: string | null;
   revision: number;

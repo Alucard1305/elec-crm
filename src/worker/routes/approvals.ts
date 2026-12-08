@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
-import { SALES_DOCS } from "../../shared/documents";
+import { PARTY, SALES_DOCS } from "../../shared/documents";
 
 /** "Pending approvals" list and in-app notifications (SPEC §5). */
 export const approvals = new Hono<AppEnv>();
@@ -14,7 +14,7 @@ approvals.get("/approvals", async (c) => {
   const parts = Object.values(SALES_DOCS).map(
     (cfg) => `SELECT '${cfg.type}' AS docType, d.id, d.number, d.revision, d.doc_date AS docDate, d.currency, d.total, d.submitted_at AS submittedAt,
                  u.name AS submittedBy, c.code AS clientCode, c.name AS clientName, p.code AS projectCode, p.description AS projectName, dv.name AS divisionName
-              FROM ${cfg.table} d JOIN clients c ON c.id = d.client_id LEFT JOIN projects p ON p.id = d.project_id
+              FROM ${cfg.table} d ${PARTY[cfg.party].join} LEFT JOIN projects p ON p.id = d.project_id
               JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
               WHERE d.status = 'submitted' ${divFilter}`,
   );

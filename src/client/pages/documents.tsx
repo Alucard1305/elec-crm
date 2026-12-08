@@ -1,20 +1,52 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, ClipboardList, Mail, Copy, FileDown, FilePen, FileText, GitCompare, History, Pencil, Plus, Receipt, Send, Truck, Undo2, Wallet, X } from "lucide-react";
+import {
+  Ban,
+  Check,
+  ClipboardList,
+  Mail,
+  Copy,
+  FileDown,
+  FilePen,
+  FileQuestion,
+  FileText,
+  GitCompare,
+  History,
+  PackageCheck,
+  Pencil,
+  Plus,
+  Receipt,
+  Send,
+  ShoppingCart,
+  Truck,
+  Undo2,
+  Wallet,
+  X,
+} from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import {
   APPROVED_STATUSES,
   DOC_HEADER_FIELDS,
   EDITABLE_STATUSES,
   INVOICE_TYPES,
+  PARTY,
   SALES_DOCS,
   computeTotals,
   docLabel,
   marginBp,
   type SalesDocType,
 } from "@shared/documents";
-import { formatAppDate, formatAppDateTime, formatMoney, formatPercent, formatQty, parseMoney } from "@shared/format";
+import {
+  formatAppDate,
+  formatAppDateTime,
+  formatMoney,
+  formatPercent,
+  formatQty,
+  parseMoney,
+  parseQty,
+  todayInQatar,
+} from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
@@ -29,9 +61,25 @@ import { DetailsSection, RecordLayout } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
-import { EntityFields, ErrorBox, fromFormValues, toFormValues, type RefOption } from "@/components/record/entity-form";
-import { ClientPicker } from "@/components/record/client-picker";
-import { LineGrid, emptyLine, liveCost, liveTotal, parsePercent, toApiLines, toEditLine, type ApiLine, type EditLine } from "@/components/doc/line-grid";
+import {
+  EntityFields,
+  ErrorBox,
+  fromFormValues,
+  toFormValues,
+  type RefOption,
+} from "@/components/record/entity-form";
+import { ClientPicker, ProjectPicker } from "@/components/record/client-picker";
+import {
+  LineGrid,
+  emptyLine,
+  liveCost,
+  liveTotal,
+  parsePercent,
+  toApiLines,
+  toEditLine,
+  type ApiLine,
+  type EditLine,
+} from "@/components/doc/line-grid";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { ProjectFormDialog } from "./projects";
 
@@ -40,6 +88,8 @@ export const DOC_ICONS: Record<SalesDocType, ReactNode> = {
   client_po: <ClipboardList />,
   invoice: <Receipt />,
   delivery_note: <Truck />,
+  rfq: <FileQuestion />,
+  supplier_po: <ShoppingCart />,
 };
 
 export const invoiceTypeLabel = (v: string) => INVOICE_TYPES.find((t) => t.value === v)?.label ?? v;
@@ -73,12 +123,17 @@ interface DocListRow {
   daysOverdue?: number;
   clientPoNumber?: string;
   deliveredAt?: string | null;
+  replyDueDate?: string | null;
+  replyReceivedDate?: string | null;
+  receiptStatus?: string;
 }
 
 const money = (r: DocListRow, v: number | undefined) => (v === undefined ? "" : `${r.currency === "QAR" ? "" : r.currency + " "}${formatMoney(v)}`);
 
+/** List rows call the party (client or supplier) "client…". */
 function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
   const cfg = SALES_DOCS[type];
+  const P = PARTY[cfg.party];
   const cols: ListColumn<DocListRow>[] = [
     {
       accessorKey: "number",
@@ -94,9 +149,13 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
     {
       id: "clientName",
       accessorKey: "clientName",
-      header: "Client",
+      header: P.label,
       cell: ({ row }) => (
-        <Link to={`/clients/${row.original.clientId}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
+        <Link
+          to={`${P.path}/${row.original.clientId}`}
+          className="hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
           {row.original.clientName}
         </Link>
       ),
@@ -111,10 +170,50 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
     },
     { id: "division", accessorKey: "divisionName", header: "Division", enableSorting: false },
   ];
-  if (type === "client_po") cols.splice(1, 0, { accessorKey: "clientPoNumber", header: "Client's PO no.", enableSorting: false });
-  if (type === "invoice") cols.push({ accessorKey: "type", header: "Type", enableSorting: false, cell: ({ getValue }) => invoiceTypeLabel(getValue<string>()) });
-  if (type === "delivery_note") cols.push({ accessorKey: "deliveredAt", header: "Delivered", enableSorting: false, cell: ({ getValue }) => formatAppDate(getValue<string>()) });
-  if (cfg.prices) cols.push({ accessorKey: "total", header: "Total", numeric: true, cell: ({ row }) => money(row.original, row.original.total), exportValue: (r) => r.total / 100 });
+  if (type === "client_po")
+    cols.splice(1, 0, {
+      accessorKey: "clientPoNumber",
+      header: "Client's PO no.",
+      enableSorting: false,
+    });
+  if (type === "invoice")
+    cols.push({
+      accessorKey: "type",
+      header: "Type",
+      enableSorting: false,
+      cell: ({ getValue }) => invoiceTypeLabel(getValue<string>()),
+    });
+  if (type === "delivery_note")
+    cols.push({
+      accessorKey: "deliveredAt",
+      header: "Delivered",
+      enableSorting: false,
+      cell: ({ getValue }) => formatAppDate(getValue<string>()),
+    });
+  if (type === "rfq") {
+    cols.push(
+      {
+        accessorKey: "replyDueDate",
+        header: "Reply by",
+        enableSorting: false,
+        cell: ({ getValue }) => formatAppDate(getValue<string>()) || "—",
+      },
+      {
+        accessorKey: "replyReceivedDate",
+        header: "Replied",
+        enableSorting: false,
+        cell: ({ getValue }) => formatAppDate(getValue<string>()) || "—",
+      },
+    );
+  }
+  if (cfg.prices)
+    cols.push({
+      accessorKey: "total",
+      header: "Total",
+      numeric: true,
+      cell: ({ row }) => money(row.original, row.original.total),
+      exportValue: (r) => r.total / 100,
+    });
   if (type === "invoice") {
     cols.push(
       { accessorKey: "dueDate", header: "Due", cell: ({ row }) => (row.original.dueDate ? `${formatAppDate(row.original.dueDate)}${row.original.daysOverdue ? ` (${row.original.daysOverdue} d late)` : ""}` : "—") },
@@ -128,7 +227,12 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
     cell: ({ row }) => (
       <span className="flex gap-1">
         <StatusPill status={row.original.status} />
-        {row.original.paymentStatus && <StatusPill status={row.original.paymentStatus} />}
+        {row.original.paymentStatus && (
+          <StatusPill status={row.original.paymentStatus} />
+        )}
+        {row.original.status === "approved" && row.original.receiptStatus && (
+          <StatusPill status={row.original.receiptStatus} />
+        )}
       </span>
     ),
   });
@@ -164,6 +268,35 @@ const VIEWS: Record<SalesDocType, { key: string; label: string; params: Record<s
     { key: "pending", label: "Waiting for approval", params: { view: "pending" } },
     { key: "drafts", label: "Drafts and rejected", params: { view: "drafts" } },
   ],
+  rfq: [
+    { key: "active", label: "All RFQs", params: { view: "active" } },
+    {
+      key: "awaiting",
+      label: "Waiting for the supplier",
+      params: { view: "awaiting_reply" },
+    },
+    { key: "replied", label: "Replied", params: { view: "replied" } },
+    {
+      key: "pending",
+      label: "Waiting for approval",
+      params: { view: "pending" },
+    },
+    { key: "drafts", label: "Drafts and rejected", params: { view: "drafts" } },
+  ],
+  supplier_po: [
+    { key: "active", label: "All supplier POs", params: { view: "active" } },
+    {
+      key: "receive",
+      label: "Goods to receive",
+      params: { view: "to_receive" },
+    },
+    {
+      key: "pending",
+      label: "Waiting for approval",
+      params: { view: "pending" },
+    },
+    { key: "drafts", label: "Drafts and rejected", params: { view: "drafts" } },
+  ],
 };
 
 export function DocListPage({ type }: { type: SalesDocType }) {
@@ -182,7 +315,12 @@ export function DocListPage({ type }: { type: SalesDocType }) {
       queryKey={`docs-${type}`}
       columns={columns}
       views={VIEWS[type]}
-      extraParams={{ divisionId: division?.id, clientId: params.get("clientId") ?? undefined, projectId: params.get("projectId") ?? undefined }}
+      extraParams={{
+        divisionId: division?.id,
+        clientId: params.get("clientId") ?? undefined,
+        supplierId: params.get("supplierId") ?? undefined,
+        projectId: params.get("projectId") ?? undefined,
+      }}
       rowHref={(r) => `${cfg.path}/${r.id}`}
       actions={
         canEdit &&
@@ -230,9 +368,32 @@ interface DocDetail {
     division_name: string;
     rejection_comment: string | null;
   };
-  lines: (ApiLine & { id: number; lineTotal: number })[];
-  revisions: { id: number; revision: number; status: string; total: number; number: string | null; docDate: string; approvedAt: number | null; isLatest: number }[];
-  approvals: { id: number; action: string; comment: string | null; at: number; userName: string | null; docId: number }[];
+  lines: (ApiLine & {
+    id: number;
+    lineTotal: number;
+    position?: number;
+    quotedUnitPrice?: number | null;
+    quotedLeadTime?: string | null;
+    receivedQtyMilli?: number;
+  })[];
+  revisions: {
+    id: number;
+    revision: number;
+    status: string;
+    total: number;
+    number: string | null;
+    docDate: string;
+    approvedAt: number | null;
+    isLatest: number;
+  }[];
+  approvals: {
+    id: number;
+    action: string;
+    comment: string | null;
+    at: number;
+    userName: string | null;
+    docId: number;
+  }[];
   activity: ActivityItem[];
   related: Record<string, Record<string, unknown>[]>;
   canEdit: boolean;
@@ -268,7 +429,17 @@ export function DocEditorPage({ type }: { type: SalesDocType }) {
     <DocEditor
       type={type}
       id={d.doc.id}
-      initial={{ ...d.doc, clientLabel: `${d.doc.client_code} · ${d.doc.client_name}`, lines: d.lines, discountAmount: d.doc.discount_amount, vatBp: d.doc.vat_bp, retentionBp: d.doc.retention_bp }}
+      initial={{
+        ...d.doc,
+        clientLabel: `${d.doc.client_code} · ${d.doc.client_name}`,
+        projectLabel: d.doc.project_code
+          ? `${d.doc.project_code} - ${d.doc.project_name}`
+          : "",
+        lines: d.lines,
+        discountAmount: d.doc.discount_amount,
+        vatBp: d.doc.vat_bp,
+        retentionBp: d.doc.retention_bp,
+      }}
       title={`Edit ${SALES_DOCS[type].label.toLowerCase()} ${docLabel(d.doc)}`}
       locked={!EDITABLE_STATUSES.includes(d.doc.status)}
     />
@@ -293,10 +464,30 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
   const [saving, setSaving] = useState(false);
   const [newProject, setNewProject] = useState(false);
   const links = (initial.links as Record<string, number> | undefined) ?? {};
-  const clientId = String(values.clientId ?? "");
+  const supplierDoc = cfg.party === "supplier";
+  const clientId = supplierDoc ? "" : String(values.clientId ?? "");
+  const supplierId = supplierDoc ? String(values.supplierId ?? "") : "";
 
-  const projects = useQuery({ queryKey: ["client-projects", clientId], queryFn: () => api<ProjectOption[]>(`/docs/_/client-projects/${clientId}`), enabled: !!clientId });
-  const contacts = useQuery({ queryKey: ["client-contacts", clientId], queryFn: () => api<RefOption[]>(`/projects/client-contacts/${clientId}`), enabled: !!clientId });
+  const projects = useQuery({
+    queryKey: ["client-projects", clientId],
+    queryFn: () => api<ProjectOption[]>(`/docs/_/client-projects/${clientId}`),
+    enabled: !!clientId,
+  });
+  const contacts = useQuery({
+    queryKey: ["client-contacts", clientId],
+    queryFn: () => api<RefOption[]>(`/projects/client-contacts/${clientId}`),
+    enabled: !!clientId,
+  });
+  const supplierOptions = useQuery({
+    queryKey: ["supplier-options"],
+    queryFn: () => api<RefOption[]>("/suppliers/options"),
+    enabled: supplierDoc,
+  });
+  const supplierContacts = useQuery({
+    queryKey: ["supplier-contacts", supplierId],
+    queryFn: () => api<RefOption[]>(`/suppliers/${supplierId}/contact-options`),
+    enabled: !!supplierId,
+  });
 
   const change = (key: string, v: string | boolean) =>
     setValues((old) => {
@@ -305,6 +496,7 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
         next.projectId = "";
         next.contactId = "";
       }
+      if (key === "supplierId") next.supplierContactId = "";
       if (key === "projectId") {
         const p = projects.data?.find((x) => String(x.id) === v);
         if (p) {
@@ -387,27 +579,61 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
             refOptions={{
               divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
               contactId: contacts.data ?? [],
+              supplierId: supplierOptions.data ?? [],
+              supplierContactId: supplierContacts.data ?? [],
             }}
             hints={{ projectId: "Every document belongs to a project (e.g. 10357-4 - AMC VENDOME 2026)." }}
             disabled={{ clientId: !!id && Number(initial.revision) > 0 }}
             custom={{
-              clientId: (value, set) => <ClientPicker id="doc-clientId" value={value} initialLabel={initial.clientLabel as string | undefined} disabled={!!id && Number(initial.revision) > 0} onChange={(v) => set(v)} />,
-              projectId: (value, set) => (
-                <div className="flex gap-2">
-                  <Select value={value} onChange={(e) => set(e.target.value)} disabled={!clientId} data-testid="doc-projectId" id="doc-projectId">
-                    <option value="">{clientId ? "Choose…" : "Choose the client first"}</option>
-                    {projects.data?.map((p) => (
-                      <option key={p.id} value={String(p.id)}>
-                        {projectLabel(p)}
-                        {p.status === "completed" ? " (completed)" : ""}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button type="button" disabled={!clientId} onClick={() => setNewProject(true)} title="New project for this client">
-                    <Plus />
-                  </Button>
-                </div>
+              clientId: (value, set) => (
+                <ClientPicker
+                  id="doc-clientId"
+                  value={value}
+                  initialLabel={initial.clientLabel as string | undefined}
+                  disabled={!!id && Number(initial.revision) > 0}
+                  onChange={(v) => set(v)}
+                />
               ),
+              projectId: (value, set) =>
+                supplierDoc ? (
+                  <ProjectPicker
+                    id="doc-projectId"
+                    value={value}
+                    initialLabel={initial.projectLabel as string | undefined}
+                    onChange={(v, row) => {
+                      set(v);
+                      if (row) change("divisionId", String(row.divisionId));
+                    }}
+                  />
+                ) : (
+                  <div className="flex gap-2">
+                    <Select
+                      value={value}
+                      onChange={(e) => set(e.target.value)}
+                      disabled={!clientId}
+                      data-testid="doc-projectId"
+                      id="doc-projectId"
+                    >
+                      <option value="">
+                        {clientId ? "Choose…" : "Choose the client first"}
+                      </option>
+                      {projects.data?.map((p) => (
+                        <option key={p.id} value={String(p.id)}>
+                          {projectLabel(p)}
+                          {p.status === "completed" ? " (completed)" : ""}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button
+                      type="button"
+                      disabled={!clientId}
+                      onClick={() => setNewProject(true)}
+                      title="New project for this client"
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
+                ),
             }}
           />
         </div>
@@ -425,7 +651,7 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
       {cfg.prices && cfg.linesTable && (
         <Card>
           <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
-            {type === "estimate" || type === "invoice" ? (
+            {cfg.lineCost ? (
               <div className="rounded bg-[#fffbea] px-3 py-2 text-sm">
                 <p className="text-xs font-medium text-ink-2">Internal (never printed)</p>
                 <p>
@@ -530,6 +756,19 @@ const STAGES: Record<SalesDocType, { key: string; label: string }[]> = {
     { key: "submitted", label: "Submitted" },
     { key: "approved", label: "Approved" },
   ],
+  rfq: [
+    { key: "draft", label: "Draft" },
+    { key: "submitted", label: "Submitted" },
+    { key: "approved", label: "Approved" },
+    { key: "replied", label: "Replied" },
+  ],
+  supplier_po: [
+    { key: "draft", label: "Draft" },
+    { key: "submitted", label: "Submitted" },
+    { key: "approved", label: "Approved" },
+    { key: "partially_received", label: "Partially received" },
+    { key: "received", label: "Received" },
+  ],
 };
 
 function ActionDialog({ title, label, required, onConfirm, onClose, variant = "brand" }: { title: string; label: string; required?: boolean; onConfirm: (comment: string) => Promise<void>; onClose: () => void; variant?: "brand" | "danger" }) {
@@ -625,9 +864,312 @@ function InvoiceFromDialog({ source, sourceId, onClose }: { source: SalesDocType
   );
 }
 
-function RevisionCompare({ type, a, b, onClose }: { type: SalesDocType; a: number; b: number; onClose: () => void }) {
-  const qa = useQuery({ queryKey: ["doc", type, String(a)], queryFn: () => api<DocDetail>(`/docs/${type}/${a}`) });
-  const qb = useQuery({ queryKey: ["doc", type, String(b)], queryFn: () => api<DocDetail>(`/docs/${type}/${b}`) });
+/** The supplier's answer to an RFQ: price and lead time per line. */
+function RfqReplyDialog({
+  doc,
+  lines,
+  onClose,
+  onDone,
+}: {
+  doc: DocDetail["doc"];
+  lines: DocDetail["lines"];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [date, setDate] = useState(
+    String(doc.reply_received_date ?? todayInQatar()),
+  );
+  const [ref, setRef] = useState(String(doc.reply_reference ?? ""));
+  const [prices, setPrices] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      lines.map((l) => [
+        l.id,
+        l.quotedUnitPrice === null || l.quotedUnitPrice === undefined
+          ? ""
+          : formatMoney(Number(l.quotedUnitPrice)),
+      ]),
+    ),
+  );
+  const [lead, setLead] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      lines.map((l) => [l.id, String(l.quotedLeadTime ?? "")]),
+    ),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setError(null);
+    const out = [];
+    for (const l of lines) {
+      const t = prices[l.id]?.trim() ?? "";
+      const v = t ? parseMoney(t) : null;
+      if (t && (v === null || v < 0))
+        return setError(
+          `Line ${l.position ?? ""}: the price must be an amount, e.g. 950.00.`,
+        );
+      out.push({
+        id: l.id,
+        quotedUnitPrice: v,
+        quotedLeadTime: lead[l.id]?.trim() || null,
+      });
+    }
+    setBusy(true);
+    try {
+      await api(`/docs/rfq/${doc.id}/reply`, {
+        method: "POST",
+        json: {
+          replyReceivedDate: date,
+          replyReference: ref.trim() || null,
+          lines: out,
+        },
+      });
+      onDone();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title="Supplier's reply"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="brand"
+            onClick={() => void save()}
+            disabled={busy}
+            data-testid="reply-save"
+          >
+            Save reply
+          </Button>
+        </>
+      }
+    >
+      <FormGrid>
+        <Field label="Reply date" htmlFor="rp-date" required>
+          <Input
+            id="rp-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </Field>
+        <Field label="Supplier's offer number" htmlFor="rp-ref">
+          <Input
+            id="rp-ref"
+            value={ref}
+            onChange={(e) => setRef(e.target.value)}
+          />
+        </Field>
+      </FormGrid>
+      <table className="mt-3 w-full text-sm">
+        <thead className="text-xs text-ink-2">
+          <tr>
+            <th className="py-1 text-start">Item</th>
+            <th className="py-1 text-end">Qty</th>
+            <th className="py-1 text-end">Unit price {doc.currency}</th>
+            <th className="py-1 text-start ps-2">Lead time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={l.id} className="border-t border-line-soft">
+              <td className="py-1 pe-2">
+                {l.code ? <span className="font-medium">{l.code} </span> : null}
+                {l.description.split("\n")[0]}
+              </td>
+              <td className="py-1 text-end tabular-nums">
+                {formatQty(l.qtyMilli)}
+              </td>
+              <td className="py-1 ps-2">
+                <Input
+                  value={prices[l.id] ?? ""}
+                  onChange={(e) =>
+                    setPrices({ ...prices, [l.id]: e.target.value })
+                  }
+                  inputMode="decimal"
+                  placeholder="no offer"
+                  className="w-28 text-end"
+                  aria-label={`Price line ${i + 1}`}
+                  data-testid={`reply-price-${i}`}
+                />
+              </td>
+              <td className="py-1 ps-2">
+                <Input
+                  value={lead[l.id] ?? ""}
+                  onChange={(e) => setLead({ ...lead, [l.id]: e.target.value })}
+                  placeholder="e.g. 2 weeks"
+                  className="w-28"
+                  aria-label={`Lead time line ${i + 1}`}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-muted">
+        Leave the price empty for items the supplier did not quote. The
+        supplier's offer can be attached under Files.
+      </p>
+      <ErrorBox message={error} />
+    </Modal>
+  );
+}
+
+/** Goods arriving on a supplier PO: quantity per line (partial deliveries allowed); products go into stock. */
+function ReceiveGoodsDialog({
+  docId,
+  lines,
+  onClose,
+  onDone,
+}: {
+  docId: number;
+  lines: DocDetail["lines"];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const open = lines.filter(
+    (l) => l.qtyMilli - Number(l.receivedQtyMilli ?? 0) > 0,
+  );
+  const [date, setDate] = useState(todayInQatar());
+  const [by, setBy] = useState("");
+  const [qty, setQty] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      open.map((l) => [
+        l.id,
+        formatQty(l.qtyMilli - Number(l.receivedQtyMilli ?? 0)),
+      ]),
+    ),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setError(null);
+    const out = [];
+    for (const l of open) {
+      const t = qty[l.id]?.trim() ?? "";
+      const v = t ? parseQty(t) : 0;
+      if (v === null || v < 0)
+        return setError("Quantities must be numbers, e.g. 2 or 2.5.");
+      out.push({ id: l.id, qtyMilli: v });
+    }
+    setBusy(true);
+    try {
+      await api(`/docs/supplier_po/${docId}/receive`, {
+        method: "POST",
+        json: { receiptDate: date, receivedBy: by.trim() || null, lines: out },
+      });
+      onDone();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title="Receive goods"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="brand"
+            onClick={() => void save()}
+            disabled={busy}
+            data-testid="receive-save"
+          >
+            Receive
+          </Button>
+        </>
+      }
+    >
+      <FormGrid>
+        <Field label="Date received" htmlFor="gr-date" required>
+          <Input
+            id="gr-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </Field>
+        <Field label="Received by" htmlFor="gr-by">
+          <Input
+            id="gr-by"
+            value={by}
+            onChange={(e) => setBy(e.target.value)}
+          />
+        </Field>
+      </FormGrid>
+      <table className="mt-3 w-full text-sm">
+        <thead className="text-xs text-ink-2">
+          <tr>
+            <th className="py-1 text-start">Item</th>
+            <th className="py-1 text-end">Still to receive</th>
+            <th className="py-1 text-end">Received now</th>
+          </tr>
+        </thead>
+        <tbody>
+          {open.map((l, i) => (
+            <tr key={l.id} className="border-t border-line-soft">
+              <td className="py-1 pe-2">
+                {l.code ? <span className="font-medium">{l.code} </span> : null}
+                {l.description.split("\n")[0]}
+                {!l.productId && (
+                  <span className="block text-xs text-muted">
+                    Not a product: no stock change
+                  </span>
+                )}
+              </td>
+              <td className="py-1 text-end tabular-nums">
+                {formatQty(l.qtyMilli - Number(l.receivedQtyMilli ?? 0))}{" "}
+                {l.unit}
+              </td>
+              <td className="py-1 ps-2 text-end">
+                <Input
+                  value={qty[l.id] ?? ""}
+                  onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })}
+                  inputMode="decimal"
+                  className="ms-auto w-24 text-end"
+                  aria-label={`Quantity received line ${i + 1}`}
+                  data-testid={`receive-qty-${i}`}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ErrorBox message={error} />
+    </Modal>
+  );
+}
+
+function RevisionCompare({
+  type,
+  a,
+  b,
+  onClose,
+}: {
+  type: SalesDocType;
+  a: number;
+  b: number;
+  onClose: () => void;
+}) {
+  const qa = useQuery({
+    queryKey: ["doc", type, String(a)],
+    queryFn: () => api<DocDetail>(`/docs/${type}/${a}`),
+  });
+  const qb = useQuery({
+    queryKey: ["doc", type, String(b)],
+    queryFn: () => api<DocDetail>(`/docs/${type}/${b}`),
+  });
   const cols = [qa.data, qb.data];
   const key = (l: ApiLine) => `${l.code ?? ""}|${l.description}`;
   return (
@@ -853,7 +1395,12 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfView, setPdfView] = useState<{ url: string; fileName: string } | null>(null);
   const [emailing, setEmailing] = useState(false);
-  const q = useQuery({ queryKey: ["doc", type, id], queryFn: () => api<DocDetail>(`/docs/${type}/${id}`) });
+  const [replying, setReplying] = useState(false);
+  const [receiving, setReceiving] = useState(false);
+  const q = useQuery({
+    queryKey: ["doc", type, id],
+    queryFn: () => api<DocDetail>(`/docs/${type}/${id}`),
+  });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message={q.error instanceof Error ? q.error.message : "This document could not be loaded."} onRetry={() => q.refetch()} />;
   const data = q.data;
@@ -910,8 +1457,24 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
     }
   };
 
-  const payStatus = type === "invoice" && d.status === "approved" ? (Number(d.balance) <= 0 ? "paid" : Number(d.amount_paid) > 0 ? "partially_paid" : "approved") : d.status;
-  const offPath = ["rejected", "cancelled", "lost"].includes(d.status) ? { label: statusLabel(d.status) } : undefined;
+  const P = PARTY[cfg.party];
+  const payStatus =
+    d.status !== "approved"
+      ? d.status
+      : type === "invoice"
+        ? Number(d.balance) <= 0
+          ? "paid"
+          : Number(d.amount_paid) > 0
+            ? "partially_paid"
+            : "approved"
+        : type === "rfq" && d.reply_received_date
+          ? "replied"
+          : type === "supplier_po" && d.receipt_status !== "not_received"
+            ? String(d.receipt_status)
+            : d.status;
+  const offPath = ["rejected", "cancelled", "lost"].includes(d.status)
+    ? { label: statusLabel(d.status) }
+    : undefined;
   const actions: ReactNode[] = [];
   const btn = (key: string, node: ReactNode, onClick: () => void, variant: "brand" | "neutral" | "danger" = "neutral") =>
     actions.push(
@@ -942,8 +1505,60 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
         btn("record-po", <><ClipboardList /> Record client PO</>, () => navigate(`/client-pos/new?source=estimate&sourceId=${d.id}`), "brand");
         btn("lose", <>Lost</>, () => setDialog({ action: "lose", title: `Mark ${label} as lost`, label: "Mark as lost", required: true, destructive: true }));
       }
-      if (d.status === "lost" || d.status === "accepted") btn("reopen", <>Reopen</>, () => void quick("reopen"));
-      btn("invoice", <><Receipt /> Create invoice</>, () => setInvoiceFrom(true));
+      if (d.status === "lost" || d.status === "accepted")
+        btn("reopen", <>Reopen</>, () => void quick("reopen"));
+      btn(
+        "invoice",
+        <>
+          <Receipt /> Create invoice
+        </>,
+        () => setInvoiceFrom(true),
+      );
+      btn(
+        "rfq",
+        <>
+          <FileQuestion /> Ask a supplier (RFQ)
+        </>,
+        () => navigate(`/rfqs/new?source=estimate&sourceId=${d.id}`),
+      );
+    }
+    if (type === "rfq") {
+      btn(
+        "reply",
+        <>
+          <Pencil />{" "}
+          {d.reply_received_date ? "Change the reply" : "Record reply"}
+        </>,
+        () => setReplying(true),
+        d.reply_received_date ? "neutral" : "brand",
+      );
+      if (d.reply_received_date)
+        btn(
+          "make-po",
+          <>
+            <ShoppingCart /> Create supplier PO
+          </>,
+          () => navigate(`/supplier-pos/new?source=rfq&sourceId=${d.id}`),
+          "brand",
+        );
+    }
+    if (type === "supplier_po" && d.status === "approved") {
+      if (d.receipt_status !== "received")
+        btn(
+          "receive",
+          <>
+            <PackageCheck /> Receive goods
+          </>,
+          () => setReceiving(true),
+          "brand",
+        );
+      btn(
+        "expense",
+        <>
+          <Wallet /> Record payment / expense
+        </>,
+        () => navigate(`/expenses/new?supplierPoId=${d.id}`),
+      );
     }
     if (type === "client_po") {
       btn("invoice", <><Receipt /> Create invoice</>, () => setInvoiceFrom(true), "brand");
@@ -987,8 +1602,24 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
           title={<span data-testid="doc-title">{`${cfg.label} ${label}`}</span>}
           actions={<>{actions}</>}
           fields={[
-            { label: "Client", value: <Link to={`/clients/${d.client_id}`} className="text-info hover:underline">{`${d.client_code} · ${d.client_name}`}</Link> },
-            { label: "Project", value: d.project_code ? <Link to={`/projects/${d.project_id}`} className="text-info hover:underline">{`${d.project_code} - ${d.project_name}`}</Link> : null },
+            {
+              label: P.label,
+              value: (
+                <Link
+                  to={`${P.path}/${d.party_id}`}
+                  className="text-info hover:underline"
+                >{`${d.client_code} · ${d.client_name}`}</Link>
+              ),
+            },
+            {
+              label: "Project",
+              value: d.project_code ? (
+                <Link
+                  to={`/projects/${d.project_id}`}
+                  className="text-info hover:underline"
+                >{`${d.project_code} - ${d.project_name}`}</Link>
+              ) : null,
+            },
             { label: "Date", value: formatAppDate(d.doc_date as string) },
             ...(cfg.prices ? [{ label: "Total", value: <span className="font-semibold">{`${cur} ${formatMoney(d.total)}`}</span> }] : []),
             ...(type === "invoice" && d.status === "approved" ? [{ label: "Balance", value: <span className={Number(d.balance) > 0 ? "font-semibold text-danger" : "text-success"}>{`${cur} ${formatMoney(Number(d.balance))}`}</span> }] : []),
@@ -1041,6 +1672,39 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
                     { label: "Retention held", value: Number(d.retention_amount) ? `${cur} ${formatMoney(Number(d.retention_amount) - Number(d.retention_released))}` : null },
                   ]
                 : []),
+              ...(type === "rfq"
+                ? [
+                    {
+                      label: "Reply by",
+                      value: formatAppDate(d.reply_due_date as string) || null,
+                    },
+                    {
+                      label: "Reply received",
+                      value: d.reply_received_date
+                        ? `${formatAppDate(d.reply_received_date as string)}${d.reply_reference ? ` · ref. ${d.reply_reference}` : ""}`
+                        : "Not yet",
+                    },
+                  ]
+                : []),
+              ...(type === "supplier_po"
+                ? [
+                    { label: "Delivery", value: d.delivery_text as string },
+                    { label: "Goods", value: d.goods_text as string },
+                    { label: "Payment", value: d.payment_text as string },
+                    ...(cur !== "QAR"
+                      ? [
+                          {
+                            label: "Exchange rate",
+                            value: `1 ${cur} = ${(Number(d.exchange_rate_micros) / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 6 })} QAR`,
+                          },
+                        ]
+                      : []),
+                    {
+                      label: "Goods received",
+                      value: <StatusPill status={String(d.receipt_status)} />,
+                    },
+                  ]
+                : []),
               ...(type === "delivery_note"
                 ? [
                     { label: "Delivery address", value: d.delivery_address as string, wide: true },
@@ -1066,12 +1730,25 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
                       <th className="px-3 py-1.5 text-start">Description</th>
                       <th className="px-3 py-1.5 text-start">Unit</th>
                       <th className="px-3 py-1.5 text-end">Qty</th>
+                      {type === "supplier_po" && (
+                        <th className="px-3 py-1.5 text-end">Received</th>
+                      )}
+                      {type === "rfq" && (
+                        <>
+                          <th className="px-3 py-1.5 text-end">Quoted {cur}</th>
+                          <th className="px-3 py-1.5 text-start">Lead time</th>
+                        </>
+                      )}
                       {cfg.prices && (
                         <>
                           <th className="px-3 py-1.5 text-end">Unit {cur}</th>
                           <th className="px-3 py-1.5 text-end">Disc.</th>
                           <th className="px-3 py-1.5 text-end">Total {cur}</th>
-                          {type !== "client_po" && <th className="bg-[#fffbea] px-3 py-1.5 text-end">Margin</th>}
+                          {cfg.lineCost && (
+                            <th className="bg-[#fffbea] px-3 py-1.5 text-end">
+                              Margin
+                            </th>
+                          )}
                         </>
                       )}
                     </tr>
@@ -1085,13 +1762,45 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
                           <td className="px-3 py-1.5 whitespace-nowrap">{l.productId ? <Link className="text-info hover:underline" to={`/products/${l.productId}`}>{l.code}</Link> : l.code}</td>
                           <td className="px-3 py-1.5 whitespace-pre-line">{l.description}</td>
                           <td className="px-3 py-1.5">{l.unit}</td>
-                          <td className="px-3 py-1.5 text-end tabular-nums">{formatQty(l.qtyMilli)}</td>
+                          <td className="px-3 py-1.5 text-end tabular-nums">
+                            {formatQty(l.qtyMilli)}
+                          </td>
+                          {type === "supplier_po" && (
+                            <td className="px-3 py-1.5 text-end tabular-nums">
+                              {formatQty(Number(l.receivedQtyMilli ?? 0))}
+                            </td>
+                          )}
+                          {type === "rfq" && (
+                            <>
+                              <td className="px-3 py-1.5 text-end tabular-nums">
+                                {l.quotedUnitPrice === null ||
+                                l.quotedUnitPrice === undefined
+                                  ? "—"
+                                  : formatMoney(Number(l.quotedUnitPrice))}
+                              </td>
+                              <td className="px-3 py-1.5">
+                                {l.quotedLeadTime ?? ""}
+                              </td>
+                            </>
+                          )}
                           {cfg.prices && (
                             <>
-                              <td className="px-3 py-1.5 text-end tabular-nums">{formatMoney(l.unitPrice)}</td>
-                              <td className="px-3 py-1.5 text-end tabular-nums">{l.discountBp ? formatPercent(l.discountBp) : ""}</td>
-                              <td className="px-3 py-1.5 text-end font-medium tabular-nums">{formatMoney(l.lineTotal)}</td>
-                              {type !== "client_po" && <td className="bg-[#fffbea] px-3 py-1.5 text-end text-xs text-muted tabular-nums">{m === null ? "—" : formatPercent(m)}</td>}
+                              <td className="px-3 py-1.5 text-end tabular-nums">
+                                {formatMoney(l.unitPrice)}
+                              </td>
+                              <td className="px-3 py-1.5 text-end tabular-nums">
+                                {l.discountBp
+                                  ? formatPercent(l.discountBp)
+                                  : ""}
+                              </td>
+                              <td className="px-3 py-1.5 text-end font-medium tabular-nums">
+                                {formatMoney(l.lineTotal)}
+                              </td>
+                              {cfg.lineCost && (
+                                <td className="bg-[#fffbea] px-3 py-1.5 text-end text-xs text-muted tabular-nums">
+                                  {m === null ? "—" : formatPercent(m)}
+                                </td>
+                              )}
                             </>
                           )}
                         </tr>
@@ -1102,7 +1811,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               </div>
               {cfg.prices && (
                 <div className="flex flex-col gap-3 border-t border-line p-4 sm:flex-row sm:justify-between">
-                  {type === "estimate" || type === "invoice" ? (
+                  {cfg.lineCost ? (
                     <p className="self-start rounded bg-[#fffbea] px-3 py-2 text-sm">
                       <span className="block text-xs font-medium text-ink-2">Internal (never printed)</span>
                       Cost {formatMoney(cost)} · Margin {formatMoney(net - cost)}
@@ -1163,8 +1872,37 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               onClose={() => setDialog(null)}
             />
           )}
-          {emailing && <EmailDialog type={type} docId={d.id} onClose={() => setEmailing(false)} onSent={() => void refresh()} />}
-          {invoiceFrom && <InvoiceFromDialog source={type} sourceId={d.id} onClose={() => setInvoiceFrom(false)} />}
+          {emailing && (
+            <EmailDialog
+              type={type}
+              docId={d.id}
+              onClose={() => setEmailing(false)}
+              onSent={() => void refresh()}
+            />
+          )}
+          {invoiceFrom && (
+            <InvoiceFromDialog
+              source={type}
+              sourceId={d.id}
+              onClose={() => setInvoiceFrom(false)}
+            />
+          )}
+          {replying && (
+            <RfqReplyDialog
+              doc={d}
+              lines={lines}
+              onClose={() => setReplying(false)}
+              onDone={() => void refresh()}
+            />
+          )}
+          {receiving && (
+            <ReceiveGoodsDialog
+              docId={d.id}
+              lines={lines}
+              onClose={() => setReceiving(false)}
+              onDone={() => void refresh()}
+            />
+          )}
           {pdfView && (
             <PdfPreview
               {...pdfView}
@@ -1182,7 +1920,21 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
       }
       side={
         <>
-          <AttachmentsCard entityType={type} entityId={d.id} title={type === "client_po" ? "Client PO scan and files" : type === "delivery_note" ? "Signed copy and files" : "Files"} />
+          <AttachmentsCard
+            entityType={type}
+            entityId={d.id}
+            title={
+              type === "client_po"
+                ? "Client PO scan and files"
+                : type === "delivery_note"
+                  ? "Signed copy and files"
+                  : type === "rfq"
+                    ? "Supplier's offer and files"
+                    : type === "supplier_po"
+                      ? "Signed PO, supplier invoice and files"
+                      : "Files"
+            }
+          />
           <RelatedList
             icon={<History />}
             title="Revisions"
@@ -1215,10 +1967,93 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               items={rel.invoices}
               showAll
               getKey={(r) => Number(r.id)}
-              renderItem={(r) => docLink("/invoices", r, <span className="text-muted"> · {invoiceTypeLabel(String(r.type))} · {formatMoney(Number(r.total))}</span>)}
+              renderItem={(r) =>
+                docLink(
+                  "/invoices",
+                  r,
+                  <span className="text-muted">
+                    {" "}
+                    · {invoiceTypeLabel(String(r.type))} ·{" "}
+                    {formatMoney(Number(r.total))}
+                  </span>,
+                )
+              }
             />
           )}
-          {rel.deliveryNotes && <RelatedList icon={<Truck />} title="Delivery notes" items={rel.deliveryNotes} getKey={(r) => Number(r.id)} renderItem={(r) => docLink("/delivery-notes", r)} />}
+          {rel.rfq?.length ? (
+            <RelatedList
+              icon={<FileQuestion />}
+              title="RFQ"
+              items={rel.rfq}
+              getKey={(r) => Number(r.id)}
+              renderItem={(r) => docLink("/rfqs", r)}
+            />
+          ) : null}
+          {rel.supplierPos && (
+            <RelatedList
+              icon={<ShoppingCart />}
+              title="Supplier POs"
+              items={rel.supplierPos}
+              getKey={(r) => Number(r.id)}
+              renderItem={(r) =>
+                docLink(
+                  "/supplier-pos",
+                  r,
+                  <span className="text-muted">
+                    {" "}
+                    · {formatMoney(Number(r.total))}
+                  </span>,
+                )
+              }
+            />
+          )}
+          {rel.receipts && (
+            <RelatedList
+              icon={<PackageCheck />}
+              title="Goods received"
+              items={rel.receipts}
+              showAll
+              getKey={(r) => Number(r.id)}
+              renderItem={(r) => (
+                <span className="text-sm">
+                  {formatAppDate(String(r.receiptDate))} · {String(r.lineCount)}{" "}
+                  line(s){r.receivedBy ? ` · ${String(r.receivedBy)}` : ""}
+                </span>
+              )}
+            />
+          )}
+          {rel.expenses && (
+            <RelatedList
+              icon={<Wallet />}
+              title="Payments and expenses"
+              items={rel.expenses}
+              showAll
+              getKey={(r) => Number(r.id)}
+              renderItem={(r) => (
+                <Link
+                  to={`/expenses/${r.id}`}
+                  className="flex items-center justify-between gap-2 hover:underline"
+                >
+                  <span className="text-info">
+                    {String(r.number ?? `Draft #${r.id}`)}
+                  </span>
+                  <span className="tabular-nums">
+                    {String(r.currency)} {formatMoney(Number(r.amount))}
+                  </span>
+                  <StatusPill status={String(r.status)} />
+                </Link>
+              )}
+            />
+          )}
+          {rel.deliveryNotes && (
+            <RelatedList
+              icon={<Truck />}
+              title="Delivery notes"
+              items={rel.deliveryNotes}
+              getKey={(r) => Number(r.id)}
+              renderItem={(r) => docLink("/delivery-notes", r)}
+            />
+          )}
           {rel.payments && (
             <RelatedList
               icon={<Wallet />}
@@ -1244,15 +2079,41 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
 }
 
 /** Related list of documents for a client or project page. */
-export function DocRelatedList({ type, filter, newHref }: { type: SalesDocType; filter: { clientId?: number; projectId?: number }; newHref?: string }) {
+export function DocRelatedList({
+  type,
+  filter,
+  newHref,
+}: {
+  type: SalesDocType;
+  filter: { clientId?: number; supplierId?: number; projectId?: number };
+  newHref?: string;
+}) {
   const cfg = SALES_DOCS[type];
   const { user, division } = useSession();
   const canEdit = permissionFor(user, division, cfg.module) === "edit";
   const navigate = useNavigate();
-  const params = new URLSearchParams({ pageSize: "10", view: "active", ...(filter.clientId ? { clientId: String(filter.clientId) } : {}), ...(filter.projectId ? { projectId: String(filter.projectId) } : {}) });
-  const q = useQuery({ queryKey: [`docs-${type}`, "related", params.toString()], queryFn: () => api<{ rows: DocListRow[]; total: number; sums: { total: number; balance?: number } }>(`/docs/${type}?${params}`) });
+  const params = new URLSearchParams({
+    pageSize: "10",
+    view: "active",
+    ...(filter.clientId ? { clientId: String(filter.clientId) } : {}),
+    ...(filter.supplierId ? { supplierId: String(filter.supplierId) } : {}),
+    ...(filter.projectId ? { projectId: String(filter.projectId) } : {}),
+  });
+  const q = useQuery({
+    queryKey: [`docs-${type}`, "related", params.toString()],
+    queryFn: () =>
+      api<{
+        rows: DocListRow[];
+        total: number;
+        sums: { total: number; balance?: number };
+      }>(`/docs/${type}?${params}`),
+  });
   const rows = q.data?.rows ?? [];
-  const filterQs = filter.projectId ? `projectId=${filter.projectId}` : `clientId=${filter.clientId}`;
+  const filterQs = filter.projectId
+    ? `projectId=${filter.projectId}`
+    : filter.supplierId
+      ? `supplierId=${filter.supplierId}`
+      : `clientId=${filter.clientId}`;
   return (
     <RelatedList
       icon={DOC_ICONS[type]}

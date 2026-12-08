@@ -57,7 +57,7 @@ projects.get("/", async (c) => {
   return c.json(
     await pagedList(c.env.DB, {
       select: `p.id, p.code, p.description, p.type, p.status, p.start_date AS startDate, p.end_date AS endDate, p.updated_at AS updatedAt,
-               c.id AS clientId, c.code AS clientCode, c.name AS clientName, d.name AS divisionName, d.slug AS divisionSlug`,
+               c.id AS clientId, c.code AS clientCode, c.name AS clientName, p.division_id AS divisionId, d.name AS divisionName, d.slug AS divisionSlug`,
       from: `FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id ${w.sql}`,
       params: w.params,
       orderBy: `${order.split(", ").map((o) => `${o} ${dir}`).join(", ")}, p.id`,

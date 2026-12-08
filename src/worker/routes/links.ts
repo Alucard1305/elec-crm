@@ -1,7 +1,13 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
-import { APPROVED_STATUSES, SALES_DOCS, isSalesDocType, type SalesDocType } from "../../shared/documents";
+import {
+  APPROVED_STATUSES,
+  PARTY,
+  SALES_DOCS,
+  isSalesDocType,
+  type SalesDocType,
+} from "../../shared/documents";
 import { auditStatement, canViewModule } from "../lib/entity";
 import { linesSelect } from "../lib/documents";
 import { bankDetailsStatement } from "./documents";
@@ -54,7 +60,7 @@ publicLinks.get("/doc/:token{[A-Za-z0-9_-]{20,64}}", async (c) => {
     .prepare(
       `SELECT d.*, c.code AS client_code, c.name AS client_name, c.address AS client_address, c.city AS client_city, c.po_box AS client_po_box, c.country AS client_country,
               ct.title AS contact_title, ct.name AS contact_name, p.code AS project_code, p.description AS project_name
-       FROM ${cfg.table} d JOIN clients c ON c.id = d.client_id LEFT JOIN contacts ct ON ct.id = d.contact_id LEFT JOIN projects p ON p.id = d.project_id
+       FROM ${cfg.table} d ${PARTY[cfg.party].join} LEFT JOIN projects p ON p.id = d.project_id
        WHERE d.id = ?1`,
     )
     .bind(link.doc_id)

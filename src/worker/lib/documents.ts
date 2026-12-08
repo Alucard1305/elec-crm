@@ -12,6 +12,7 @@ import {
   APPROVED_STATUSES,
   DOC_HEADER_FIELDS,
   EDITABLE_STATUSES,
+  PARTY,
   SALES_DOCS,
   computeTotals,
   docLabel,
@@ -28,6 +29,7 @@ type Value = string | number | boolean | null;
 export type DocRow = Record<string, unknown> & {
   id: number;
   division_id: number;
+  /** Client documents only; supplier documents have supplier_id. */
   client_id: number;
   project_id: number | null;
   number: string | null;
@@ -96,10 +98,16 @@ const LINE_COLS = "position, product_id, code, description, unit, qty_milli, uni
 export function linesSelect(type: SalesDocType): string {
   const cfg = SALES_DOCS[type];
   if (!cfg.linesTable) return "";
-  const cost = type === "delivery_note" ? "0" : "l.unit_cost";
+  const cost = cfg.lineCost ? "l.unit_cost" : "0";
+  const extra =
+    type === "rfq"
+      ? ", l.quoted_unit_price AS quotedUnitPrice, l.quoted_lead_time AS quotedLeadTime"
+      : type === "supplier_po"
+        ? ", l.received_qty_milli AS receivedQtyMilli"
+        : "";
   return `SELECT l.id, l.position, l.product_id AS productId, l.code, l.description, l.unit, l.qty_milli AS qtyMilli,
                  l.unit_price AS unitPrice, l.discount_bp AS discountBp, l.line_total AS lineTotal, ${cost} AS unitCost,
-                 p.stock_qty_milli AS stockQty
+                 p.stock_qty_milli AS stockQty${extra}
           FROM ${cfg.linesTable} l LEFT JOIN products p ON p.id = l.product_id
           WHERE l.${cfg.lineFk} = ?1 ORDER BY l.position, l.id`;
 }
@@ -114,22 +122,53 @@ interface Checked {
   rateMicros: number;
 }
 
-/** Validates references (client ↔ project ↔ contact ↔ division) and computes totals. */
-async function checkInput(db: D1Database, type: SalesDocType, data: DocInput): Promise<Checked> {
-  const [project, contact, fx] = await db.batch([
-    db.prepare("SELECT client_id, division_id FROM projects WHERE id = ?1").bind(data.projectId),
-    db.prepare("SELECT client_id FROM contacts WHERE id = ?1").bind(data.contactId ?? 0),
-    db.prepare("SELECT rate_micros FROM exchange_rates WHERE currency = ?1 ORDER BY effective_date DESC, id DESC LIMIT 1").bind(data.currency ?? "QAR"),
+/** Validates references (client/supplier ↔ project ↔ contact ↔ division) and computes totals. */
+async function checkInput(
+  db: D1Database,
+  type: SalesDocType,
+  data: DocInput,
+): Promise<Checked> {
+  const cfg = SALES_DOCS[type];
+  const P = PARTY[cfg.party];
+  const partyId = data[P.key];
+  const contactId = data[P.contactKey];
+  const [project, contact, fx, party] = await db.batch([
+    db
+      .prepare("SELECT client_id, division_id FROM projects WHERE id = ?1")
+      .bind(data.projectId),
+    db
+      .prepare(
+        `SELECT ${P.col} AS party_id FROM ${P.contactsTable} WHERE id = ?1`,
+      )
+      .bind(contactId ?? 0),
+    db
+      .prepare(
+        "SELECT rate_micros FROM exchange_rates WHERE currency = ?1 ORDER BY effective_date DESC, id DESC LIMIT 1",
+      )
+      .bind(data.currency ?? "QAR"),
+    db
+      .prepare(
+        `SELECT id FROM ${cfg.party === "client" ? "clients" : "suppliers"} WHERE id = ?1 AND status <> 'deleted'`,
+      )
+      .bind(partyId ?? 0),
   ]);
   const p = project?.results?.[0] as { client_id: number; division_id: number | null } | undefined;
   if (!p) throw new DocError(400, "Choose a project.");
-  if (p.client_id !== data.clientId) throw new DocError(400, "The project belongs to another client.");
-  if (data.contactId) {
-    const ct = contact?.results?.[0] as { client_id: number } | undefined;
-    if (!ct || ct.client_id !== data.clientId) throw new DocError(400, "The contact belongs to another client.");
+  if (!party?.results?.length)
+    throw new DocError(400, `Choose the ${P.label.toLowerCase()}.`);
+  if (cfg.party === "client" && p.client_id !== data.clientId)
+    throw new DocError(400, "The project belongs to another client.");
+  if (contactId) {
+    const ct = contact?.results?.[0] as { party_id: number } | undefined;
+    if (!ct || ct.party_id !== partyId)
+      throw new DocError(
+        400,
+        `The contact belongs to another ${P.label.toLowerCase()}.`,
+      );
   }
-  const cfg = SALES_DOCS[type];
-  const lines: LineInput[] = data.lines.map((l) => (cfg.prices ? l : { ...l, unitPrice: 0, discountBp: 0, unitCost: 0 }));
+  const lines: LineInput[] = data.lines.map((l) =>
+    cfg.prices ? l : { ...l, unitPrice: 0, discountBp: 0, unitCost: 0 },
+  );
   data.lines = lines as DocInput["lines"];
   let totals = computeTotals({
     lines,
@@ -164,7 +203,7 @@ function totalsColumns(type: SalesDocType, c: Checked): { cols: string[]; values
 /** One statement that writes all lines of a document from a JSON array. */
 function insertLinesStatement(db: D1Database, type: SalesDocType, docId: number, lines: LineInput[], totals: number[], userId: number) {
   const cfg = SALES_DOCS[type];
-  const withCost = type !== "delivery_note";
+  const withCost = cfg.lineCost;
   const json = JSON.stringify(
     lines.map((l, i) => ({
       p: l.productId ?? null,
@@ -230,8 +269,17 @@ export async function updateDoc(db: D1Database, type: SalesDocType, id: number, 
   if (!EDITABLE_STATUSES.includes(old.status)) {
     throw new DocError(409, old.status === "submitted" ? "This document is waiting for approval. Recall it first to change it." : "Approved documents cannot be changed. Create a new revision instead.");
   }
-  if (old.number && Number(input.divisionId) !== old.division_id) throw new DocError(400, "The division cannot change once the document has a number.");
-  if (Number(input.clientId) !== old.client_id && old.revision > 0) throw new DocError(400, "The client cannot change on a revision.");
+  if (old.number && Number(input.divisionId) !== old.division_id)
+    throw new DocError(
+      400,
+      "The division cannot change once the document has a number.",
+    );
+  const P = PARTY[cfg.party];
+  if (Number(input[P.key]) !== Number(old[P.col]) && old.revision > 0)
+    throw new DocError(
+      400,
+      `The ${P.label.toLowerCase()} cannot change on a revision.`,
+    );
   const c = await checkInput(db, type, input);
   const h = headerColumns(type, c);
   const n = h.cols.length;
@@ -453,9 +501,22 @@ export async function runAction(db: D1Database, type: SalesDocType, id: number, 
       if (!(editor || approver)) throw new DocError(403, "You cannot cancel this document.");
       if (doc.status === "cancelled") throw new DocError(409, "Already cancelled.");
       needLatest();
-      if (type === "invoice" && Number(doc.amount_paid) > 0) throw new DocError(409, "This invoice has payments. Cancel or move the payments first.");
-      if (APPROVED_STATUSES.includes(doc.status) && !approver) throw new DocError(403, "Only an approver can cancel an approved document.");
-      if (type === "invoice" || type === "client_po") {
+      if (type === "invoice" && Number(doc.amount_paid) > 0)
+        throw new DocError(
+          409,
+          "This invoice has payments. Cancel or move the payments first.",
+        );
+      if (APPROVED_STATUSES.includes(doc.status) && !approver)
+        throw new DocError(
+          403,
+          "Only an approver can cancel an approved document.",
+        );
+      if (
+        type === "invoice" ||
+        type === "client_po" ||
+        type === "rfq" ||
+        type === "supplier_po"
+      ) {
         const used = await downstreamCount(db, type, doc);
         if (used) throw new DocError(409, `This ${cfg.label.toLowerCase()} is used by ${used}. Cancel those first.`);
       }
@@ -521,15 +582,45 @@ async function assertHasContent(db: D1Database, type: SalesDocType, doc: DocRow)
   if (!r?.n) throw new DocError(400, "Add at least one line first.");
 }
 
-async function downstreamCount(db: D1Database, type: SalesDocType, doc: DocRow): Promise<string | null> {
-  const q =
-    type === "client_po"
-      ? `SELECT (SELECT COUNT(*) FROM invoices WHERE client_po_id = ?1 AND status <> 'cancelled') AS a, (SELECT COUNT(*) FROM delivery_notes WHERE client_po_id = ?1 AND status <> 'cancelled') AS b`
-      : `SELECT (SELECT COUNT(*) FROM delivery_notes WHERE invoice_id = ?1 AND status <> 'cancelled') AS a, 0 AS b`;
-  const r = await db.prepare(q).bind(doc.id).first<{ a: number; b: number }>();
+async function downstreamCount(
+  db: D1Database,
+  type: SalesDocType,
+  doc: DocRow,
+): Promise<string | null> {
+  const Q: Partial<Record<SalesDocType, [string, string, string]>> = {
+    client_po: [
+      `SELECT (SELECT COUNT(*) FROM invoices WHERE client_po_id = ?1 AND status <> 'cancelled') AS a, (SELECT COUNT(*) FROM delivery_notes WHERE client_po_id = ?1 AND status <> 'cancelled') AS b`,
+      "invoice(s)",
+      "delivery note(s)",
+    ],
+    invoice: [
+      `SELECT (SELECT COUNT(*) FROM delivery_notes WHERE invoice_id = ?1 AND status <> 'cancelled') AS a, 0 AS b`,
+      "delivery note(s)",
+      "",
+    ],
+    rfq: [
+      `SELECT (SELECT COUNT(*) FROM supplier_purchase_orders WHERE rfq_id = ?1 AND status <> 'cancelled') AS a, 0 AS b`,
+      "supplier PO(s)",
+      "",
+    ],
+    supplier_po: [
+      `SELECT (SELECT COUNT(*) FROM goods_receipts WHERE supplier_po_id IN (SELECT id FROM supplier_purchase_orders WHERE revision_group_id = ?2)) AS a,
+              (SELECT COUNT(*) FROM expenses WHERE supplier_po_id IN (SELECT id FROM supplier_purchase_orders WHERE revision_group_id = ?2) AND status <> 'cancelled') AS b`,
+      "goods receipt(s)",
+      "expense(s)",
+    ],
+  };
+  const q = Q[type];
+  if (!q) return null;
+  const stmt = db.prepare(q[0]);
+  const r = await (
+    q[0].includes("?2")
+      ? stmt.bind(doc.id, doc.revision_group_id ?? doc.id)
+      : stmt.bind(doc.id)
+  ).first<{ a: number; b: number }>();
   const parts = [];
-  if (r?.a) parts.push(type === "client_po" ? `${r.a} invoice(s)` : `${r.a} delivery note(s)`);
-  if (r?.b) parts.push(`${r.b} delivery note(s)`);
+  if (r?.a) parts.push(`${r.a} ${q[1]}`);
+  if (r?.b) parts.push(`${r.b} ${q[2]}`);
   return parts.length ? parts.join(" and ") : null;
 }
 
@@ -563,10 +654,51 @@ function approvalSideEffects(db: D1Database, type: SalesDocType, doc: DocRow, us
 // ---------------------------------------------------------------------------
 
 const COPY_COLS: Record<SalesDocType, string[]> = {
-  estimate: ["client_id", "contact_id", "valid_until", "delivery_terms", "expected_cost"],
-  client_po: ["client_id", "contact_id", "estimate_id", "client_po_number", "client_po_date", "scan_key"],
-  invoice: ["client_id", "contact_id", "type", "estimate_id", "client_po_id", "amc_contract_id", "due_date", "retention_bp", "retention_amount", "balance"],
-  delivery_note: ["client_id", "contact_id", "client_po_id", "invoice_id", "delivery_address", "delivered_at", "received_by_name"],
+  estimate: [
+    "client_id",
+    "contact_id",
+    "valid_until",
+    "delivery_terms",
+    "expected_cost",
+  ],
+  client_po: [
+    "client_id",
+    "contact_id",
+    "estimate_id",
+    "client_po_number",
+    "client_po_date",
+    "scan_key",
+  ],
+  invoice: [
+    "client_id",
+    "contact_id",
+    "type",
+    "estimate_id",
+    "client_po_id",
+    "amc_contract_id",
+    "due_date",
+    "retention_bp",
+    "retention_amount",
+    "balance",
+  ],
+  delivery_note: [
+    "client_id",
+    "contact_id",
+    "client_po_id",
+    "invoice_id",
+    "delivery_address",
+    "delivered_at",
+    "received_by_name",
+  ],
+  rfq: ["supplier_id", "supplier_contact_id", "reply_due_date"],
+  supplier_po: [
+    "supplier_id",
+    "supplier_contact_id",
+    "rfq_id",
+    "delivery_text",
+    "goods_text",
+    "payment_text",
+  ],
 };
 const DOC_COPY = [
   "division_id",
@@ -594,10 +726,25 @@ export async function reviseDoc(db: D1Database, type: SalesDocType, id: number, 
   const cfg = SALES_DOCS[type];
   const doc = await getDoc(db, type, id);
   if (!doc) throw new DocError(404, `${cfg.label} not found.`);
-  if (!canEditDoc(user, type, doc.division_id)) throw new DocError(403, "You cannot change this document.");
-  if (!doc.is_latest_revision) throw new DocError(409, "A newer revision already exists.");
-  if (!APPROVED_STATUSES.includes(doc.status)) throw new DocError(409, "Only approved documents get a new revision. Edit the draft instead.");
-  if (type === "invoice" && Number(doc.amount_paid) > 0) throw new DocError(409, "This invoice has payments, so it cannot be revised.");
+  if (!canEditDoc(user, type, doc.division_id))
+    throw new DocError(403, "You cannot change this document.");
+  if (!doc.is_latest_revision)
+    throw new DocError(409, "A newer revision already exists.");
+  if (!APPROVED_STATUSES.includes(doc.status))
+    throw new DocError(
+      409,
+      "Only approved documents get a new revision. Edit the draft instead.",
+    );
+  if (type === "invoice" && Number(doc.amount_paid) > 0)
+    throw new DocError(
+      409,
+      "This invoice has payments, so it cannot be revised.",
+    );
+  if (type === "supplier_po" && doc.receipt_status !== "not_received")
+    throw new DocError(
+      409,
+      "Goods were already received on this PO, so it cannot be revised. Make a new PO for the changes.",
+    );
   const cols = [...DOC_COPY, ...COPY_COLS[type]];
   const row = await db
     .prepare(
@@ -609,7 +756,7 @@ export async function reviseDoc(db: D1Database, type: SalesDocType, id: number, 
   const newId = row!.id;
   const stmts = [db.prepare(`UPDATE ${cfg.table} SET is_latest_revision = 0, updated_at = ?2 WHERE id = ?1`).bind(id, Date.now())];
   if (cfg.linesTable) {
-    const extra = type === "delivery_note" ? "" : ", unit_cost";
+    const extra = cfg.lineCost ? ", unit_cost" : "";
     stmts.push(
       db
         .prepare(

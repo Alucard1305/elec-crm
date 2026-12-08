@@ -44,7 +44,17 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
     const inv = p.related.invoice?.[0];
     if (inv?.number) info.push(["Invoice", String(inv.number)]);
   }
-  if (cfg.prices && d.payment_terms) info.push(["Payment", String(d.payment_terms)]);
+  if (type === "rfq" && d.reply_due_date)
+    info.push(["Reply by", formatDocDate(String(d.reply_due_date))]);
+  if (type === "supplier_po") {
+    // As on the existing PO: Object, Delivery, Goods, Payment.
+    info.push(
+      ["Delivery", str(d.delivery_text) ?? ""],
+      ["Goods", str(d.goods_text) ?? ""],
+      ["Payment", str(d.payment_text) ?? ""],
+    );
+  } else if (cfg.prices && d.payment_terms)
+    info.push(["Payment", String(d.payment_terms)]);
 
   const totals: PdfData["totals"] = [];
   const cur = String(d.currency);
@@ -61,7 +71,17 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
   totals.push({ label: `TOTAL ${cur}`, value: Number(d.total), strong: true });
 
   const notes: string[] = [];
-  if ((type === "invoice" || type === "estimate") && !vatBp) notes.push(p.vatZeroNote ?? (type === "invoice" ? "VAT IS NOT CONSIDERED IN THIS INVOICE." : "VAT IS NOT CONSIDERED IN THIS ESTIMATE."));
+  if ((type === "invoice" || type === "estimate") && !vatBp)
+    notes.push(
+      p.vatZeroNote ??
+        (type === "invoice"
+          ? "VAT IS NOT CONSIDERED IN THIS INVOICE."
+          : "VAT IS NOT CONSIDERED IN THIS ESTIMATE."),
+    );
+  if (type === "rfq")
+    notes.push(
+      "Please send us your best price and delivery time for the items above.",
+    );
   if (d.notes) notes.push(String(d.notes));
 
   const lines: PdfLine[] =
@@ -84,8 +104,14 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
     lines,
     totals: cfg.prices ? totals : [],
     notes,
-    bottomNote: type === "delivery_note" ? "RETURN SIGNED AND STAMPED COPY, FOR ACCEPTANCE" : type === "estimate" ? "RETURN SIGNED AND STAMPED COPY, FOR ACCEPTANCE" : null,
-    banks: type === "invoice" ? ((p.related.banks ?? []) as unknown as PdfData["banks"]) : [],
+    bottomNote:
+      type === "delivery_note" || type === "estimate" || type === "supplier_po"
+        ? "RETURN SIGNED AND STAMPED COPY, FOR ACCEPTANCE"
+        : null,
+    banks:
+      type === "invoice"
+        ? ((p.related.banks ?? []) as unknown as PdfData["banks"])
+        : [],
     signatureBoxes: type === "delivery_note",
     division: {
       name: division.name,

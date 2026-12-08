@@ -62,6 +62,21 @@ suppliers.get("/options", async (c) => {
   return c.json(results.map((r) => ({ value: r.id, label: `${r.name} (${r.code})`, code: r.code })));
 });
 
+/** Contacts of a supplier, for RFQ / PO forms. */
+suppliers.get("/:id{[0-9]+}/contact-options", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, title, name FROM supplier_contacts WHERE supplier_id = ?1 AND status = 'active' ORDER BY is_primary DESC, name",
+  )
+    .bind(Number(c.req.param("id")))
+    .all<{ id: number; title: string | null; name: string }>();
+  return c.json(
+    results.map((r) => ({
+      value: r.id,
+      label: `${r.title ? r.title + " " : ""}${r.name}`,
+    })),
+  );
+});
+
 suppliers.get("/next-code", async (c) => {
   const r = await c.env.DB.prepare("SELECT MAX(CAST(code AS INTEGER)) AS m FROM suppliers WHERE code GLOB '[0-9]*'").first<{ m: number | null }>();
   return c.json({ code: String((r?.m ?? 1000) + 1) });

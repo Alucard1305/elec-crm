@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { firstIssue, canViewModule } from "../lib/entity";
+import { auditStatement, firstIssue, canViewModule } from "../lib/entity";
 import {
   DocError,
   canApprove,
@@ -18,10 +18,18 @@ import {
   type DocRow,
   type WorkflowAction,
 } from "../lib/documents";
-import { APPROVED_STATUSES, ESTIMATE_DONE_STATUSES, SALES_DOCS, docLabel, isSalesDocType, type SalesDocType } from "../../shared/documents";
+import {
+  APPROVED_STATUSES,
+  ESTIMATE_DONE_STATUSES,
+  PARTY,
+  SALES_DOCS,
+  docLabel,
+  isSalesDocType,
+  type SalesDocType,
+} from "../../shared/documents";
 import { todayInQatar } from "../../shared/format";
 
-/** Estimates, Client POs, Invoices and Delivery Notes: /api/docs/:type/… */
+/** Estimates, Client POs, Invoices, Delivery Notes, RFQs and Supplier POs: /api/docs/:type/… */
 export const documents = new Hono<AppEnv>();
 
 const typeOf = (t: string): SalesDocType => {
@@ -42,6 +50,7 @@ const listQuery = pageQuery.extend({
   view: z.string().optional(),
   divisionId: z.coerce.number().int().optional(),
   clientId: z.coerce.number().int().optional(),
+  supplierId: z.coerce.number().int().optional(),
   projectId: z.coerce.number().int().optional(),
 });
 
@@ -60,9 +69,10 @@ const SORTABLE: Record<string, string> = {
 const PAY_STATUS_SQL = (today: string) =>
   `CASE WHEN d.status NOT IN ('approved') THEN NULL WHEN d.balance <= 0 THEN 'paid' WHEN d.due_date IS NOT NULL AND d.due_date < '${today}' THEN 'overdue' WHEN d.amount_paid > 0 THEN 'partially_paid' ELSE 'unpaid' END`;
 
+/** List rows call the party (client or supplier) "client…" so one list component shows both. */
 function listSelect(type: SalesDocType, today: string): string {
   const base = `d.id, d.number, d.revision, d.status, d.doc_date AS docDate, d.currency, d.total, d.subject, d.updated_at AS updatedAt,
-    d.client_id AS clientId, c.code AS clientCode, c.name AS clientName, d.project_id AS projectId, p.code AS projectCode, p.description AS projectName,
+    d.${PARTY[SALES_DOCS[type].party].col} AS clientId, c.code AS clientCode, c.name AS clientName, d.project_id AS projectId, p.code AS projectCode, p.description AS projectName,
     d.division_id AS divisionId, dv.name AS divisionName`;
   switch (type) {
     case "estimate":
@@ -72,6 +82,10 @@ function listSelect(type: SalesDocType, today: string): string {
         CASE WHEN d.due_date IS NOT NULL AND d.due_date < '${today}' AND d.balance > 0 THEN CAST((julianday('${today}') - julianday(d.due_date)) AS INTEGER) ELSE 0 END AS daysOverdue`;
     case "client_po":
       return `${base}, d.client_po_number AS clientPoNumber, d.client_po_date AS clientPoDate`;
+    case "rfq":
+      return `${base}, d.reply_due_date AS replyDueDate, d.reply_received_date AS replyReceivedDate`;
+    case "supplier_po":
+      return `${base}, d.receipt_status AS receiptStatus, d.exchange_rate_micros AS rateMicros`;
     default:
       return `${base}, d.delivered_at AS deliveredAt, d.received_by_name AS receivedByName`;
   }
@@ -87,7 +101,10 @@ documents.get("/:type", async (c) => {
   const today = todayInQatar();
   const w = new Where().raw("d.is_latest_revision = 1");
   if (p.divisionId) w.add((n) => `d.division_id = ${n(p.divisionId)}`);
-  if (p.clientId) w.add((n) => `d.client_id = ${n(p.clientId)}`);
+  if (p.clientId && cfg.party === "client")
+    w.add((n) => `d.client_id = ${n(p.clientId)}`);
+  if (p.supplierId && cfg.party === "supplier")
+    w.add((n) => `d.supplier_id = ${n(p.supplierId)}`);
   if (p.projectId) w.add((n) => `d.project_id = ${n(p.projectId)}`);
   if (p.status) w.add((n) => `d.status = ${n(p.status)}`);
   // Divisions this user may not see.
@@ -131,12 +148,30 @@ documents.get("/:type", async (c) => {
     case "active":
       w.raw("d.status <> 'cancelled'");
       break;
+    case "awaiting_reply":
+      w.raw("d.status = 'approved' AND d.reply_received_date IS NULL");
+      break;
+    case "replied":
+      w.raw("d.status = 'approved' AND d.reply_received_date IS NOT NULL");
+      break;
+    case "to_receive":
+      w.raw("d.status = 'approved' AND d.receipt_status <> 'received'");
+      break;
   }
   const defaultOrder = type === "invoice" && (p.view === "unpaid" || p.view === "overdue") ? "d.due_date ASC" : "d.doc_date DESC, d.id DESC";
   const sort = p.sort && SORTABLE[p.sort];
-  const order = sort ? `${sort} ${p.dir === "desc" ? "DESC" : "ASC"}, d.id DESC` : defaultOrder;
-  const from = `FROM ${cfg.table} d JOIN clients c ON c.id = d.client_id LEFT JOIN projects p ON p.id = d.project_id JOIN divisions dv ON dv.id = d.division_id ${w.sql}`;
-  const result = await pagedList<Record<string, unknown>>(c.env.DB, { select: listSelect(type, today), from, params: w.params, orderBy: order, page: p.page, pageSize: p.pageSize });
+  const order = sort
+    ? `${sort} ${p.dir === "desc" ? "DESC" : "ASC"}, d.id DESC`
+    : defaultOrder;
+  const from = `FROM ${cfg.table} d ${PARTY[cfg.party].join} LEFT JOIN projects p ON p.id = d.project_id JOIN divisions dv ON dv.id = d.division_id ${w.sql}`;
+  const result = await pagedList<Record<string, unknown>>(c.env.DB, {
+    select: listSelect(type, today),
+    from,
+    params: w.params,
+    orderBy: order,
+    page: p.page,
+    pageSize: p.pageSize,
+  });
   // Sum of the filtered list (shown under the table).
   const sum = await c.env.DB.prepare(`SELECT COALESCE(SUM(d.total), 0) AS total${type === "invoice" ? ", COALESCE(SUM(CASE WHEN d.status = 'approved' THEN d.balance ELSE 0 END), 0) AS balance" : ""} ${from}`)
     .bind(...w.params)
@@ -144,80 +179,146 @@ documents.get("/:type", async (c) => {
   return c.json({ ...result, sums: sum });
 });
 
-/** Values for a new document: from a project / client (defaults) or converted from another document. */
+/** Values for a new document: from a project / client / supplier (defaults) or converted from another document. */
 documents.get("/:type/prefill", async (c) => {
   const type = typeOf(c.req.param("type"));
+  const cfg = SALES_DOCS[type];
+  const P = PARTY[cfg.party];
   const q = c.req.query();
   const db = c.env.DB;
   const today = todayInQatar();
   const source = q.source && isSalesDocType(q.source) ? q.source : null;
   const sourceId = Number(q.sourceId) || 0;
   let projectId = Number(q.projectId) || null;
-  let clientId = Number(q.clientId) || null;
+  let partyId = Number(q[P.key]) || null;
   const out: Record<string, unknown> = { docDate: today, lines: [], links: {} };
   let src: DocRow | null = null;
   const copy = q.copyOf ? await getDoc(db, type, Number(q.copyOf)) : null;
   if (copy) {
     projectId = copy.project_id;
-    clientId = copy.client_id;
+    partyId = Number(copy[P.col]);
   }
   if (source) {
     src = await getDoc(db, source, sourceId);
     if (!src) return c.json({ error: "Source document not found" }, 404);
     if (!APPROVED_STATUSES.includes(src.status)) return c.json({ error: `The ${SALES_DOCS[source].label.toLowerCase()} must be approved first.` }, 409);
     projectId = src.project_id;
-    clientId = src.client_id;
+    const sameParty = SALES_DOCS[source].party === cfg.party;
+    if (sameParty) partyId = Number(src[P.col]);
     Object.assign(out, {
       divisionId: src.division_id,
-      contactId: src.contact_id,
+      [P.contactKey]: sameParty ? src[P.contactCol] : null,
       currency: src.currency,
       subject: src.subject,
-      paymentTerms: src.payment_terms,
+      ...(sameParty ? { paymentTerms: src.payment_terms } : {}),
     });
   }
-  const [proj, client, vat, primary] = await db.batch([
-    db.prepare("SELECT id, client_id, division_id, contact_id, code, description FROM projects WHERE id = ?1").bind(projectId ?? 0),
-    db.prepare("SELECT c.id, c.code, c.name, c.currency, c.payment_terms, c.address, c.city FROM clients c WHERE c.id = COALESCE(?1, (SELECT client_id FROM projects WHERE id = ?2))").bind(clientId, projectId ?? 0),
+  const partySql =
+    cfg.party === "client"
+      ? "SELECT c.id, c.code, c.name, c.currency, c.payment_terms, c.address, c.city FROM clients c WHERE c.id = COALESCE(?1, (SELECT client_id FROM projects WHERE id = ?2))"
+      : "SELECT c.id, c.code, c.name, c.currency, c.payment_terms, c.address, c.city FROM suppliers c WHERE c.id = ?1 AND ?2 IS NOT NULL";
+  const contactSql =
+    cfg.party === "client"
+      ? "SELECT id FROM contacts WHERE client_id = COALESCE(?1, (SELECT client_id FROM projects WHERE id = ?2)) AND status = 'active' ORDER BY is_primary DESC, id LIMIT 1"
+      : "SELECT id FROM supplier_contacts WHERE supplier_id = ?1 AND ?2 IS NOT NULL AND status = 'active' ORDER BY is_primary DESC, id LIMIT 1";
+  const [proj, party, vat, primary] = await db.batch([
+    db
+      .prepare(
+        "SELECT id, client_id, division_id, contact_id, code, description FROM projects WHERE id = ?1",
+      )
+      .bind(projectId ?? 0),
+    db.prepare(partySql).bind(partyId, projectId ?? 0),
     db.prepare("SELECT value FROM settings WHERE key = 'vat_default_bp'"),
-    db.prepare("SELECT id FROM contacts WHERE client_id = COALESCE(?1, (SELECT client_id FROM projects WHERE id = ?2)) AND status = 'active' ORDER BY is_primary DESC, id LIMIT 1").bind(clientId, projectId ?? 0),
+    db.prepare(contactSql).bind(partyId, projectId ?? 0),
   ]);
-  const pr = proj?.results?.[0] as { id: number; client_id: number; division_id: number; contact_id: number | null; code: string; description: string } | undefined;
-  const cl = client?.results?.[0] as { id: number; code: string; name: string; currency: string; payment_terms: string | null; address: string | null; city: string | null } | undefined;
-  if (cl) {
-    out.clientId = cl.id;
-    out.clientLabel = `${cl.code} · ${cl.name}`;
-    out.currency ??= cl.currency;
-    out.paymentTerms ??= cl.payment_terms;
-    if (type === "delivery_note") out.deliveryAddress = [cl.address, cl.city].filter(Boolean).join(", ") || null;
+  const pr = proj?.results?.[0] as
+    | {
+        id: number;
+        client_id: number;
+        division_id: number;
+        contact_id: number | null;
+        code: string;
+        description: string;
+      }
+    | undefined;
+  const pa = party?.results?.[0] as
+    | {
+        id: number;
+        code: string;
+        name: string;
+        currency: string;
+        payment_terms: string | null;
+        address: string | null;
+        city: string | null;
+      }
+    | undefined;
+  if (pa) {
+    out[P.key] = pa.id;
+    out.clientLabel = `${pa.code} · ${pa.name}`;
+    out.currency ??= pa.currency;
+    if (cfg.party === "client") out.paymentTerms ??= pa.payment_terms;
+    else out.paymentText ??= pa.payment_terms ?? undefined;
+    if (type === "delivery_note")
+      out.deliveryAddress =
+        [pa.address, pa.city].filter(Boolean).join(", ") || null;
   }
   if (pr) {
     out.projectId = pr.id;
+    out.projectLabel = `${pr.code} - ${pr.description}`;
     out.divisionId ??= pr.division_id;
-    out.contactId ??= pr.contact_id;
+    if (cfg.party === "client") out.contactId ??= pr.contact_id;
   }
-  out.contactId ??= (primary?.results?.[0] as { id: number } | undefined)?.id ?? null;
-  if (!out.paymentTerms && out.divisionId) {
-    const d = await db.prepare("SELECT default_payment_terms AS t FROM divisions WHERE id = ?1").bind(out.divisionId).first<{ t: string | null }>();
+  out[P.contactKey] ??=
+    (primary?.results?.[0] as { id: number } | undefined)?.id ?? null;
+  if (cfg.party === "client" && !out.paymentTerms && out.divisionId) {
+    const d = await db
+      .prepare("SELECT default_payment_terms AS t FROM divisions WHERE id = ?1")
+      .bind(out.divisionId)
+      .first<{ t: string | null }>();
     out.paymentTerms = d?.t ?? null;
   }
-  out.vatBp = Number((vat?.results?.[0] as { value: string } | undefined)?.value ?? 0) || 0;
+  out.vatBp =
+    cfg.party === "client"
+      ? Number(
+          (vat?.results?.[0] as { value: string } | undefined)?.value ?? 0,
+        ) || 0
+      : 0;
   if (type === "estimate") {
     const v = new Date(`${today}T00:00:00Z`);
     v.setUTCDate(v.getUTCDate() + 30);
     out.validUntil = v.toISOString().slice(0, 10);
   }
-  if (type === "invoice") out.dueDate = dueFromTerms(today, out.paymentTerms as string | null);
-  if (src && source) Object.assign(out, await convertLines(db, source, src, type, q.invoiceType ?? "final", Number(q.percentBp) || 0));
+  if (type === "rfq") {
+    const v = new Date(`${today}T00:00:00Z`);
+    v.setUTCDate(v.getUTCDate() + 7);
+    out.replyDueDate = v.toISOString().slice(0, 10);
+  }
+  if (type === "invoice")
+    out.dueDate = dueFromTerms(today, out.paymentTerms as string | null);
+  if (src && source)
+    Object.assign(
+      out,
+      await convertLines(
+        db,
+        source,
+        src,
+        type,
+        q.invoiceType ?? "final",
+        Number(q.percentBp) || 0,
+      ),
+    );
   if (copy) {
-    const cfg = SALES_DOCS[type];
     Object.assign(out, {
       divisionId: copy.division_id,
-      contactId: copy.contact_id,
+      [P.contactKey]: copy[P.contactCol],
       currency: copy.currency,
       subject: copy.subject,
       paymentTerms: copy.payment_terms,
       notes: copy.notes,
       deliveryTerms: copy.delivery_terms,
+      deliveryText: copy.delivery_text,
+      goodsText: copy.goods_text,
+      paymentText: copy.payment_text,
       type: copy.type,
       discountAmount: copy.discount_amount,
       vatBp: copy.vat_bp,
@@ -259,8 +360,58 @@ async function estimateOfPo(db: D1Database, po: DocRow): Promise<DocRow | null> 
     .first<DocRow>();
 }
 
-async function convertLines(db: D1Database, from: SalesDocType, src: DocRow, to: SalesDocType, invoiceType: string, percentBp: number) {
-  const label = from === "client_po" ? `your PO no. ${src.client_po_number}` : `our ${SALES_DOCS[from].label.toLowerCase()} ${docLabel(src)}`;
+async function convertLines(
+  db: D1Database,
+  from: SalesDocType,
+  src: DocRow,
+  to: SalesDocType,
+  invoiceType: string,
+  percentBp: number,
+) {
+  const label =
+    from === "client_po"
+      ? `your PO no. ${src.client_po_number}`
+      : `our ${SALES_DOCS[from].label.toLowerCase()} ${docLabel(src)}`;
+  if (to === "rfq") {
+    // Ask suppliers for prices of an estimate's items.
+    if (from !== "estimate")
+      throw new DocError(400, "An RFQ is made from an estimate.");
+    const lines = (await sourceLines(db, "estimate", src.id))
+      .filter((l) => l.qtyMilli > 0)
+      .map((l) => ({ ...l, unitPrice: 0, discountBp: 0, unitCost: 0 }));
+    return {
+      lines,
+      links: {},
+      sourceLabel: `the items of estimate ${docLabel(src)}`,
+    };
+  }
+  if (to === "supplier_po") {
+    if (from !== "rfq")
+      throw new DocError(400, "A supplier PO is made from an RFQ reply.");
+    if (!src.reply_received_date)
+      throw new DocError(409, "Record the supplier's reply first.");
+    const { results } = await db
+      .prepare(
+        "SELECT product_id AS productId, code, description, unit, qty_milli AS qtyMilli, quoted_unit_price AS q FROM rfq_lines WHERE rfq_id = ?1 ORDER BY position, id",
+      )
+      .bind(src.id)
+      .all<Line & { q: number | null }>();
+    const lines = results
+      .filter((l) => l.q !== null)
+      .map(({ q, ...l }) => ({
+        ...l,
+        unitPrice: q!,
+        discountBp: 0,
+        unitCost: 0,
+      }));
+    if (!lines.length)
+      throw new DocError(409, "The supplier did not quote any line.");
+    return {
+      lines,
+      links: { rfqId: src.id },
+      sourceLabel: `the reply to RFQ ${docLabel(src)}${src.reply_reference ? ` (ref. ${src.reply_reference})` : ""}`,
+    };
+  }
   const links: Record<string, number> = {};
   const extra: Record<string, unknown> = {};
   let lines: Line[] = [];
@@ -329,14 +480,23 @@ const LINKS_ALLOWED: Record<SalesDocType, string[]> = {
   client_po: [],
   invoice: ["estimateId", "clientPoId"],
   delivery_note: ["clientPoId", "invoiceId"],
+  rfq: [],
+  supplier_po: ["rfqId"],
 };
 const LINK_COLS: Record<string, { col: string; type: SalesDocType }> = {
+  rfqId: { col: "rfq_id", type: "rfq" },
   estimateId: { col: "estimate_id", type: "estimate" },
   clientPoId: { col: "client_po_id", type: "client_po" },
   invoiceId: { col: "invoice_id", type: "invoice" },
 };
 
-async function checkLinks(db: D1Database, type: SalesDocType, raw: unknown, clientId: number) {
+async function checkLinks(
+  db: D1Database,
+  type: SalesDocType,
+  raw: unknown,
+  partyId: number,
+) {
+  const P = PARTY[SALES_DOCS[type].party];
   const links: Record<string, number | null> = {};
   const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   for (const key of LINKS_ALLOWED[type]) {
@@ -344,8 +504,16 @@ async function checkLinks(db: D1Database, type: SalesDocType, raw: unknown, clie
     if (!v) continue;
     const meta = LINK_COLS[key]!;
     const src = await getDoc(db, meta.type, v);
-    if (!src || src.client_id !== clientId) throw new DocError(400, `The linked ${SALES_DOCS[meta.type].label.toLowerCase()} belongs to another client.`);
-    if (!APPROVED_STATUSES.includes(src.status)) throw new DocError(409, `The linked ${SALES_DOCS[meta.type].label.toLowerCase()} must be approved first.`);
+    if (!src || Number(src[P.col]) !== partyId)
+      throw new DocError(
+        400,
+        `The linked ${SALES_DOCS[meta.type].label.toLowerCase()} belongs to another ${P.label.toLowerCase()}.`,
+      );
+    if (!APPROVED_STATUSES.includes(src.status))
+      throw new DocError(
+        409,
+        `The linked ${SALES_DOCS[meta.type].label.toLowerCase()} must be approved first.`,
+      );
     links[meta.col] = v;
   }
   return links;
@@ -361,7 +529,12 @@ documents.post("/:type", async (c) => {
     const est = await getDoc(c.env.DB, "estimate", Number(data.estimateId));
     if (!est || est.client_id !== data.clientId) return c.json({ error: "The linked estimate belongs to another client." }, 400);
   }
-  const links = await checkLinks(c.env.DB, type, body?.links, Number(data.clientId));
+  const links = await checkLinks(
+    c.env.DB,
+    type,
+    body?.links,
+    Number(data[PARTY[SALES_DOCS[type].party].key]),
+  );
   const id = await createDoc(c.env.DB, type, data, c.get("user"), links);
   return c.json({ id }, 201);
 });
@@ -404,9 +577,9 @@ documents.get("/:type/:id{[0-9]+}", async (c) => {
       `SELECT d.*, c.code AS client_code, c.name AS client_name, c.address AS client_address, c.city AS client_city, c.po_box AS client_po_box,
               c.country AS client_country, c.phone AS client_phone, c.email AS client_email, c.tax_number AS client_tax_number,
               ct.title AS contact_title, ct.name AS contact_name, ct.email AS contact_email, ct.phone AS contact_phone, ct.mobile AS contact_mobile,
-              p.code AS project_code, p.description AS project_name, dv.name AS division_name,
+              p.code AS project_code, p.description AS project_name, dv.name AS division_name, d.${PARTY[cfg.party].col} AS party_id,
               us.name AS submitted_by_name, ua.name AS approved_by_name, ur.name AS rejected_by_name, uc.name AS created_by_name
-       FROM ${cfg.table} d JOIN clients c ON c.id = d.client_id LEFT JOIN contacts ct ON ct.id = d.contact_id
+       FROM ${cfg.table} d ${PARTY[cfg.party].join}
        LEFT JOIN projects p ON p.id = d.project_id JOIN divisions dv ON dv.id = d.division_id
        LEFT JOIN users us ON us.id = d.submitted_by LEFT JOIN users ua ON ua.id = d.approved_by
        LEFT JOIN users ur ON ur.id = d.rejected_by LEFT JOIN users uc ON uc.id = d.created_by
@@ -474,6 +647,45 @@ function relatedQueries(db: D1Database, type: SalesDocType, doc: DocRow): { key:
           stmt: db.prepare("SELECT id, number, revision, status, total, currency FROM estimates WHERE id = ?1").bind(Number(doc.estimate_id) || 0),
         },
       ];
+    case "rfq":
+      return [
+        {
+          key: "supplierPos",
+          stmt: db
+            .prepare(
+              `SELECT id, number, revision, status, doc_date AS docDate, total, currency FROM supplier_purchase_orders WHERE is_latest_revision = 1 AND status <> 'cancelled' AND rfq_id IN (SELECT id FROM rfqs WHERE revision_group_id = ?1)`,
+            )
+            .bind(group),
+        },
+      ];
+    case "supplier_po":
+      return [
+        {
+          key: "rfq",
+          stmt: db
+            .prepare(
+              "SELECT id, number, revision, status, reply_reference AS replyReference FROM rfqs WHERE id = ?1",
+            )
+            .bind(Number(doc.rfq_id) || 0),
+        },
+        {
+          key: "receipts",
+          stmt: db
+            .prepare(
+              `SELECT g.id, g.receipt_date AS receiptDate, g.received_by AS receivedBy, g.notes, (SELECT COUNT(*) FROM goods_receipt_lines l WHERE l.goods_receipt_id = g.id) AS lineCount
+               FROM goods_receipts g WHERE g.supplier_po_id IN (SELECT id FROM supplier_purchase_orders WHERE revision_group_id = ?1) ORDER BY g.receipt_date, g.id`,
+            )
+            .bind(group),
+        },
+        {
+          key: "expenses",
+          stmt: db
+            .prepare(
+              `SELECT id, number, status, expense_date AS expenseDate, amount, currency, method FROM expenses WHERE supplier_po_id IN (SELECT id FROM supplier_purchase_orders WHERE revision_group_id = ?1) AND status <> 'cancelled' ORDER BY expense_date, id`,
+            )
+            .bind(group),
+        },
+      ];
     case "invoice":
       return [
         {
@@ -490,6 +702,7 @@ function relatedQueries(db: D1Database, type: SalesDocType, doc: DocRow): { key:
         { key: "clientPo", stmt: db.prepare("SELECT id, number, revision, status, client_po_number AS clientPoNumber FROM client_purchase_orders WHERE id = ?1").bind(Number(doc.client_po_id) || 0) },
         { key: "banks", stmt: bankDetailsStatement(db, doc.division_id) },
       ];
+    case "delivery_note":
     default:
       return [
         { key: "clientPo", stmt: db.prepare("SELECT id, number, revision, status, client_po_number AS clientPoNumber FROM client_purchase_orders WHERE id = ?1").bind(Number(doc.client_po_id) || 0) },
@@ -513,4 +726,218 @@ documents.get("/_/client-projects/:clientId{[0-9]+}", async (c) => {
     .bind(Number(c.req.param("clientId")))
     .all();
   return c.json(results);
+});
+
+// ---------------------------------------------------------------------------
+// RFQ replies and goods receipts
+// ---------------------------------------------------------------------------
+
+const replySchema = z.object({
+  replyReceivedDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date of the reply"),
+  replyReference: z.string().trim().max(120).nullable().optional(),
+  lines: z
+    .array(
+      z.object({
+        id: z.number().int().positive(),
+        quotedUnitPrice: z.number().int().min(0).max(1e13).nullable(),
+        quotedLeadTime: z.string().trim().max(120).nullable().optional(),
+      }),
+    )
+    .max(500),
+});
+
+/** Records the supplier's reply on an approved RFQ: price (and lead time) per line. Can be corrected later. */
+documents.post("/rfq/:id{[0-9]+}/reply", async (c) => {
+  const id = Number(c.req.param("id"));
+  const parsed = replySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const v = parsed.data;
+  const db = c.env.DB;
+  const user = c.get("user");
+  const rfq = await getDoc(db, "rfq", id);
+  if (!rfq) return c.json({ error: "RFQ not found." }, 404);
+  if (!canEditDoc(user, "rfq", rfq.division_id))
+    return c.json({ error: "You cannot change RFQs in this division." }, 403);
+  if (!APPROVED_STATUSES.includes(rfq.status) || !rfq.is_latest_revision)
+    return c.json(
+      { error: "Replies are recorded on the latest approved RFQ." },
+      409,
+    );
+  if (!v.lines.some((l) => l.quotedUnitPrice !== null))
+    return c.json({ error: "Enter at least one quoted price." }, 400);
+  await db.batch([
+    db
+      .prepare(
+        "UPDATE rfqs SET reply_received_date = ?1, reply_reference = ?2, updated_at = ?3, updated_by = ?4 WHERE id = ?5",
+      )
+      .bind(
+        v.replyReceivedDate,
+        v.replyReference ?? null,
+        Date.now(),
+        user.id,
+        id,
+      ),
+    db
+      .prepare(
+        `UPDATE rfq_lines SET quoted_unit_price = (SELECT json_extract(j.value, '$.p') FROM json_each(?1) j WHERE json_extract(j.value, '$.id') = rfq_lines.id),
+           quoted_lead_time = (SELECT json_extract(j.value, '$.t') FROM json_each(?1) j WHERE json_extract(j.value, '$.id') = rfq_lines.id), updated_at = ?2, updated_by = ?3
+         WHERE rfq_id = ?4`,
+      )
+      .bind(
+        JSON.stringify(
+          v.lines.map((l) => ({
+            id: l.id,
+            p: l.quotedUnitPrice,
+            t: l.quotedLeadTime || null,
+          })),
+        ),
+        Date.now(),
+        user.id,
+        id,
+      ),
+    auditStatement(db, {
+      userId: user.id,
+      divisionId: rfq.division_id,
+      entityType: "rfq",
+      entityId: id,
+      action: "update",
+      summary: `Recorded the supplier's reply${v.replyReference ? ` (ref. ${v.replyReference})` : ""}`,
+    }),
+  ]);
+  return c.json({ ok: true });
+});
+
+const receiptSchema = z.object({
+  receiptDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date the goods arrived"),
+  receivedBy: z.string().trim().max(120).nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  lines: z
+    .array(
+      z.object({
+        id: z.number().int().positive(),
+        qtyMilli: z.number().int().min(0).max(1e12),
+      }),
+    )
+    .max(500),
+});
+
+/**
+ * Goods received on an approved supplier PO (partial deliveries allowed). Products on the lines go into
+ * stock; the PO shows not received / partially received / received.
+ */
+documents.post("/supplier_po/:id{[0-9]+}/receive", async (c) => {
+  const id = Number(c.req.param("id"));
+  const parsed = receiptSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const v = parsed.data;
+  const db = c.env.DB;
+  const user = c.get("user");
+  const po = await getDoc(db, "supplier_po", id);
+  if (!po) return c.json({ error: "Supplier PO not found." }, 404);
+  if (!canEditDoc(user, "supplier_po", po.division_id))
+    return c.json({ error: "You cannot receive goods in this division." }, 403);
+  if (po.status !== "approved" || !po.is_latest_revision)
+    return c.json(
+      { error: "Goods are received on the latest approved PO." },
+      409,
+    );
+  const { results: poLines } = await db
+    .prepare(
+      "SELECT id, product_id, qty_milli, received_qty_milli, description FROM supplier_po_lines WHERE supplier_po_id = ?1",
+    )
+    .bind(id)
+    .all<{
+      id: number;
+      product_id: number | null;
+      qty_milli: number;
+      received_qty_milli: number;
+      description: string;
+    }>();
+  const take = v.lines.filter((l) => l.qtyMilli > 0);
+  if (!take.length)
+    return c.json(
+      { error: "Enter the quantity received on at least one line." },
+      400,
+    );
+  const rows = [];
+  for (const l of take) {
+    const pl = poLines.find((x) => x.id === l.id);
+    if (!pl)
+      return c.json({ error: "A line does not belong to this PO." }, 400);
+    if (pl.received_qty_milli + l.qtyMilli > pl.qty_milli)
+      return c.json(
+        { error: `“${pl.description.split("\n")[0]}”: more than ordered.` },
+        400,
+      );
+    rows.push({ l: pl.id, p: pl.product_id, q: l.qtyMilli });
+  }
+  const gr = await db
+    .prepare(
+      "INSERT INTO goods_receipts (division_id, supplier_po_id, receipt_date, received_by, notes, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) RETURNING id",
+    )
+    .bind(
+      po.division_id,
+      id,
+      v.receiptDate,
+      v.receivedBy ?? null,
+      v.notes ?? null,
+      user.id,
+    )
+    .first<{ id: number }>();
+  const json = JSON.stringify(rows);
+  const now = Date.now();
+  const x = (k: string) => `json_extract(j.value, '$.${k}')`;
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO goods_receipt_lines (goods_receipt_id, supplier_po_line_id, product_id, qty_milli, created_by, updated_by) SELECT ?1, ${x("l")}, ${x("p")}, ${x("q")}, ?3, ?3 FROM json_each(?2) j`,
+      )
+      .bind(gr!.id, json, user.id),
+    db
+      .prepare(
+        `UPDATE supplier_po_lines SET received_qty_milli = received_qty_milli + (SELECT ${x("q")} FROM json_each(?1) j WHERE ${x("l")} = supplier_po_lines.id), updated_at = ?2
+                WHERE id IN (SELECT ${x("l")} FROM json_each(?1) j)`,
+      )
+      .bind(json, now),
+    db
+      .prepare(
+        `UPDATE products SET stock_qty_milli = stock_qty_milli + (SELECT SUM(${x("q")}) FROM json_each(?1) j WHERE ${x("p")} = products.id), updated_at = ?2
+                WHERE id IN (SELECT ${x("p")} FROM json_each(?1) j)`,
+      )
+      .bind(json, now),
+    db
+      .prepare(
+        `INSERT INTO stock_movements (product_id, division_id, qty_milli, reason, doc_type, doc_id, movement_date, notes, created_by, updated_by)
+         SELECT ${x("p")}, ?2, ${x("q")}, 'supplier_po_receipt', 'supplier_po', ?3, ?4, ?5, ?6, ?6 FROM json_each(?1) j WHERE ${x("p")} IS NOT NULL`,
+      )
+      .bind(
+        json,
+        po.division_id,
+        id,
+        v.receiptDate,
+        `Received on supplier PO ${docLabel(po)}`,
+        user.id,
+      ),
+    db
+      .prepare(
+        `UPDATE supplier_purchase_orders SET receipt_status = CASE
+           WHEN NOT EXISTS (SELECT 1 FROM supplier_po_lines WHERE supplier_po_id = ?1 AND received_qty_milli < qty_milli) THEN 'received'
+           WHEN EXISTS (SELECT 1 FROM supplier_po_lines WHERE supplier_po_id = ?1 AND received_qty_milli > 0) THEN 'partially_received' ELSE 'not_received' END,
+           updated_at = ?2, updated_by = ?3 WHERE id = ?1`,
+      )
+      .bind(id, now, user.id),
+    auditStatement(db, {
+      userId: user.id,
+      divisionId: po.division_id,
+      entityType: "supplier_po",
+      entityId: id,
+      action: "update",
+      summary: `Goods received on ${v.receiptDate} (${rows.length} line(s))`,
+    }),
+  ]);
+  return c.json({ id: gr!.id }, 201);
 });

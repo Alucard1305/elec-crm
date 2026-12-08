@@ -270,6 +270,16 @@ export function ProjectRecordPage() {
           <DocRelatedList type="invoice" filter={{ projectId: p.id }} newHref={`/invoices/new?projectId=${p.id}`} />
           <DocRelatedList type="delivery_note" filter={{ projectId: p.id }} />
           <PaymentsRelated projectId={p.id} />
+          <DocRelatedList
+            type="rfq"
+            filter={{ projectId: p.id }}
+            newHref={`/rfqs/new?projectId=${p.id}`}
+          />
+          <DocRelatedList
+            type="supplier_po"
+            filter={{ projectId: p.id }}
+            newHref={`/supplier-pos/new?projectId=${p.id}`}
+          />
           <AttachmentsCard entityType="project" entityId={p.id} />
         </>
       }

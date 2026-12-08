@@ -21,7 +21,22 @@ import { PublicDocPage } from "@/pages/public-doc";
 import { SALES_DOCS } from "@shared/documents";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
 
-const BUILT = new Set(["home", "clients", "projects", "products", "suppliers", "admin", "estimates", "client_pos", "invoices", "delivery_notes", "payments", "banks"]);
+const BUILT = new Set([
+  "home",
+  "clients",
+  "projects",
+  "products",
+  "suppliers",
+  "admin",
+  "estimates",
+  "client_pos",
+  "invoices",
+  "delivery_notes",
+  "payments",
+  "banks",
+  "rfqs",
+  "supplier_pos",
+]);
 
 export function App() {
   // Secure document links open without logging in.
