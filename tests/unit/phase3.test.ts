@@ -6,6 +6,8 @@ import { documents } from "../../src/worker/routes/documents";
 import { approvals } from "../../src/worker/routes/approvals";
 import { money } from "../../src/worker/routes/money";
 import { expenses } from "../../src/worker/routes/expenses";
+import { amc } from "../../src/worker/routes/amc";
+import { addMonths, amcSchedule, periodLabel } from "../../src/shared/purchasing";
 import { DocError } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
 
@@ -43,6 +45,7 @@ export function setupPhase3(extra: (app: Hono<AppEnv>) => void = () => {}) {
   app.route("/", approvals);
   app.route("/", money);
   app.route("/", expenses);
+  app.route("/", amc);
   extra(app);
   app.onError((err, c) =>
     err instanceof DocError
@@ -352,5 +355,76 @@ describe("expenses", () => {
     await call("POST", `/expenses/${e.body.id}/action`, { action: "clear" });
     expect(balance(raw, 1)).toBe(-100000);
     expect((await call("POST", `/docs/supplier_po/${poId}/action`, { action: "cancel" })).status).toBe(409); // paid
+  });
+});
+
+describe("AMC schedule", () => {
+  it("adds months safely and spreads visits over each period", () => {
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonths("2026-11-15", 3)).toBe("2027-02-15");
+    expect(amcSchedule("2026-01-01", "2026-12-31", "quarterly", 1).map((v) => v.date)).toEqual(["2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01"]);
+    expect(amcSchedule("2026-01-01", "2026-12-31", "monthly", 1)).toHaveLength(12);
+    expect(amcSchedule("2026-01-01", "2026-12-31", "twice_yearly", 2)).toEqual([
+      { date: "2026-01-01", periodNo: 1 },
+      { date: "2026-04-01", periodNo: 1 },
+      { date: "2026-07-01", periodNo: 2 },
+      { date: "2026-10-01", periodNo: 2 },
+    ]);
+    expect(amcSchedule("2026-03-01", "2027-02-28", "yearly", 1)).toEqual([{ date: "2026-03-01", periodNo: 1 }]);
+    expect(amcSchedule("2026-03-01", "2026-01-01", "yearly", 1)).toEqual([]);
+    expect(periodLabel("2026-01-01", "quarterly", 2)).toBe("01-04-26 to 30-06-26");
+  });
+});
+
+describe("AMC contracts", () => {
+  const contract = { projectId: 1, startDate: "2026-01-01", endDate: "2026-12-31", visitFrequency: "quarterly", visitsPerPeriod: "1", billingBasis: "per_period", valuePerUnit: 250000, currency: "QAR", renewalReminderDays: "30" };
+
+  it("generates visits, invoices periods, keeps done visits when rescheduled and renews", async () => {
+    const { call, raw } = setupPhase3();
+    const a = await call("POST", "/amc", contract);
+    expect(a.status).toBe(201);
+    const id = a.body.id!;
+    const visits = () => raw.prepare("SELECT id, scheduled_date AS d, status, period_no AS p, invoice_id AS inv FROM amc_visits WHERE contract_id = ? ORDER BY scheduled_date").all(id) as { id: number; d: string; status: string; p: number; inv: number | null }[];
+    expect(visits().map((v) => v.d)).toEqual(["2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01"]);
+    const first = visits()[0]!;
+    expect((await call("POST", `/amc/${id}/visits/${first.id}`, { action: "done" })).status).toBe(400); // date needed
+    await call("POST", `/amc/${id}/visits/${first.id}`, { action: "done", doneDate: "2026-01-05", technician: "Ravi" });
+
+    // Invoice the first two quarters: one draft AMC invoice with two lines.
+    const inv = await call("POST", `/amc/${id}/invoice`, { periods: [1, 2] });
+    expect(inv.status).toBe(201);
+    expect(raw.prepare("SELECT type, amc_contract_id AS a, total, client_id AS c FROM invoices WHERE id = ?").get(inv.body.id!)).toEqual({ type: "amc", a: id, total: 500000, c: 1 });
+    expect(visits().filter((v) => v.inv).length).toBe(2);
+    expect((await call("POST", `/amc/${id}/invoice`, { periods: [2] })).status).toBe(409);
+
+    // Monthly from now on: done and invoiced visits stay, the rest is rebuilt.
+    await call("PUT", `/amc/${id}`, { ...contract, visitFrequency: "monthly" });
+    const after = visits();
+    expect(after.find((v) => v.id === first.id)?.status).toBe("done");
+    expect(after).toHaveLength(12);
+
+    // Cancelling the invoice frees the visits.
+    await call("POST", `/docs/invoice/${inv.body.id}/action`, { action: "cancel" });
+    expect(visits().filter((v) => v.inv).length).toBe(0);
+
+    // Renewal: next year, same terms; the old one is marked renewed.
+    const ren = await call("POST", `/amc/${id}/renew`);
+    expect(raw.prepare("SELECT start_date AS s, end_date AS e, status FROM amc_contracts WHERE id = ?").get(ren.body.id!)).toEqual({ s: "2027-01-01", e: "2027-12-31", status: "active" });
+    expect(raw.prepare("SELECT status FROM amc_contracts WHERE id = ?").get(id)).toEqual({ status: "renewed" });
+  });
+
+  it("invoices done visits on per-visit contracts and lists renewals due", async () => {
+    const { call, raw } = setupPhase3();
+    const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    const a = await call("POST", "/amc", { ...contract, billingBasis: "per_visit", startDate: addMonths(soon, -11), endDate: soon });
+    const id = a.body.id!;
+    const v = raw.prepare("SELECT id FROM amc_visits WHERE contract_id = ? ORDER BY scheduled_date").all(id) as { id: number }[];
+    expect((await call("POST", `/amc/${id}/invoice`, { visitIds: [v[0]!.id] })).status).toBe(409); // not done yet
+    await call("POST", `/amc/${id}/visits/${v[0]!.id}`, { action: "done", doneDate: addMonths(soon, -11) });
+    const inv = await call("POST", `/amc/${id}/invoice`, { visitIds: [v[0]!.id] });
+    expect(raw.prepare("SELECT total FROM invoices WHERE id = ?").get(inv.body.id!)).toEqual({ total: 250000 });
+    const rem = (await call("GET", "/amc/reminders")).body as { renewals: { id: number; daysLeft: number }[]; lateVisits: unknown[] };
+    expect(rem.renewals.map((r) => r.id)).toEqual([id]); // ends within 30 days of today
+    expect(rem.lateVisits.length).toBeGreaterThan(0);
   });
 });

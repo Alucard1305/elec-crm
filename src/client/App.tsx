@@ -18,6 +18,7 @@ import { ApprovalsPage } from "@/pages/approvals";
 import { PaymentEditorPage, PaymentRecordPage, PaymentsListPage } from "@/pages/payments";
 import { BankRecordPage, BanksPage } from "@/pages/banks";
 import { ExpenseEditorPage, ExpenseRecordPage, ExpensesListPage } from "@/pages/expenses";
+import { AmcListPage, AmcRecordPage } from "@/pages/amc";
 import { PublicDocPage } from "@/pages/public-doc";
 import { SALES_DOCS } from "@shared/documents";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
@@ -37,6 +38,8 @@ const BUILT = new Set([
   "banks",
   "rfqs",
   "supplier_pos",
+  "expenses",
+  "amc",
 ]);
 
 export function App() {
@@ -85,6 +88,8 @@ function SignedInApp() {
             <Route path="expenses/new" element={<ExpenseEditorPage key="new" />} />
             <Route path="expenses/:id" element={<ExpenseRecordPage />} />
             <Route path="expenses/:id/edit" element={<ExpenseEditorPage />} />
+            <Route path="amc" element={<AmcListPage />} />
+            <Route path="amc/:id" element={<AmcRecordPage />} />
             <Route path="banks" element={<BanksPage />} />
             <Route path="banks/:id" element={<BankRecordPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />

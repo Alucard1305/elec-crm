@@ -9,7 +9,7 @@ import { auditStatement } from "../lib/entity";
 export const attachmentsApi = new Hono<AppEnv>();
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment"] as const;
+const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc"] as const;
 const ALLOWED = /^(application\/pdf|image\/(png|jpeg|gif|webp|heic|heif)|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.ms-excel)|text\/(plain|csv))$/;
 
 const entityOf = (c: { req: { query: (k: string) => string | undefined } }) => {

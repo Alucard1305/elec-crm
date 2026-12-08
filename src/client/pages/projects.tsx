@@ -22,6 +22,7 @@ import { DocRelatedList } from "./documents";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { PaymentsRelated } from "./payments";
 import { ExpensesRelated } from "./expenses";
+import { AmcRelated } from "./amc";
 
 export interface ProjectListRow {
   id: number;
@@ -274,6 +275,7 @@ export function ProjectRecordPage() {
           <DocRelatedList type="rfq" filter={{ projectId: p.id }} newHref={`/rfqs/new?projectId=${p.id}`} />
           <DocRelatedList type="supplier_po" filter={{ projectId: p.id }} newHref={`/supplier-pos/new?projectId=${p.id}`} />
           <ExpensesRelated projectId={p.id} />
+          <AmcRelated projectId={p.id} projectLabel={`${p.code} - ${p.description}`} />
           <AttachmentsCard entityType="project" entityId={p.id} />
         </>
       }

@@ -20,6 +20,7 @@ import { email } from "./routes/email";
 import { attachmentsApi } from "./routes/attachments";
 import { money } from "./routes/money";
 import { expenses } from "./routes/expenses";
+import { amc } from "./routes/amc";
 import { DocError } from "./lib/documents";
 import { admin } from "./routes/admin";
 import { authPublic, account } from "./routes/auth";
@@ -67,6 +68,7 @@ app.route("/", email);
 app.route("/", attachmentsApi);
 app.route("/", money);
 app.route("/", expenses);
+app.route("/", amc);
 app.route("/admin", admin);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

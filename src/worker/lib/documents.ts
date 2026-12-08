@@ -525,7 +525,13 @@ export async function runAction(db: D1Database, type: SalesDocType, id: number, 
         db.prepare(`UPDATE ${cfg.table} SET status = 'cancelled', updated_at = ?1, updated_by = ?2 WHERE id = ?3`).bind(now, user.id, id),
         closeRequestsStatement(db, type, id),
       );
-      if (type === "invoice") stmts.push(db.prepare("UPDATE invoices SET balance = 0 WHERE id = ?1").bind(id));
+      if (type === "invoice") {
+        stmts.push(
+          db.prepare("UPDATE invoices SET balance = 0 WHERE id = ?1").bind(id),
+          // AMC visits on this invoice (any revision) can be invoiced again.
+          db.prepare("UPDATE amc_visits SET invoice_id = NULL, is_invoiced = 0 WHERE invoice_id IN (SELECT id FROM invoices WHERE revision_group_id = ?1)").bind(doc.revision_group_id ?? id),
+        );
+      }
       if (type === "delivery_note" && APPROVED_STATUSES.includes(doc.status)) stmts.push(...deliveryStockStatements(db, doc, "reverse", user.id));
       break;
     }
