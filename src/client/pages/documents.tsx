@@ -1230,7 +1230,7 @@ const splitAddresses = (s: string) =>
     .filter(Boolean);
 
 /** Send by email: recipients from the client's contacts, template text, secure link added on send. */
-function EmailDialog({ type, docId, onClose, onSent }: { type: SalesDocType; docId: number; onClose: () => void; onSent: () => void }) {
+export function EmailDialog({ type, docId, onClose, onSent }: { type: SalesDocType | "letter"; docId: number; onClose: () => void; onSent: () => void }) {
   const q = useQuery({ queryKey: ["email-draft", type, docId], queryFn: () => api<EmailDraft>(`/docs/${type}/${docId}/email-draft`), staleTime: 0 });
   const [to, setTo] = useState<string | null>(null);
   const [cc, setCc] = useState("");
@@ -1334,7 +1334,7 @@ function EmailDialog({ type, docId, onClose, onSent }: { type: SalesDocType; doc
   );
 }
 
-function PdfPreview({ url, fileName, shareable, type, docId, onClose }: { url: string; fileName: string; shareable: boolean; type: SalesDocType; docId: number; onClose: () => void }) {
+export function PdfPreview({ url, fileName, shareable, type, docId, onClose }: { url: string; fileName: string; shareable: boolean; type: SalesDocType | "letter"; docId: number; onClose: () => void }) {
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const share = async () => {

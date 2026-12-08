@@ -46,8 +46,9 @@ interface DocRow {
   currency: string;
   total: number | null;
   subject: string | null;
-  client_id: number;
+  client_id: number | null;
   contact_id: number | null;
+  party?: "client" | "supplier";
   client_name: string;
   contact_title: string | null;
   contact_name: string | null;
@@ -58,8 +59,36 @@ interface DocRow {
   division_email: string | null;
 }
 
+type EmailDocType = SalesDocType | "letter";
+const isEmailDocType = (t: string): t is EmailDocType => t === "letter" || isSalesDocType(t);
+
+/** Permission module, PDF title and the contacts table of the recipient. */
+function meta(type: EmailDocType, d: DocRow) {
+  if (type === "letter") return { module: "letters", title: "Letter", contactsTable: d.party === "supplier" ? "supplier_contacts" : "contacts", partyCol: d.party === "supplier" ? "supplier_id" : "client_id" };
+  const P = PARTY[SALES_DOCS[type].party];
+  return { module: SALES_DOCS[type].module, title: SALES_DOCS[type].pdfTitle, contactsTable: P.contactsTable, partyCol: P.col };
+}
+
+async function loadDoc(db: D1Database, type: EmailDocType, id: number) {
+  if (type === "letter") {
+    return db
+      .prepare(
+        `SELECT d.id, d.division_id, d.status, d.number, d.revision, d.currency, NULL AS total, d.subject, COALESCE(d.client_id, d.supplier_id) AS client_id, d.contact_id,
+                CASE WHEN d.supplier_id IS NOT NULL THEN 'supplier' ELSE 'client' END AS party,
+                COALESCE(c.name, s.name, '') AS client_name, COALESCE(ct.title, sct.title) AS contact_title, COALESCE(ct.name, sct.name) AS contact_name,
+                p.code AS project_code, p.description AS project_name, v.name AS division_name, v.legal_name, v.email AS division_email
+         FROM letters d LEFT JOIN clients c ON c.id = d.client_id LEFT JOIN suppliers s ON s.id = d.supplier_id
+         LEFT JOIN contacts ct ON ct.id = d.contact_id AND d.client_id IS NOT NULL LEFT JOIN supplier_contacts sct ON sct.id = d.contact_id AND d.supplier_id IS NOT NULL
+         LEFT JOIN projects p ON p.id = d.project_id JOIN divisions v ON v.id = d.division_id WHERE d.id = ?1`,
+      )
+      .bind(id)
+      .first<DocRow>();
+  }
+  return loadSalesDoc(db, type, id);
+}
+
 /** client_id / contact_id / client_name hold the supplier for RFQs and supplier POs. */
-async function loadDoc(db: D1Database, type: SalesDocType, id: number) {
+async function loadSalesDoc(db: D1Database, type: SalesDocType, id: number) {
   const P = PARTY[SALES_DOCS[type].party];
   return db
     .prepare(
@@ -82,8 +111,8 @@ async function senderFor(db: D1Database, divisionId: number, fallback: string | 
   return s ?? (fallback ? { id: null, address: fallback, displayName: "" } : null);
 }
 
-function vars(type: SalesDocType, d: DocRow, senderName: string) {
-  const cfg = SALES_DOCS[type];
+function vars(type: EmailDocType, d: DocRow, senderName: string) {
+  const cfg = { pdfTitle: meta(type, d).title };
   const number = `${d.number ?? ""}${d.revision ? ` REV. ${d.revision}` : ""}`;
   return {
     title: cfg.pdfTitle,
@@ -91,7 +120,7 @@ function vars(type: SalesDocType, d: DocRow, senderName: string) {
     number,
     client: d.client_name,
     contact: d.contact_name ? `${d.contact_title ?? ""} ${d.contact_name}`.trim() : "Sir/Madam",
-    project: d.subject || (d.project_code ? `${d.project_code} ${d.project_name ?? ""}`.trim() : d.client_name),
+    project: d.subject || (d.project_code ? `${d.project_code} ${d.project_name ?? ""}`.trim() : d.client_name || d.legal_name),
     total: d.total !== null ? formatMoney(d.total) : "",
     currency: d.currency,
     sender: senderName,
@@ -102,18 +131,19 @@ function vars(type: SalesDocType, d: DocRow, senderName: string) {
 
 email.get("/docs/:type/:id{[0-9]+}/email-draft", async (c) => {
   const type = c.req.param("type");
-  if (!isSalesDocType(type)) return c.json({ error: "Unknown document." }, 404);
+  if (!isEmailDocType(type)) return c.json({ error: "Unknown document." }, 404);
   const user = c.get("user");
   const db = c.env.DB;
   const d = await loadDoc(db, type, Number(c.req.param("id")));
   if (!d) return c.json({ error: "Document not found." }, 404);
-  if (!canViewModule(user, SALES_DOCS[type].module, d.division_id)) return c.json({ error: "You do not have access to this division." }, 403);
+  const m = meta(type, d);
+  if (!canViewModule(user, m.module, d.division_id)) return c.json({ error: "You do not have access to this division." }, 403);
   const [contacts, tpl, sender] = await Promise.all([
     db
       .prepare(
-        `SELECT id, title, name, email, is_primary AS isPrimary FROM ${PARTY[SALES_DOCS[type].party].contactsTable} WHERE ${PARTY[SALES_DOCS[type].party].col} = ?1 AND status = 'active' AND email IS NOT NULL AND email <> '' ORDER BY is_primary DESC, name`,
+        `SELECT id, title, name, email, is_primary AS isPrimary FROM ${m.contactsTable} WHERE ${m.partyCol} = ?1 AND status = 'active' AND email IS NOT NULL AND email <> '' ORDER BY is_primary DESC, name`,
       )
-      .bind(d.client_id)
+      .bind(d.client_id ?? 0)
       .all<{
         id: number;
         title: string | null;
@@ -151,7 +181,7 @@ const addresses = z
 
 email.post("/docs/:type/:id{[0-9]+}/email", async (c) => {
   const type = c.req.param("type");
-  if (!isSalesDocType(type)) return c.json({ error: "Unknown document." }, 404);
+  if (!isEmailDocType(type)) return c.json({ error: "Unknown document." }, 404);
   const b = z
     .object({ to: addresses.min(1, "Add at least one recipient"), cc: addresses.default([]), subject: z.string().trim().min(1, "Write a subject").max(300), body: z.string().max(20000) })
     .safeParse(await c.req.json().catch(() => null));
@@ -160,7 +190,7 @@ email.post("/docs/:type/:id{[0-9]+}/email", async (c) => {
   const db = c.env.DB;
   const d = await loadDoc(db, type, Number(c.req.param("id")));
   if (!d) return c.json({ error: "Document not found." }, 404);
-  if (!canViewModule(user, SALES_DOCS[type].module, d.division_id)) return c.json({ error: "You do not have access to this division." }, 403);
+  if (!canViewModule(user, meta(type, d).module, d.division_id)) return c.json({ error: "You do not have access to this division." }, 403);
   if (!APPROVED_STATUSES.includes(d.status)) return c.json({ error: "Only approved documents can be emailed." }, 409);
 
   const token = newToken();

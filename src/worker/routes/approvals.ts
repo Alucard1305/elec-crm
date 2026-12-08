@@ -32,6 +32,20 @@ approvals.get("/approvals", async (c) => {
      JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
      WHERE d.status = 'submitted' ${divFilter}`,
   );
+  parts.push(
+    `SELECT 'salary_run' AS docType, d.id, d.number, 0 AS revision, d.month || '-01' AS docDate, 'QAR' AS currency, d.total_net AS total, d.submitted_at AS submittedAt,
+            u.name AS submittedBy, NULL AS clientCode, 'Salaries ' || d.month AS clientName, NULL AS projectCode, NULL AS projectName, dv.name AS divisionName
+     FROM salary_runs d JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
+     WHERE d.status = 'submitted' ${divFilter}`,
+  );
+  parts.push(
+    `SELECT 'letter' AS docType, d.id, d.number, d.revision, d.doc_date AS docDate, NULL AS currency, NULL AS total, d.submitted_at AS submittedAt,
+            u.name AS submittedBy, COALESCE(c.code, s.code) AS clientCode, COALESCE(d.subject, '') || COALESCE(' · ' || c.name, ' · ' || s.name, '') AS clientName,
+            p.code AS projectCode, p.description AS projectName, dv.name AS divisionName
+     FROM letters d LEFT JOIN clients c ON c.id = d.client_id LEFT JOIN suppliers s ON s.id = d.supplier_id LEFT JOIN projects p ON p.id = d.project_id
+     JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
+     WHERE d.status = 'submitted' ${divFilter}`,
+  );
   // One statement per table: D1 allows at most 5 terms in a compound SELECT.
   const db = c.env.DB;
   const out = await db.batch(parts.map((sql) => db.prepare(`${sql} LIMIT 200`)));

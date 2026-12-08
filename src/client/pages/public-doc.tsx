@@ -13,8 +13,14 @@ export function PublicDocPage({ token }: { token: string }) {
         const res = await fetch(`/api/public/doc/${encodeURIComponent(token)}`);
         const body = await res.json();
         if (!res.ok) throw new Error(body?.error ?? "This link is not valid.");
+        const payload = body as DocPayload & { type: SalesDocType | "letter"; division: Division };
+        if (payload.type === "letter") {
+          const { renderLetter, letterFileName } = await import("@/pdf/letter");
+          url = URL.createObjectURL(await renderLetter(payload.doc, payload.division));
+          setState({ url, fileName: letterFileName(payload.doc), division: payload.division });
+          return;
+        }
         const { renderPdf, pdfFileName } = await import("@/pdf/open");
-        const payload = body as DocPayload & { type: SalesDocType; division: Division };
         const blob = await renderPdf(payload.type, payload, payload.division);
         url = URL.createObjectURL(blob);
         setState({ url, fileName: pdfFileName(payload.type, payload.doc), division: payload.division });

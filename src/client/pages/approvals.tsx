@@ -17,20 +17,26 @@ interface PendingRow {
   number: string | null;
   revision: number;
   docDate: string;
-  currency: string;
-  total: number;
+  currency: string | null;
+  total: number | null;
   submittedAt: number | null;
   submittedBy: string | null;
-  clientCode: string;
+  clientCode: string | null;
   clientName: string;
   projectCode: string | null;
   projectName: string | null;
   divisionName: string;
 }
 
-const typeLabel = (t: string) => (isSalesDocType(t) ? SALES_DOCS[t].label : t === "payment" ? "Payment" : t === "expense" ? "Expense" : t);
-const hrefOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `${SALES_DOCS[r.docType].path}/${r.id}` : `/${r.docType}s/${r.id}`);
-const apiOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `/docs/${r.docType}/${r.id}/action` : `/${r.docType}s/${r.id}/action`);
+const OTHER: Record<string, { label: string; path: string }> = {
+  payment: { label: "Payment", path: "/payments" },
+  expense: { label: "Expense", path: "/expenses" },
+  salary_run: { label: "Salaries", path: "/salary-runs" },
+  letter: { label: "Letter", path: "/letters" },
+};
+const typeLabel = (t: string) => (isSalesDocType(t) ? SALES_DOCS[t].label : (OTHER[t]?.label ?? t));
+const hrefOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `${SALES_DOCS[r.docType].path}/${r.id}` : `${OTHER[r.docType]?.path ?? `/${r.docType}s`}/${r.id}`);
+const apiOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `/docs/${r.docType}/${r.id}/action` : `${OTHER[r.docType]?.path ?? `/${r.docType}s`}/${r.id}/action`);
 
 /** One card per document: big Yes / No buttons, usable on a phone (SPEC §5). */
 function PendingCard({ r, onDone }: { r: PendingRow; onDone: () => void }) {
@@ -57,7 +63,8 @@ function PendingCard({ r, onDone }: { r: PendingRow; onDone: () => void }) {
             {typeLabel(r.docType)} {docLabel(r)}
           </Link>
           <p className="truncate">
-            {r.clientCode} · {r.clientName}
+            {r.clientCode ? `${r.clientCode} · ` : ""}
+            {r.clientName}
           </p>
           <p className="truncate text-sm text-muted">
             {r.projectCode ? `${r.projectCode} - ${r.projectName} · ` : ""}
@@ -67,9 +74,11 @@ function PendingCard({ r, onDone }: { r: PendingRow; onDone: () => void }) {
             Submitted by {r.submittedBy ?? "—"} {r.submittedAt ? `· ${formatAppDateTime(r.submittedAt)}` : ""}
           </p>
         </div>
-        <p className="text-lg font-semibold whitespace-nowrap tabular-nums">
-          {r.currency} {formatMoney(r.total)}
-        </p>
+        {r.total !== null && (
+          <p className="text-lg font-semibold whitespace-nowrap tabular-nums">
+            {r.currency} {formatMoney(r.total)}
+          </p>
+        )}
       </div>
       {rejecting ? (
         <div className="mt-2 space-y-2">

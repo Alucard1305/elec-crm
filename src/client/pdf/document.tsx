@@ -271,7 +271,11 @@ function Bottom({ d }: { d: PdfData }) {
 }
 
 function Footer({ d }: { d: PdfData }) {
-  const div = d.division;
+  return <DivisionFooter div={d.division} />;
+}
+
+/** Activity line, legal name band and certification logo, on every page (also used by letters). */
+export function DivisionFooter({ div }: { div: PdfDivision }) {
   const contact = [
     [div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "),
     div.poBox && `PO Box ${div.poBox}`,
@@ -297,7 +301,7 @@ function Footer({ d }: { d: PdfData }) {
 }
 
 /** Black or white text, whichever reads better on the band color. */
-function readable(hex: string): string {
+export function readable(hex: string): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);
   if (!m) return INK;
   const n = parseInt(m[1]!, 16);

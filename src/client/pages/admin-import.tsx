@@ -105,7 +105,12 @@ function downloadReport(fileName: string, results: RowResult[]) {
 export function ImportPage() {
   const { user } = useSession();
   const qc = useQueryClient();
-  const [target, setTarget] = useState<ImportTarget>("clients");
+  const [target, setTarget] = useState<ImportTarget>(() => {
+    const t = new URLSearchParams(window.location.search).get("target");
+    return t && t in IMPORT_TARGETS ? (t as ImportTarget) : "clients";
+  });
+  /** Attendance sheets are usually one month per file without a month column. */
+  const [sheetMonth, setSheetMonth] = useState("");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [hasHeader, setHasHeader] = useState(true);
   const [mapping, setMapping] = useState<Record<number, string>>({});
@@ -163,10 +168,17 @@ export function ImportPage() {
     }
   };
 
-  const built = () => dataRows.map((cells, i) => ({ line: i + firstLine, ...buildRow(cells, mapping, def.fields) })).filter((r) => Object.keys(r.data).length > 0 || r.errors.length > 0);
+  const built = () =>
+    dataRows
+      .map((cells, i) => {
+        const r = { line: i + firstLine, ...buildRow(cells, mapping, def.fields) };
+        if (target === "attendance" && sheetMonth && Object.keys(r.data).length && !r.data.month) r.data.month = sheetMonth;
+        return r;
+      })
+      .filter((r) => Object.keys(r.data).length > 0 || r.errors.length > 0);
 
   // Required fields with a default (country = Qatar…) and auto-numbered codes can be left out.
-  const missingRequired = def.fields.filter((f) => f.required && f.default === undefined && !Object.values(mapping).includes(f.key) && !(f.key === "code" && (target === "clients" || target === "suppliers")));
+  const missingRequired = def.fields.filter((f) => f.required && f.default === undefined && !Object.values(mapping).includes(f.key) && !(f.key === "code" && (target === "clients" || target === "suppliers")) && !(f.key === "month" && target === "attendance" && sheetMonth));
 
   /** Runs every row through the API in chunks. Dry run = check only. */
   const run = async (dryRun: boolean) => {
@@ -262,7 +274,7 @@ export function ImportPage() {
           </p>
           <h1 className="text-xl font-semibold">Import from FileMaker or Excel</h1>
           <p className="mt-1 max-w-3xl text-muted">
-            In FileMaker choose <b>File › Export Records</b>, type <b>Excel Workbooks (.xlsx)</b>, and tick <b>Use field names as column names</b>. CSV works too. Import in this order: clients, contacts, suppliers, products, projects, past invoices, past payments.
+            In FileMaker choose <b>File › Export Records</b>, type <b>Excel Workbooks (.xlsx)</b>, and tick <b>Use field names as column names</b>. CSV works too. Import in this order: clients, contacts, suppliers, products, projects, past invoices, past payments; employees before attendance.
           </p>
         </div>
         <Steps step={step} />
@@ -284,6 +296,13 @@ export function ImportPage() {
             ))}
           </div>
           <p className="text-muted">{def.help}</p>
+          {target === "attendance" && (
+            <label className="flex max-w-xs flex-col gap-1">
+              <span className="font-medium">Month of this sheet</span>
+              <Input type="month" value={sheetMonth} onChange={(e) => setSheetMonth(e.target.value)} data-testid="import-month" />
+              <span className="text-xs text-muted">Used for rows without a month column.</span>
+            </label>
+          )}
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded border-2 border-dashed border-line p-8 text-center hover:bg-hover">
             <Upload className="size-6 text-muted" />
             <span className="font-medium">Choose the {def.label.toLowerCase()} file</span>

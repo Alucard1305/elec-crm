@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { people } from "../../src/worker/routes/people";
 import { importApi } from "../../src/worker/routes/import";
+import { letters } from "../../src/worker/routes/letters";
 import { calculateSalary, parseMonth, sanitizeLetterHtml } from "../../src/shared/people";
 import { setupPhase3 } from "./phase3.test";
 
@@ -56,6 +57,7 @@ function setup() {
   const s = setupPhase3((app) => {
     app.route("/", people);
     app.route("/admin/import", importApi);
+    app.route("/", letters);
   });
   s.raw.exec(`
     INSERT INTO employees (id, division_id, employee_number, name, basic_salary, housing_allowance, iban) VALUES
@@ -130,5 +132,43 @@ describe("salary run", () => {
     });
     expect((r.body.results as { status: string }[]).map((x) => x.status)).toEqual(["new", "error"]);
     expect(raw.prepare("SELECT division_id FROM employees WHERE employee_number = '1003'").get()).toEqual({ division_id: 2 });
+  });
+});
+
+describe("letters", () => {
+  it("writes, approves, numbers and revises a letter, keeping the number", async () => {
+    const { call, raw } = setup();
+    const bad = await call("POST", "/letters", { divisionId: 2, docDate: "2026-12-08", subject: "Both", body: "<p>x</p>", clientId: 1, supplierId: 1 });
+    expect(bad.status).toBe(400);
+
+    const created = await call("POST", "/letters", {
+      divisionId: 2,
+      docDate: "2026-12-08",
+      subject: "Handover",
+      body: '<p onclick="x()">Dear <b>Sir</b></p><script>alert(1)</script>',
+      clientId: 1,
+      projectId: 1,
+    });
+    expect(created.status).toBe(201);
+    const id = created.body.id!;
+    expect((raw.prepare("SELECT body FROM letters WHERE id = ?").get(id) as { body: string }).body).toBe("<p>Dear <b>Sir</b></p>");
+
+    expect((await call("POST", `/letters/${id}/action`, { action: "approve_now" })).status).toBe(200);
+    const first = raw.prepare("SELECT number, status FROM letters WHERE id = ?").get(id) as { number: string; status: string };
+    expect(first).toEqual({ number: "26-001", status: "approved" });
+    expect((await call("PUT", `/letters/${id}`, { divisionId: 2, docDate: "2026-12-08", subject: "Changed", body: "<p>y</p>" })).status).toBe(409);
+
+    const rev = await call("POST", `/letters/${id}/action`, { action: "revise" });
+    expect(rev.status).toBe(200);
+    const revId = rev.body.id!;
+    expect(revId).not.toBe(id);
+    const r = raw.prepare("SELECT number, revision, status, is_latest_revision FROM letters WHERE id = ?").get(revId);
+    expect(r).toEqual({ number: "26-001", revision: 1, status: "draft", is_latest_revision: 1 });
+    expect((raw.prepare("SELECT is_latest_revision FROM letters WHERE id = ?").get(id) as { is_latest_revision: number }).is_latest_revision).toBe(0);
+    // Only the latest revision can be revised again.
+    expect((await call("POST", `/letters/${id}/action`, { action: "revise" })).status).toBeGreaterThanOrEqual(400);
+
+    const list = await call("GET", "/letters");
+    expect((list.body.rows as { id: number }[]).map((x) => x.id)).toEqual([revId]);
   });
 });
