@@ -532,7 +532,7 @@ export function AmcRelated({ projectId, projectLabel }: { projectId: number; pro
 
 interface Reminders {
   renewals: { id: number; endDate: string; projectCode: string; projectName: string; clientName: string; daysLeft: number }[];
-  lateVisits: { id: number; contractId: number; scheduledDate: string; projectCode: string; projectName: string; clientName: string }[];
+  lateVisits: { contractId: number; scheduledDate: string; lateCount: number; projectCode: string; projectName: string; clientName: string }[];
 }
 
 /** Home dashboard: AMC contracts to renew and visits that are late. Hidden when there is nothing to do. */
@@ -568,13 +568,15 @@ export function AmcRemindersCard() {
           </li>
         ))}
         {r.lateVisits.map((x) => (
-          <li key={`v${x.id}`}>
+          <li key={`v${x.contractId}`}>
             <Link to={`/amc/${x.contractId}`} className="flex items-center gap-3 py-2 hover:underline">
               <CalendarClock className="size-4 shrink-0 text-muted" />
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium text-info">{x.projectCode}</span> · {x.clientName}
               </span>
-              <span className="text-sm text-danger">Visit late since {formatAppDate(x.scheduledDate)}</span>
+              <span className="text-sm text-danger">
+                {x.lateCount === 1 ? "1 visit late" : `${x.lateCount} visits late`} since {formatAppDate(x.scheduledDate)}
+              </span>
             </Link>
           </li>
         ))}

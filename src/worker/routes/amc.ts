@@ -116,10 +116,10 @@ amc.get("/amc/reminders", async (c) => {
        ORDER BY a.end_date LIMIT 20`,
     ).bind(divisionId, today),
     c.env.DB.prepare(
-      `SELECT v.id, v.contract_id AS contractId, v.scheduled_date AS scheduledDate, pr.code AS projectCode, pr.description AS projectName, cl.name AS clientName
+      `SELECT a.id AS contractId, MIN(v.scheduled_date) AS scheduledDate, COUNT(*) AS lateCount, pr.code AS projectCode, pr.description AS projectName, cl.name AS clientName
        FROM amc_visits v JOIN amc_contracts a ON a.id = v.contract_id JOIN projects pr ON pr.id = a.project_id JOIN clients cl ON cl.id = pr.client_id
        WHERE v.status = 'scheduled' AND v.scheduled_date < ?2 AND a.status = 'active' AND (?1 IS NULL OR a.division_id = ?1)
-       ORDER BY v.scheduled_date LIMIT 20`,
+       GROUP BY a.id ORDER BY MIN(v.scheduled_date) LIMIT 20`,
     ).bind(divisionId, today),
   ]);
   return c.json({ renewals: renewals?.results ?? [], lateVisits: late?.results ?? [] });
