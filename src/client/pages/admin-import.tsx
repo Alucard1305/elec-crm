@@ -20,7 +20,7 @@ interface Sheet {
 }
 type RowResult = { line: number; status: "new" | "updated" | "unchanged" | "skipped" | "error"; message?: string; warning?: string };
 
-const LIST_PATH: Record<ImportTarget, string> = { clients: "/clients", contacts: "/clients", suppliers: "/suppliers", products: "/products", projects: "/projects", invoices: "/invoices", payments: "/payments" };
+const LIST_PATH: Record<ImportTarget, string> = { clients: "/clients", contacts: "/clients", suppliers: "/suppliers", products: "/products", projects: "/projects", invoices: "/invoices", payments: "/payments", employees: "/employees", attendance: "/employees/attendance" };
 
 /** Reads .xlsx with read-excel-file and .csv/.tab/.txt with Papa Parse (both loaded only when needed). */
 async function readFile(file: File): Promise<Cell[][]> {
@@ -173,7 +173,7 @@ export function ImportPage() {
     const rows = built();
     const local: RowResult[] = [];
     const send: { line: number; data: Record<string, string | number | boolean | null> }[] = [];
-    const keyField = target === "contacts" ? null : target === "projects" ? "projectCode" : target === "invoices" || target === "payments" ? "number" : "code";
+    const keyField = target === "contacts" ? null : target === "projects" ? "projectCode" : target === "invoices" || target === "payments" ? "number" : target === "employees" || target === "attendance" ? "employeeNumber" : "code";
     const seen = new Map<string, number>();
     for (const r of rows) {
       if (r.errors.length) {
@@ -182,7 +182,12 @@ export function ImportPage() {
       }
       const rawKey = keyField ? r.data[keyField] : null;
       // Invoice and receipt numbers repeat across divisions.
-      const key = rawKey !== null && rawKey !== undefined && (target === "invoices" || target === "payments") ? `${String(r.data.division ?? "").toLowerCase()}|${rawKey}` : rawKey;
+      const key =
+        rawKey !== null && rawKey !== undefined && (target === "invoices" || target === "payments")
+          ? `${String(r.data.division ?? "").toLowerCase()}|${rawKey}`
+          : rawKey !== null && rawKey !== undefined && target === "attendance"
+            ? `${rawKey}|${String(r.data.month ?? "")}`
+            : rawKey;
       if (key !== null && key !== undefined) {
         const k = String(key).toLowerCase();
         if (seen.has(k)) {

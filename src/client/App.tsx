@@ -20,6 +20,7 @@ import { BankRecordPage, BanksPage } from "@/pages/banks";
 import { ExpenseEditorPage, ExpenseRecordPage, ExpensesListPage } from "@/pages/expenses";
 import { AmcListPage, AmcRecordPage } from "@/pages/amc";
 import { ProfitReportPage } from "@/pages/reports";
+import { AttendancePage, EmployeeRecordPage, EmployeesListPage, SalaryRunRecordPage, SalaryRunsListPage } from "@/pages/people";
 import { PublicDocPage } from "@/pages/public-doc";
 import { SALES_DOCS } from "@shared/documents";
 import { ComingSoonPage, GateScreen, NotFoundPage } from "@/pages/misc";
@@ -42,6 +43,7 @@ const BUILT = new Set([
   "expenses",
   "amc",
   "reports",
+  "employees",
 ]);
 
 export function App() {
@@ -93,6 +95,11 @@ function SignedInApp() {
             <Route path="amc" element={<AmcListPage />} />
             <Route path="amc/:id" element={<AmcRecordPage />} />
             <Route path="reports" element={<ProfitReportPage />} />
+            <Route path="employees" element={<EmployeesListPage />} />
+            <Route path="employees/attendance" element={<AttendancePage />} />
+            <Route path="employees/:id" element={<EmployeeRecordPage />} />
+            <Route path="salary-runs" element={<SalaryRunsListPage />} />
+            <Route path="salary-runs/:id" element={<SalaryRunRecordPage />} />
             <Route path="banks" element={<BanksPage />} />
             <Route path="banks/:id" element={<BankRecordPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />

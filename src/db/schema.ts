@@ -959,6 +959,8 @@ export const attendance = sqliteTable(
     daysWorked: integer("days_worked").notNull().default(0),
     /** Hours × 100 (two decimals). */
     overtimeHoursCenti: integer("overtime_hours_centi").notNull().default(0),
+    /** Overtime on Fridays / public holidays, hours × 100. */
+    overtimeHolidayHoursCenti: integer("overtime_holiday_hours_centi").notNull().default(0),
     absenceDays: integer("absence_days").notNull().default(0),
     leaveDays: integer("leave_days").notNull().default(0),
     importBatch: text("import_batch"),
@@ -1012,10 +1014,19 @@ export const salaryRunLines = sqliteTable(
     deductions: integer("deductions").notNull().default(0),
     net: integer("net").notNull().default(0),
     daysWorked: integer("days_worked").notNull().default(0),
+    absenceDays: integer("absence_days").notNull().default(0),
+    overtimeHoursCenti: integer("overtime_hours_centi").notNull().default(0),
+    overtimeHolidayHoursCenti: integer("overtime_holiday_hours_centi").notNull().default(0),
+    /** false = no attendance imported for the month: full pay, no overtime. */
+    hasAttendance: integer("has_attendance", { mode: "boolean" }).notNull().default(false),
     notes: text("notes"),
     ...audit(),
   },
-  (t) => [index("salary_lines_run_idx").on(t.salaryRunId), index("salary_lines_employee_idx").on(t.employeeId)],
+  (t) => [
+    index("salary_lines_run_idx").on(t.salaryRunId),
+    index("salary_lines_employee_idx").on(t.employeeId),
+    uniqueIndex("salary_lines_run_employee_uq").on(t.salaryRunId, t.employeeId),
+  ],
 );
 
 // ---------------------------------------------------------------------------
@@ -1200,6 +1211,7 @@ export const auditLog = sqliteTable(
     index("audit_user_idx").on(t.userId),
     index("audit_division_idx").on(t.divisionId),
     index("audit_at_idx").on(t.at),
+    index("audit_action_idx").on(t.action),
   ],
 );
 

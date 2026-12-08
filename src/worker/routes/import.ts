@@ -7,6 +7,8 @@ import { importInvoices, importPayments } from "./import-money";
 import { todayInQatar } from "../../shared/format";
 import { auditStatement, columnsFor, diff, firstIssue, insertStatement, schemaFor } from "../lib/entity";
 import { insertProjectStatement } from "./projects";
+import { EMPLOYEE_FIELDS, parseMonth } from "../../shared/people";
+import { lockedRun } from "./people";
 
 /**
  * Import wizard API (SPEC §10), under /admin (Super Admin only). The browser parses the file and sends
@@ -33,7 +35,17 @@ const schemas = {
   suppliers: schemaFor(SUPPLIER_FIELDS),
   products: schemaFor(PRODUCT_FIELDS),
   projects: schemaFor(PROJECT_FIELDS),
+  employees: schemaFor(EMPLOYEE_FIELDS),
 };
+
+type DivRow = { id: number; slug: string; name: string; legalName: string };
+/** Division by slug, short name or legal name ("EQ Technical", "eq-technical", "Carlen"). */
+function divisionFinder(divRows: DivRow[]) {
+  return (ref: string) => {
+    const n = normalizeHeader(ref);
+    return divRows.find((d) => [d.slug, d.name, d.legalName].some((x) => normalizeHeader(x) === n)) ?? divRows.find((d) => normalizeHeader(d.name).includes(n) || n.includes(normalizeHeader(d.name)));
+  };
+}
 
 /** Stored row (snake_case) → field keys, so an update can merge the file's columns over what is stored. */
 function fromDb(fields: FieldDef[], row: Record<string, unknown>): Data {
@@ -74,7 +86,7 @@ function updateStatements(db: D1Database, o: { table: string; entityType: string
 
 const inList = (n: number, start = 1) => Array.from({ length: n }, (_, i) => `?${i + start}`).join(", ");
 
-importApi.post("/:target{clients|contacts|suppliers|products|projects|invoices|payments}", async (c) => {
+importApi.post("/:target{clients|contacts|suppliers|products|projects|invoices|payments|employees|attendance}", async (c) => {
   const target = c.req.param("target") as ImportTarget;
   const parsed = chunkBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
@@ -234,6 +246,99 @@ importApi.post("/:target{clients|contacts|suppliers|products|projects|invoices|p
         ok(line, "new", warning);
       }
     }
+  } else if (target === "employees") {
+    const nums = rows.map((r) => r.data.employeeNumber).filter((v): v is string => typeof v === "string");
+    const [existing, divs] = await db.batch([
+      db.prepare(`SELECT * FROM employees WHERE employee_number IN (${inList(nums.length || 1)})`).bind(...(nums.length ? nums : [""])),
+      db.prepare("SELECT id, slug, name, legal_name AS legalName FROM divisions"),
+    ]);
+    const byNum = new Map(((existing?.results ?? []) as Record<string, unknown>[]).map((r) => [String(r.employee_number), r]));
+    const divRows = (divs?.results ?? []) as DivRow[];
+    const findDivision = divisionFinder(divRows);
+    for (const { line, data } of rows) {
+      const { division, ...rest } = data;
+      const old = byNum.get(String(rest.employeeNumber ?? ""));
+      if (old && mode === "skip") {
+        ok(line, "skipped");
+        continue;
+      }
+      const div = division ? findDivision(String(division)) : undefined;
+      if (!div) {
+        fail(line, division ? `Unknown division "${division}". Use one of: ${divRows.map((d) => d.name).join(", ")}.` : "Division is empty.");
+        continue;
+      }
+      const merged: Data = old ? { ...fromDb(EMPLOYEE_FIELDS, old), ...rest, divisionId: div.id } : { ...defaults(EMPLOYEE_FIELDS), ...rest, divisionId: div.id };
+      const v = schemas.employees.safeParse(merged);
+      if (!v.success) {
+        fail(line, firstIssue(v.error));
+        continue;
+      }
+      const clean = v.data as Data;
+      if (old) {
+        const st = updateStatements(db, { table: "employees", entityType: "employee", id: Number(old.id), fields: EMPLOYEE_FIELDS, old, data: clean, userId, fileName });
+        writes.push(...st);
+        ok(line, st.length ? "updated" : "unchanged");
+      } else {
+        const { cols, values } = columnsFor(EMPLOYEE_FIELDS, clean);
+        writes.push(insertStatement(db, "employees", cols, values, userId), auditNew(db, userId, "employee", `Imported from ${fileName}`, div.id));
+        byNum.set(String(clean.employeeNumber), { id: -1 });
+        ok(line, "new");
+      }
+    }
+  } else if (target === "attendance") {
+    const nums = [...new Set(rows.map((r) => String(r.data.employeeNumber ?? "")).filter(Boolean))];
+    const emps = nums.length ? ((await db.prepare(`SELECT id, employee_number AS num, division_id AS divisionId FROM employees WHERE employee_number IN (${inList(nums.length)})`).bind(...nums).all()).results as { id: number; num: string; divisionId: number }[]) : [];
+    const byNum = new Map(emps.map((e) => [e.num, e]));
+    const ids = emps.map((e) => e.id);
+    const existing = ids.length ? ((await db.prepare(`SELECT employee_id AS e, month FROM attendance WHERE employee_id IN (${inList(ids.length)})`).bind(...ids).all()).results as { e: number; month: string }[]) : [];
+    const have = new Set(existing.map((x) => `${x.e}|${x.month}`));
+    const locks = new Map<string, boolean>();
+    for (const { line, data } of rows) {
+      const emp = byNum.get(String(data.employeeNumber ?? ""));
+      if (!emp) {
+        fail(line, data.employeeNumber ? `No employee with number ${data.employeeNumber}. Import employees first.` : "Employee number is empty.");
+        continue;
+      }
+      const month = parseMonth(data.month);
+      if (!month) {
+        fail(line, `Month "${data.month ?? ""}" is not valid: use e.g. 11/2026 or Nov 2026.`);
+        continue;
+      }
+      const days = ["daysWorked", "absenceDays", "leaveDays"].map((k) => Number(data[k] ?? 0));
+      if (days.some((d) => d % 1000 !== 0 || d < 0 || d > 31000)) {
+        fail(line, "Days must be whole numbers between 0 and 31.");
+        continue;
+      }
+      const ot = Number(data.overtimeHours ?? 0);
+      const otH = Number(data.overtimeHolidayHours ?? 0);
+      if (ot < 0 || otH < 0 || ot > 50000 || otH > 50000) {
+        fail(line, "Overtime hours must be between 0 and 500.");
+        continue;
+      }
+      const lockKey = `${emp.divisionId}|${month}`;
+      if (!locks.has(lockKey)) locks.set(lockKey, !!(await lockedRun(db, emp.divisionId, month)));
+      if (locks.get(lockKey)) {
+        fail(line, `The salary run for ${month} is submitted or approved: recall or cancel it first.`);
+        continue;
+      }
+      const key = `${emp.id}|${month}`;
+      if (have.has(key) && mode === "skip") {
+        ok(line, "skipped");
+        continue;
+      }
+      writes.push(
+        db
+          .prepare(
+            `INSERT INTO attendance (division_id, employee_id, month, days_worked, overtime_hours_centi, overtime_holiday_hours_centi, absence_days, leave_days, import_batch, created_by, updated_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
+             ON CONFLICT (employee_id, month) DO UPDATE SET division_id = ?1, days_worked = ?4, overtime_hours_centi = ?5, overtime_holiday_hours_centi = ?6,
+               absence_days = ?7, leave_days = ?8, import_batch = ?9, updated_by = ?10, updated_at = (unixepoch() * 1000)`,
+          )
+          .bind(emp.divisionId, emp.id, month, days[0]! / 1000, ot, otH, days[1]! / 1000, days[2]! / 1000, String(batchId ?? ""), userId),
+      );
+      ok(line, have.has(key) ? "updated" : "new");
+      have.add(key);
+    }
   } else if (target === "invoices") {
     await importInvoices(db, rows, mode, userId, fileName, batchId ?? 0, results, writes);
   } else if (target === "payments") {
@@ -251,11 +356,8 @@ importApi.post("/:target{clients|contacts|suppliers|products|projects|invoices|p
     const projRows = ids.length ? ((await db.prepare(`SELECT * FROM projects WHERE client_id IN (${inList(ids.length)})`).bind(...ids).all()).results as Record<string, unknown>[]) : [];
     const byCode = new Map(projRows.map((r) => [String(r.code), r]));
     const byDesc = new Map(projRows.map((r) => [`${r.client_id}|${nameKey(String(r.description))}`, r]));
-    const divRows = (divs?.results ?? []) as { id: number; slug: string; name: string; legalName: string }[];
-    const findDivision = (ref: string) => {
-      const n = normalizeHeader(ref);
-      return divRows.find((d) => [d.slug, d.name, d.legalName].some((x) => normalizeHeader(x) === n)) ?? divRows.find((d) => normalizeHeader(d.name).includes(n) || n.includes(normalizeHeader(d.name)));
-    };
+    const divRows = (divs?.results ?? []) as DivRow[];
+    const findDivision = divisionFinder(divRows);
     for (const { line, data } of rows) {
       const { clientCode, division, projectCode, ...rest } = data;
       const client = clientByCode.get(String(clientCode ?? ""));

@@ -36,6 +36,8 @@ const TONES: Record<string, Tone> = {
   skipped: "neutral",
   expired: "danger",
   renewed: "neutral",
+  on_leave: "warning",
+  terminated: "neutral",
 };
 
 const toneClass: Record<Tone, string> = {

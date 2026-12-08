@@ -3,8 +3,9 @@
  * The browser turns spreadsheet cells into typed JSON; the Worker validates again and writes.
  */
 import { CURRENCIES, CLIENT_FIELDS, CONTACT_FIELDS, PRODUCT_FIELDS, PROJECT_FIELDS, SUPPLIER_FIELDS, type FieldDef } from "./entities";
+import { ATTENDANCE_FIELDS, EMPLOYEE_FIELDS } from "./people";
 
-export type ImportTarget = "clients" | "contacts" | "suppliers" | "products" | "projects" | "invoices" | "payments";
+export type ImportTarget = "clients" | "contacts" | "suppliers" | "products" | "projects" | "invoices" | "payments" | "employees" | "attendance";
 
 /** Reference fields arrive as text (a code or a name) and the Worker looks them up. */
 const clientRef: FieldDef = { key: "clientCode", col: "", label: "Client code", kind: "text", required: true, max: 20, aliases: ["client code", "client", "customer code", "client no", "codice cliente", "cliente"] };
@@ -93,6 +94,18 @@ export const IMPORT_TARGETS: Record<ImportTarget, { label: string; help: string;
     help: "One row per payment received, with client code, division, date, amount and the invoice number(s) it paid. Import invoices first. Bank balances only move for payments on or after the account's opening date.",
     fields: PAYMENT_IMPORT_FIELDS,
     keyLabel: "division + receipt number",
+  },
+  employees: {
+    label: "Employees",
+    help: "One row per employee with employee number, name, division and basic salary. Existing employees are matched by employee number.",
+    fields: [...EMPLOYEE_FIELDS.filter((f) => f.key !== "divisionId"), divisionRef],
+    keyLabel: "employee number",
+  },
+  attendance: {
+    label: "Attendance",
+    help: "One row per employee per month, from the attendance sheet: employee number, month, days worked, overtime hours, absent days. Import employees first. Whole days only.",
+    fields: ATTENDANCE_FIELDS,
+    keyLabel: "employee number + month",
   },
 };
 
