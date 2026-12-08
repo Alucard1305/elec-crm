@@ -86,4 +86,25 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
 24. **Email before a provider is chosen.** The CRM prepares the message with the secure link and logs
     it, and the user's own email app sends it. With `RESEND_API_KEY` the Worker sends directly from
     the division's sender address.
-
+25. **Suppliers are a "party" like clients.** RFQs and supplier POs use the same document engine as
+    sales documents (approval, numbering, revisions, PDF, email); only the party (supplier and
+    supplier contact instead of client and contact) changes.
+26. **Supplier POs follow the SPEC numbering (YY-NNN) and number format (2,950.00)**, with the
+    sample PO's Object, Delivery, Goods, Payment and ATT. fields and the "return signed and stamped
+    copy" note. A PO is made from an RFQ reply at the quoted prices (only quoted lines). Received
+    goods go into stock; deliveries can be partial, never more than ordered.
+27. **Profit rule.** Revenue = approved invoices before VAT. Cost = approved supplier POs before VAT
+    + approved expenses that do not pay a PO (a PO payment would count the PO twice) + cost price of
+    products delivered on approved delivery notes that were not bought on a PO of the same project.
+    Everything in QAR at each document's stored rate (the product's cost at today's rate).
+28. **Expenses.** Always on a project; their division is the project's division. The account must
+    be of that division, of the right kind (cash account for cash) and in the expense's currency.
+    Approval numbers the expense and takes the money out; a cheque stays pending until "Cheque
+    cleared". Cancelling crosses out the bank entry.
+29. **AMC contracts have no approval step; their invoices do.** Visits are generated from the start
+    date, frequency and visits per period. Editing a contract re-plans only visits that are not done,
+    skipped or invoiced. Invoicing per period needs no visit done; per visit only done visits.
+    Cancelling the invoice frees the visits. Renewal makes a new contract for the same length from
+    the day after the end, on the same project.
+30. **D1 limits.** At most 5 SELECTs per UNION in one statement, so lists that span many tables
+    (Pending approvals) run one statement per table in a batch.

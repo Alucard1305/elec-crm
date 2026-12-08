@@ -92,5 +92,27 @@ Waiting on Alberto
 - Choose the email service (Resend recommended; then add the `RESEND_API_KEY` secret and verify each
   division's sending domain).
 
-## Next: Phase 3 — Purchasing & expenses
+## Phase 3 — Purchasing, expenses, AMC, profit ✅ (08 Dec 2026)
+
+Done
+- RFQs to suppliers: from scratch or from an estimate's items, PDF and email like other documents,
+  supplier reply (price and lead time per line, reply reference), views "awaiting reply"/"replied".
+- Supplier POs (QAR/EUR/USD with exchange rate) from an RFQ reply or from scratch, with the sample
+  PO's Object, Delivery, Goods, Payment and ATT.; goods receipt (partial allowed) puts the products
+  into stock with a stock movement; payments to the supplier counted on the PO.
+- Expenses on a project code: cash / transfer / cheque from a bank or cash account of the project's
+  division, receipt upload, approval, numbering, bank entry (cheques when cleared), cancel.
+- AMC contracts: start/end, monthly / quarterly / twice a year / yearly, visits per period, visit
+  schedule, visit done (date, technician, report) / skipped, draft AMC invoice per period or per
+  visit, renew, cancel. Home card: contracts to renew and late visits.
+- Profit: revenue vs cost (supplier POs, expenses, goods from stock) per project, client and
+  division in QAR. Reports › Profit with year filter and CSV export, project page card, Home card.
+- Files can be attached to RFQs, supplier POs, expenses and AMC contracts.
+- Tests: 56 unit tests, e2e RFQ → reply → PO → receipt → expense and AMC visit → invoice → report.
+
+Known limits
+- Outgoing expense cheques are not yet listed with pending cheques on the Banks page and Home.
+- A renewed AMC contract stays on the same project code.
+
+## Next: Phase 4 — People, letters, admin & polish
 See `docs/PHASE-PROMPTS.md`. Remove demo data (codes 9xxxx) before importing real FileMaker data.
