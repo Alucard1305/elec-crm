@@ -25,6 +25,13 @@ approvals.get("/approvals", async (c) => {
      JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
      WHERE d.status = 'submitted' ${divFilter}`,
   );
+  parts.push(
+    `SELECT 'expense' AS docType, d.id, d.number, 0 AS revision, d.expense_date AS docDate, d.currency, d.amount AS total, d.submitted_at AS submittedAt,
+            u.name AS submittedBy, NULL AS clientCode, COALESCE(s.name, d.description) AS clientName, p.code AS projectCode, p.description AS projectName, dv.name AS divisionName
+     FROM expenses d LEFT JOIN suppliers s ON s.id = d.supplier_id LEFT JOIN projects p ON p.id = d.project_id
+     JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
+     WHERE d.status = 'submitted' ${divFilter}`,
+  );
   const { results } = await c.env.DB.prepare(`${parts.join(" UNION ALL ")} ORDER BY submittedAt LIMIT 200`).all();
   return c.json({ rows: results });
 });

@@ -28,9 +28,9 @@ interface PendingRow {
   divisionName: string;
 }
 
-const typeLabel = (t: string) => (isSalesDocType(t) ? SALES_DOCS[t].label : t === "payment" ? "Payment" : t);
-const hrefOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `${SALES_DOCS[r.docType].path}/${r.id}` : `/payments/${r.id}`);
-const apiOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `/docs/${r.docType}/${r.id}/action` : `/payments/${r.id}/action`);
+const typeLabel = (t: string) => (isSalesDocType(t) ? SALES_DOCS[t].label : t === "payment" ? "Payment" : t === "expense" ? "Expense" : t);
+const hrefOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `${SALES_DOCS[r.docType].path}/${r.id}` : `/${r.docType}s/${r.id}`);
+const apiOf = (r: PendingRow) => (isSalesDocType(r.docType) ? `/docs/${r.docType}/${r.id}/action` : `/${r.docType}s/${r.id}/action`);
 
 /** One card per document: big Yes / No buttons, usable on a phone (SPEC §5). */
 function PendingCard({ r, onDone }: { r: PendingRow; onDone: () => void }) {

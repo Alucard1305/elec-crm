@@ -477,6 +477,8 @@ export const amcVisits = sqliteTable(
     isInvoiced: integer("is_invoiced", { mode: "boolean" }).notNull().default(false),
     /** scheduled | done | skipped */
     status: text("status").notNull().default("scheduled"),
+    /** Billing period of the contract the visit falls in (1, 2, …), for per-period invoicing. */
+    periodNo: integer("period_no").notNull().default(1),
     ...audit(),
   },
   (t) => [
@@ -882,6 +884,8 @@ export const expenses = sqliteTable(
     method: text("method").notNull(),
     chequeNumber: text("cheque_number"),
     chequeDate: text("cheque_date"),
+    /** Cheques only: pending until cleared (then the bank transaction is posted). */
+    chequeStatus: text("cheque_status"),
     bankAccountId: integer("bank_account_id").references(() => bankAccounts.id),
     receiptKey: text("receipt_key"),
     status: text("status").notNull().default("draft"),
@@ -901,6 +905,7 @@ export const expenses = sqliteTable(
     index("expenses_date_idx").on(t.expenseDate),
     index("expenses_status_idx").on(t.status),
     index("expenses_category_idx").on(t.category),
+    index("expenses_cheque_idx").on(t.chequeStatus),
   ],
 );
 

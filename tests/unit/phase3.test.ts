@@ -5,6 +5,7 @@ import type { CurrentUser } from "../../src/shared/types";
 import { documents } from "../../src/worker/routes/documents";
 import { approvals } from "../../src/worker/routes/approvals";
 import { money } from "../../src/worker/routes/money";
+import { expenses } from "../../src/worker/routes/expenses";
 import { DocError } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
 
@@ -41,6 +42,7 @@ export function setupPhase3(extra: (app: Hono<AppEnv>) => void = () => {}) {
   app.route("/docs", documents);
   app.route("/", approvals);
   app.route("/", money);
+  app.route("/", expenses);
   extra(app);
   app.onError((err, c) =>
     err instanceof DocError
@@ -307,5 +309,48 @@ describe("RFQ → supplier PO → goods receipt", () => {
     expect(pre.supplierId).toBeUndefined();
     expect(pre.lines).toHaveLength(1);
     expect(pre.lines[0]!.unitPrice).toBe(0);
+  });
+});
+
+describe("expenses", () => {
+  const exp = { projectId: 1, expenseDate: "2026-11-25", category: "Transport", description: "Truck to site", amount: 30000, currency: "QAR", method: "cash", bankAccountId: 2 };
+  const balance = (raw: ReturnType<typeof setupPhase3>["raw"], acc: number) =>
+    (raw.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM bank_transactions WHERE bank_account_id = ? AND status = 'posted'").get(acc) as { s: number }).s;
+
+  it("checks the account, numbers at approval and takes the money out", async () => {
+    const { call, raw } = setupPhase3();
+    expect((await call("POST", "/expenses", { ...exp, bankAccountId: 1 })).status).toBe(400); // cash from a bank account
+    expect((await call("POST", "/expenses", { ...exp, projectId: undefined })).status).toBe(400); // project required
+    const e = await call("POST", "/expenses", exp);
+    expect(e.status).toBe(201);
+    expect(raw.prepare("SELECT division_id AS d, status FROM expenses WHERE id = ?").get(e.body.id!)).toEqual({ d: 2, status: "draft" });
+    expect((await call("POST", `/expenses/${e.body.id}/action`, { action: "submit" })).status).toBe(200);
+    expect(((await call("GET", "/approvals")).body.rows as { docType: string }[]).map((r) => r.docType)).toEqual(["expense"]);
+    expect((await call("POST", `/expenses/${e.body.id}/action`, { action: "approve" })).body.status).toBe("approved");
+    expect(raw.prepare("SELECT number FROM expenses WHERE id = ?").get(e.body.id!)).toEqual({ number: "26-001" });
+    expect(balance(raw, 2)).toBe(-30000);
+    // Cancel crosses out the bank entry.
+    await call("POST", `/expenses/${e.body.id}/action`, { action: "cancel" });
+    expect(balance(raw, 2)).toBe(0);
+  });
+
+  it("posts cheques when cleared and counts payments on the supplier PO", async () => {
+    const { call, raw } = setupPhase3();
+    const po = await call("POST", "/docs/supplier_po", { divisionId: 2, supplierId: 1, projectId: 1, docDate: "2026-11-18", currency: "QAR", lines: [{ ...line, unitPrice: 95000 }] });
+    const poId = po.body.id!;
+    expect((await call("GET", `/expenses/prefill?supplierPoId=${poId}`)).status).toBe(409); // PO not approved
+    await call("POST", `/docs/supplier_po/${poId}/action`, { action: "approve_now" });
+    const pre = (await call("GET", `/expenses/prefill?supplierPoId=${poId}`)).body;
+    expect(pre).toMatchObject({ supplierPoId: poId, supplierId: 1, projectId: 1, divisionId: 2, amount: 190000 });
+    const body = { ...exp, category: "Materials", description: String(pre.description), supplierId: 1, supplierPoId: poId, amount: 100000, method: "cheque", bankAccountId: 1 };
+    expect((await call("POST", "/expenses", body)).status).toBe(400); // cheque needs number and date
+    const e = await call("POST", "/expenses", { ...body, chequeNumber: "000123", chequeDate: "2026-12-01" });
+    await call("POST", `/expenses/${e.body.id}/action`, { action: "approve_now" });
+    expect(raw.prepare("SELECT cheque_status AS c FROM expenses WHERE id = ?").get(e.body.id!)).toEqual({ c: "pending" });
+    expect(balance(raw, 1)).toBe(0);
+    expect(raw.prepare("SELECT amount_paid AS p FROM supplier_purchase_orders WHERE id = ?").get(poId)).toEqual({ p: 100000 });
+    await call("POST", `/expenses/${e.body.id}/action`, { action: "clear" });
+    expect(balance(raw, 1)).toBe(-100000);
+    expect((await call("POST", `/docs/supplier_po/${poId}/action`, { action: "cancel" })).status).toBe(409); // paid
   });
 });
