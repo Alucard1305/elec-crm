@@ -1,10 +1,64 @@
 # Elec Qatar Group CRM
 
-The CRM / ERP for the Elec Qatar group (Elec Qatar, EQ Technical, Carlen Pools, Urban Capital).
-It runs entirely on Cloudflare's free plan: one Worker serves the app and its API, D1 holds the
-database and R2 stores files. The full specification is in [`docs/SPEC.md`](docs/SPEC.md);
-progress is tracked in [`docs/PROGRESS.md`](docs/PROGRESS.md) and choices in
-[`docs/DECISIONS.md`](docs/DECISIONS.md).
+The office system for the Elec Qatar group: Elec Qatar, EQ Technical, Carlen Pools and Urban Capital.
+It keeps clients, suppliers, products and projects, makes estimates, invoices, purchase orders and
+letters on each company's letterhead, follows payments and bank balances, and prepares salaries.
+It runs on Cloudflare's free plan, so there is no server to look after.
+
+## For the owner
+
+**Opening it.** Go to the CRM address (it ends in `.workers.dev`) on a computer or phone and log in
+with your employee code or email and your password. At the top, choose one company or
+**All Divisions**.
+
+**Who can do what.** **Admin › User access** lists everyone who can log in. There you add a person,
+give them a temporary password, and under **⋯ › Permissions** choose for each tab and company whether
+they can edit, only view, or not see it. **Admin › Approvers and VAT** sets who approves each company's
+documents (Super Admins can approve everything).
+
+**How a document goes.** Every estimate, invoice, purchase order, payment, expense, salary run and
+letter starts as a **draft**. It is **submitted**, then **approved** (or rejected with a reason). Only
+approval gives it a number like `26-014`, the stamp, and lets it be emailed. Approved documents are
+never changed: you make a revision (REV. 1) or cancel them, and the history stays.
+
+**Moving in the old data.** Do this once, in this order, from **Admin › Import from FileMaker / Excel**:
+1. Ask the developer to remove the demo data first (see *Before the real data* below).
+2. Clients, then suppliers, then products, then projects.
+3. Past invoices, then past payments.
+4. Employees, then each month's attendance sheet.
+
+Each import first shows what it will do; nothing is saved until you confirm. Files (scans, signed
+copies, photos) are added on each record under **Files**.
+
+**Monthly salaries.** **Employees › Attendance**: choose the company and month, import the sheet or
+type the days, then **Prepare salaries**. Check the lines, approve, download the **Bank transfer
+Excel**, and once the bank has paid, **Record payment**. The rules (125% overtime, 150% on Fridays and
+holidays, one day's basic per unpaid absence) are in **Admin › Salary rules**.
+
+**Keeping a copy.** The database is copied automatically every Sunday. Any time you can also use
+**Admin › Export everything › Export to Excel** to keep your own copy. See *Backups* below.
+
+**Something looks wrong?** **Admin › Audit log** shows who changed what and when.
+
+## Before the real data
+
+The first deploy fills the CRM with demo data (clients with codes 9xxxx and "(Demo)", demo banks,
+products and documents) so it can be tried out. Before importing the real data, a developer runs:
+
+```bash
+npx wrangler d1 export elec-crm-db --remote --output=before-clear.sql
+npx wrangler d1 execute elec-crm-db --remote --file=scripts/clear-business-data.sql
+```
+
+This keeps the companies, users, permissions, approvers, templates and settings, and removes every
+client, supplier, product, project, document, payment, bank account and employee. Then add the real
+bank accounts in **Banks**, set where numbering continues in **Admin › Document numbering**, and import.
+
+## For developers
+
+The full specification is in [`docs/SPEC.md`](docs/SPEC.md); progress is tracked in
+[`docs/PROGRESS.md`](docs/PROGRESS.md) and choices in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+One Worker serves the app and its API, D1 holds the database and R2 stores files.
 
 ## What is where
 
@@ -47,18 +101,18 @@ It only needs two secrets from you.
 
 **4. Logging in**
 People log in with their **employee code or email** and a password, like the Elec Qatar Workforce Tracker.
-- **Admin › Users › Add user**: enter the name, email, employee code (optional) and a temporary password, and give the
+- **Admin › User access › Add a person**: enter the name, email, employee code (optional) and a temporary password, and give the
   password to the person. At their first login they choose their own.
 - Employee code for an existing user: **⋯ › Add employee code**.
-- Forgotten password: **Admin › Users › ⋯ › Set temporary password**.
+- Forgotten password: **Admin › User access › Change password**.
 - Five wrong passwords lock the account for 15 minutes.
-- Leaving someone: **⋯ › Disable account** (they are logged out at once).
+- Someone leaves: **⋯ › Remove access** (they are logged out at once).
 
 ## R2 file storage
 
 R2 must be switched on once in the dashboard (**R2 Object Storage › Purchase R2 / Get started**;
-the free tier costs nothing but Cloudflare may ask for a card). Phase 0 works without it; PDFs
-and uploads (Phase 2) need it. The next deploy creates the bucket automatically.
+the free tier costs nothing but Cloudflare may ask for a card). Uploaded files and the weekly
+backups need it. The next deploy creates the bucket automatically.
 
 ## Running on your own computer (developers)
 

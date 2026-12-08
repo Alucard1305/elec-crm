@@ -108,3 +108,21 @@ Choices made where the spec left room (SPEC header: "pick the simplest reasonabl
     the day after the end, on the same project.
 30. **D1 limits.** At most 5 SELECTs per UNION in one statement, so lists that span many tables
     (Pending approvals) run one statement per table in a batch.
+31. **Salaries.** Hourly pay = basic ÷ 30 ÷ 8; overtime 125%, 150% on Fridays and holidays (Qatar
+    Labour Law art. 74); an employee's own overtime rate replaces the 125% rate. Each unpaid absent
+    day costs basic ÷ 30; paid leave costs nothing. Allowances are always paid in full, never
+    prorated. Net never goes below zero. Rules live in settings (`salary_rules`) and apply when a run
+    is prepared or recalculated.
+32. **Attendance in whole days**, overtime in hours stored × 100. A month's attendance is locked
+    once its salary run is submitted; one run per division and month.
+33. **Salaries are paid in QAR** from a bank or cash account of the same division; the payment is
+    one bank entry for the run's total.
+34. **Letters** are stored as cleaned HTML (simple tags only, no attributes). A revision copies the
+    approved letter as a draft with the same number and REV. n+1. Letter templates are hard-deleted
+    (letters already written keep their text).
+35. **Permissions matrix** writes a row for every tab and division, so "All Divisions" can show the
+    best level. Shared lists (clients, products, suppliers) get the same level in every division.
+36. **Backups** are a weekly `wrangler d1 export` to R2 kept 12 weeks, on top of D1's 7-day Time
+    Travel; the Excel export leaves out sessions, passwords and link codes.
+37. **Demo data** is cleared once with a SQL script run by a developer, not a button, because it
+    empties every business table.

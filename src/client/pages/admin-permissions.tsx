@@ -67,7 +67,7 @@ export function PermissionsDialog({ user, onClose }: { user: UserAdminRow; onClo
       }
     >
       {user.isSuperAdmin && <p className="mb-3 rounded border border-line bg-canvas px-3 py-2">Super Admins can do everything; these settings apply only if the role changes to User.</p>}
-      <p className="mb-3 text-muted">“Hidden” removes the tab. Approvers are chosen in Admin › Approvers.</p>
+      <p className="mb-3 text-muted">“Hidden” removes the tab. Approvers are chosen in Admin › Approvers and VAT.</p>
       {q.isLoading ? (
         <Spinner />
       ) : (

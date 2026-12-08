@@ -114,5 +114,35 @@ Known limits
 - Outgoing expense cheques are not yet listed with pending cheques on the Banks page and Home.
 - A renewed AMC contract stays on the same project code.
 
-## Next: Phase 4 — People, letters, admin & polish
-See `docs/PHASE-PROMPTS.md`. Remove demo data (codes 9xxxx) before importing real FileMaker data.
+## Phase 4 — People, letters, admin & polish ✅ (08 Dec 2026)
+
+Done
+- Employees: list (active, terminated, missing IBAN, QID/passport expiring in 60 days), record page
+  with attendance, salaries and files; import from Excel.
+- Attendance per division and month: edit on screen or import a monthly Excel sheet (month taken
+  from the sheet or chosen once). Locked once that month's salaries are submitted.
+- Salary runs: prepared from attendance, line adjustments on drafts, approval and numbering, bank
+  transfer Excel (IBAN, amount, reference), payment from a QAR account of the division (bank entry),
+  cancel. Rules editable in Admin › Salary rules.
+- Letters: rich text editor (bold, italic, underline, lists), templates with {client}, {contact},
+  {project}, {date}, {company}, to a client, a supplier or "to whom it may concern", approval and
+  numbering, revisions (REV. 1 keeps the number), PDF on the letterhead with stamp, email and secure link,
+  enclosures.
+- Admin: permissions matrix per person (tab × division: edit / view only / hidden), division
+  letterhead details and colours, sender emails, email templates, salary rules, audit log, Export
+  everything to Excel. Files on records now follow the record's permissions.
+- Backups: weekly database copy to R2 (12 weeks kept), restore guide in the README.
+- `scripts/clear-business-data.sql` removes the demo data before the real import.
+- Tests: 86 unit tests.
+
+Skipped / known limits
+- Arabic translation (not needed for now).
+- Logo and stamp images are changed by a developer, not in Admin.
+- In "All Divisions", a tab shows the best level any division gives; actions are still checked per
+  division by the server.
+- The weekly backup deletes the copy from exactly 12 weeks earlier; a missed week leaves one extra
+  old copy behind.
+
+Before go-live
+- Run `scripts/clear-business-data.sql` (see the README), then import in this order: clients,
+  suppliers, products, projects, past invoices, past payments, employees, attendance.
