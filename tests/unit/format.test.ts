@@ -17,6 +17,9 @@ describe("money formatting (SPEC §4: 1,900.00)", () => {
     expect(parseMoney("-12")).toBe(-1200);
     expect(parseMoney("12.345")).toBeNull();
     expect(parseMoney("abc")).toBeNull();
+    expect(parseMoney("qar. 120,000")).toBe(12000000);
+    expect(parseMoney("QAR 1,900.50")).toBe(190050);
+    expect(parseMoney("QAR")).toBeNull();
   });
   it("tidies a typed amount on leaving the field", () => {
     expect(tidyMoney("15000")).toBe("15,000.00");

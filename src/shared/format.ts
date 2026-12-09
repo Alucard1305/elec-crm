@@ -28,9 +28,10 @@ export function formatMoney(minorUnits: number | bigint | null | undefined, opts
   return opts.currency ? `${opts.currency} ${s}` : s;
 }
 
-/** Parses "1,900.50" / "1900.5" / "-12" into integer minor units. Returns null if invalid. */
+/** Parses "1,900.50" / "1900.5" / "-12" / "QAR 1,900" into integer minor units. Returns null if invalid. */
 export function parseMoney(input: string): number | null {
-  const s = input.trim().replace(/,/g, "");
+  // A leading currency code ("QAR 120,000", "qar. 120,000") is ignored: the currency has its own field (Dad #610).
+  const s = input.trim().replace(/^[a-z]{3}\.?\s*/i, "").replace(/,/g, "");
   if (!/^-?\d+(\.\d{0,2})?$/.test(s)) return null;
   const neg = s.startsWith("-");
   const [i = "0", d = ""] = s.replace("-", "").split(".");
