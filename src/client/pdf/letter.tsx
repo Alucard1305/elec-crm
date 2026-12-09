@@ -8,7 +8,7 @@ import type { Division } from "@shared/types";
 import { APPROVED_STATUSES } from "@shared/documents";
 import { formatDocDate } from "@shared/format";
 import { api } from "@/lib/api";
-import { DivisionFooter, type PdfDivision } from "./document";
+import { DivisionFooter, pdfLogoKey, type PdfDivision } from "./document";
 
 const s = StyleSheet.create({
   page: { paddingTop: 28, paddingHorizontal: 48, paddingBottom: 100, fontSize: 10, fontFamily: "Helvetica", color: "#1a1a1a", lineHeight: 1.45 },
@@ -179,7 +179,7 @@ export function letterData(l: Record<string, unknown>, division: Division): Lett
       email: division.email,
       website: division.website,
       crNumber: division.crNumber,
-      logoUrl: abs(division.logoKey),
+      logoUrl: abs(pdfLogoKey(division.logoKey)),
       stampUrl: abs(division.stampKey),
       certUrl: abs("/brand/cert-iso.png"),
       primaryColor: division.primaryColor,

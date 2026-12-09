@@ -4,7 +4,7 @@ import type { Division } from "@shared/types";
 import { APPROVED_STATUSES, INVOICE_TYPES, SALES_DOCS, type SalesDocType } from "@shared/documents";
 import { formatDocDate, formatPercent } from "@shared/format";
 import { api } from "@/lib/api";
-import { DocumentPdf, type PdfData, type PdfLine } from "./document";
+import { DocumentPdf, pdfLogoKey, type PdfData, type PdfLine } from "./document";
 
 /** The document payload as returned by GET /docs/:type/:id or the public link API. */
 export interface DocPayload {
@@ -125,7 +125,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
       email: division.email,
       website: division.website,
       crNumber: division.crNumber,
-      logoUrl: abs(division.logoKey),
+      logoUrl: abs(pdfLogoKey(division.logoKey)),
       stampUrl: abs(division.stampKey),
       certUrl: abs("/brand/cert-iso.png"),
       primaryColor: division.primaryColor,

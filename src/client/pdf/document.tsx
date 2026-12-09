@@ -330,6 +330,11 @@ export function DivisionFooter({ div }: { div: PdfDivision }) {
   );
 }
 
+/** Documents use EQ Technical's full logo, with the "Maintenance, Trading & Contracting" strip (Dad #589); the app keeps the plain one. */
+export function pdfLogoKey(logoKey: string | null): string | null {
+  return logoKey === "/brand/logo-eq-technical-line.png" ? "/brand/logo-eq-technical.png" : logoKey;
+}
+
 /** Black or white text, whichever reads better on the band color. */
 export function readable(hex: string): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);
