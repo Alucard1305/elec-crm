@@ -183,7 +183,9 @@ email.post("/docs/:type/:id{[0-9]+}/email", async (c) => {
   const type = c.req.param("type");
   if (!isEmailDocType(type)) return c.json({ error: "Unknown document." }, 404);
   const b = z
-    .object({ to: addresses.min(1, "Add at least one recipient"), cc: addresses.default([]), subject: z.string().trim().min(1, "Write a subject").max(300), body: z.string().max(20000) })
+    .object({ to: addresses.min(1, "Add at least one recipient"), cc: addresses.default([]), subject: z.string().trim().min(1, "Write a subject").max(300), body: z.string().max(20000),
+      // The PDF, rendered in the browser (react-pdf), sent as an attachment when a provider is set up (Dad #594).
+      attachment: z.object({ fileName: z.string().regex(/^[\w .-]{1,120}\.pdf$/), base64: z.string().max(14_000_000).regex(/^[A-Za-z0-9+/]+=*$/) }).optional() })
     .safeParse(await c.req.json().catch(() => null));
   if (!b.success) return c.json({ error: firstIssue(b.error) }, 400);
   const user = c.get("user");
@@ -196,7 +198,9 @@ email.post("/docs/:type/:id{[0-9]+}/email", async (c) => {
   const token = newToken();
   const expiresAt = Date.now() + LINK_DAYS * 86_400_000;
   const url = `${new URL(c.req.url).origin}/d/${token}`;
-  const body = b.data.body.includes("{link}") ? fill(b.data.body, { link: url, linkExpiry: formatDocDate(expiresAt) }) : `${fill(b.data.body, { linkExpiry: formatDocDate(expiresAt) })}\n\n${url}`;
+  const attach = c.env.RESEND_API_KEY ? b.data.attachment : undefined;
+  // With the PDF attached, lines carrying the link are left out instead of filled.
+  const body = attach ? b.data.body.replace(/^.*\{link(Expiry)?\}.*\n?/gm, "") : b.data.body.includes("{link}") ? fill(b.data.body, { link: url, linkExpiry: formatDocDate(expiresAt) }) : `${fill(b.data.body, { linkExpiry: formatDocDate(expiresAt) })}\n\n${url}`;
   const sender = await senderFor(db, d.division_id, d.division_email);
   const useProvider = !!c.env.RESEND_API_KEY && !!sender;
   let status = "mail_app";
@@ -206,7 +210,7 @@ email.post("/docs/:type/:id{[0-9]+}/email", async (c) => {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${c.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: sender!.displayName ? `${sender!.displayName} <${sender!.address}>` : sender!.address, to: b.data.to, cc: b.data.cc.length ? b.data.cc : undefined, reply_to: user.email, subject: b.data.subject, text: body }),
+      body: JSON.stringify({ from: sender!.displayName ? `${sender!.displayName} <${sender!.address}>` : sender!.address, to: b.data.to, cc: b.data.cc.length ? b.data.cc : undefined, reply_to: user.email, subject: b.data.subject, text: body, attachments: attach ? [{ filename: attach.fileName, content: attach.base64 }] : undefined }),
     }).catch((e: unknown) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }) as const);
     const out = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
     if (res.ok) {

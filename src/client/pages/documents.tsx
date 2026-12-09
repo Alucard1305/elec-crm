@@ -1225,6 +1225,15 @@ interface EmailDraft {
   canSend: boolean;
 }
 
+/** A file as base64 (no data: prefix), for the JSON email request. */
+const blobBase64 = (b: Blob) =>
+  new Promise<string>((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => fail(r.error);
+    r.readAsDataURL(b);
+  });
+
 const splitAddresses = (s: string) =>
   s
     .split(/[,;\s]+/)
@@ -1251,15 +1260,22 @@ export function EmailDialog({ type, docId, onClose, onSent }: { type: SalesDocTy
     setBusy(true);
     setError(null);
     try {
+      // The PDF goes with the email as a file (Dad #594): attached when sent from here, downloaded for the email app.
+      const pdf = type === "letter" ? await (await import("@/pdf/letter")).openLetterPdf(docId) : await (await import("@/pdf/open")).openDocumentPdf(type, docId);
+      const attachment = draft?.canSend ? { fileName: pdf.fileName, base64: await blobBase64(await (await fetch(pdf.url)).blob()) } : undefined;
       const r = await api<{ status: string; url: string; mailto: string | null }>(`/docs/${type}/${docId}/email`, {
         method: "POST",
-        json: { to: splitAddresses(toValue), cc: splitAddresses(cc), subject: subject ?? draft?.subject ?? "", body: body ?? draft?.body ?? "" },
+        json: { to: splitAddresses(toValue), cc: splitAddresses(cc), subject: subject ?? draft?.subject ?? "", body: body ?? draft?.body ?? "", attachment },
       });
       onSent();
       if (r.mailto) {
+        const a = document.createElement("a");
+        a.href = pdf.url;
+        a.download = pdf.fileName;
+        a.click();
         window.location.href = r.mailto;
-        setDone("Your email app opened with the message ready. Check it and press Send there.");
-      } else setDone("Email sent.");
+        setDone(`Your email app opened with the message ready. The PDF (${pdf.fileName}) is in your Downloads: drag it into the email, then press Send there.`);
+      } else setDone(r.status === "sent" ? "Email sent with the PDF attached." : "The email could not be sent. It is noted on this document.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1321,12 +1337,12 @@ export function EmailDialog({ type, docId, onClose, onSent }: { type: SalesDocTy
           <Field label="Subject" htmlFor="em-subject" required>
             <Input id="em-subject" value={subject ?? draft.subject} onChange={(e) => setSubject(e.target.value)} />
           </Field>
-          <Field label="Message" htmlFor="em-body" hint="{link} becomes the secure link to the PDF, valid 60 days.">
+          <Field label="Message" htmlFor="em-body" hint={draft.canSend ? "The PDF is attached. Lines with {link} are left out." : "{link} becomes the secure link to the PDF, valid 60 days."}>
             <Textarea id="em-body" rows={11} value={body ?? draft.body} onChange={(e) => setBody(e.target.value)} />
           </Field>
           {!draft.canSend && (
             <p className="rounded bg-canvas px-3 py-2 text-sm text-muted">
-              Direct sending is not set up yet, so the message opens in your own email app. The secure link is already inside, and the email is noted on this document.
+              Direct sending is not set up yet, so the message opens in your own email app and the PDF is downloaded for you to attach. The secure link is also inside, and the email is noted on this document.
             </p>
           )}
           <ErrorBox message={error} />
