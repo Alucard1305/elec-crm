@@ -637,6 +637,7 @@ function relatedQueries(db: D1Database, type: SalesDocType, doc: DocRow): { key:
             .bind(group),
         },
         { key: "invoices", stmt: inv("estimate_id IN (SELECT id FROM estimates WHERE revision_group_id = ?1)", group) },
+        { key: "banks", stmt: bankDetailsStatement(db, doc.division_id) },
       ];
     case "client_po":
       return [

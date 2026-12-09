@@ -109,7 +109,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
         ? "RETURN SIGNED AND STAMPED COPY, FOR ACCEPTANCE"
         : null,
     banks:
-      type === "invoice"
+      type === "invoice" || type === "estimate"
         ? ((p.related.banks ?? []) as unknown as PdfData["banks"])
         : [],
     signatureBoxes: type === "delivery_note",

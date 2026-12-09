@@ -264,12 +264,29 @@ function Bottom({ d }: { d: PdfData }) {
             </Text>
           ))}
           {d.banks.length > 0 && (
-            <View style={{ marginTop: 4 }}>
-              <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 7.5 }}>Bank details</Text>
+            <View style={{ marginTop: 6, width: 260 }}>
+              <Text style={{ fontSize: 8, marginBottom: 2 }}>Bank details:</Text>
+              {/* Labelled lines between two rules, as on Dad's current quotations (#592). */}
               {d.banks.map((b, i) => (
-                <Text key={i} style={{ fontSize: 7.5 }}>
-                  {[b.bankName, b.accountName, b.accountNumber && `A/C ${b.accountNumber}`, b.iban && `IBAN ${b.iban}`, b.swift && `SWIFT ${b.swift}`, b.currency].filter(Boolean).join(" · ")}
-                </Text>
+                <View key={i} style={{ borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: INK, paddingVertical: 3, marginBottom: 3 }}>
+                  {(
+                    [
+                      ["Account Name", b.accountName],
+                      ["Bank", b.bankName],
+                      ["Account Number", b.accountNumber],
+                      ["IBAN Number", b.iban],
+                      ["SWIFT Code", b.swift],
+                      ["Currency", b.currency],
+                    ] as const
+                  )
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <View key={k} style={s.row}>
+                        <Text style={{ width: 70, fontSize: 7.5 }}>{k}:</Text>
+                        <Text style={{ flex: 1, fontSize: 7.5 }}>{v}</Text>
+                      </View>
+                    ))}
+                </View>
               ))}
             </View>
           )}
