@@ -124,7 +124,6 @@ function columns(prices: boolean) {
 }
 
 function Header({ d }: { d: PdfData }) {
-  const div = d.division;
   return (
     <View>
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
@@ -135,9 +134,8 @@ function Header({ d }: { d: PdfData }) {
             </Text>
           </View>
         </View>
-        <View style={{ alignItems: "flex-end", width: 200 }}>
-          {div.logoUrl ? <Image src={div.logoUrl} style={{ maxHeight: 58, maxWidth: 200, objectFit: "contain" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
-        </View>
+        {/* Room for the logo, which PageLogo draws on every page. */}
+        <View style={{ width: 200, height: 58 }} />
       </View>
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start", marginTop: 14 }]}>
         <View style={s.info}>
@@ -165,6 +163,38 @@ function Header({ d }: { d: PdfData }) {
         </View>
       </View>
     </View>
+  );
+}
+
+/** The logo, top right on every page. Kept out of render(): react-pdf does not load images drawn there. */
+function PageLogo({ div }: { div: PdfDivision }) {
+  return (
+    <View fixed style={{ position: "absolute", top: 28, right: 30, width: 200, alignItems: "flex-end" }}>
+      {div.logoUrl ? <Image src={div.logoUrl} style={{ maxHeight: 58, maxWidth: 200, objectFit: "contain" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
+    </View>
+  );
+}
+
+/** Pages 2+, beside the logo: "ESTIMATE · Page 2 / 3 · # 26-001 REV. 1 · 09-12-26" above the repeated column headings. */
+function ContinuationHeader({ d }: { d: PdfData }) {
+  const ref = [`# ${d.number ?? "DRAFT"}${d.revision ? ` REV. ${d.revision}` : ""}`, formatDocDate(d.docDate)].join(" · ");
+  return (
+    <View
+      fixed
+      // View's render type omits totalPages, but react-pdf passes it (as it does to Text).
+      render={(p) => {
+        const { pageNumber, totalPages } = p as typeof p & { totalPages: number };
+        return pageNumber > 1 ? (
+          <View style={[s.row, { height: 64, alignItems: "flex-end", marginBottom: 4 }]}>
+            <View style={s.titleBox}>
+              <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold" }}>
+                {d.title.toUpperCase()} · Page {pageNumber} / {totalPages} · {ref}
+              </Text>
+            </View>
+          </View>
+        ) : null;
+      }}
+    />
   );
 }
 
@@ -318,6 +348,8 @@ export function DocumentPdf({ d }: { d: PdfData }) {
             DRAFT – NOT VALID
           </Text>
         )}
+        <PageLogo div={d.division} />
+        <ContinuationHeader d={d} />
         <Header d={d} />
         <LinesTable d={d} />
         <Bottom d={d} />
