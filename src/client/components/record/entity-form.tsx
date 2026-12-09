@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { FieldDef } from "@shared/entities";
-import { formatMoney, formatQty, parseMoney, parseQty } from "@shared/format";
+import { formatMoney, formatQty, parseMoney, parseQty, tidyMoney } from "@shared/format";
 import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Field, FormGrid, Input, Select, Textarea } from "@/components/ui/form";
@@ -135,6 +135,7 @@ export function EntityFields({
                 className={numeric ? "text-end" : undefined}
                 placeholder={f.kind === "money" ? "0.00" : undefined}
                 onChange={(e) => onChange(f.key, e.target.value)}
+                onBlur={f.kind === "money" ? (e) => onChange(f.key, tidyMoney(e.target.value)) : undefined}
                 {...common}
               />
             );

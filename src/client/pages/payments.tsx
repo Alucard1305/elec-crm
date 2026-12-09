@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, CircleCheck, CircleX, Pencil, Plus, Send, Undo2, Wallet, X } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PAYMENT_METHODS, autoAllocate, docLabel } from "@shared/documents";
-import { formatAppDate, formatAppDateTime, formatMoney, parseMoney, todayInQatar } from "@shared/format";
+import { formatAppDate, formatAppDateTime, formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
@@ -374,7 +374,7 @@ function PaymentEditor({ detail, presetClient, presetInvoice }: { detail?: Payme
               </Select>
             </Field>
             <Field label="Amount received" htmlFor="pay-amount" required>
-              <Input id="pay-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="text-end" placeholder="0.00" data-testid="pay-amount" />
+              <Input id="pay-amount" value={amount} onChange={(e) => setAmount(e.target.value)} onBlur={(e) => setAmount(tidyMoney(e.target.value))} inputMode="decimal" className="text-end" placeholder="0.00" data-testid="pay-amount" />
             </Field>
             <Field label="Reference" htmlFor="pay-ref" hint="Transfer reference, receipt number…">
               <Input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
@@ -427,7 +427,7 @@ function PaymentEditor({ detail, presetClient, presetInvoice }: { detail?: Payme
                     <td className="px-3 py-1.5 text-end tabular-nums">{formatMoney(i.total)}</td>
                     <td className="px-3 py-1.5 text-end tabular-nums">{formatMoney(i.open)}</td>
                     <td className="px-3 py-1.5">
-                      <Input value={alloc[i.id] ?? ""} onChange={(e) => setAlloc((a) => ({ ...a, [i.id]: e.target.value }))} inputMode="decimal" className="text-end" placeholder="0.00" aria-label={`Pay on invoice ${i.number}`} data-testid={`alloc-${i.id}`} />
+                      <Input value={alloc[i.id] ?? ""} onChange={(e) => setAlloc((a) => ({ ...a, [i.id]: e.target.value }))} onBlur={(e) => setAlloc((a) => ({ ...a, [i.id]: tidyMoney(e.target.value) }))} inputMode="decimal" className="text-end" placeholder="0.00" aria-label={`Pay on invoice ${i.number}`} data-testid={`alloc-${i.id}`} />
                     </td>
                   </tr>
                 ))}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, parseMoney, formatQty, formatDocDate, formatAppDate, formatPercent, todayInQatar, daysBetween, formatNumber } from "@shared/format";
+import { formatMoney, parseMoney, tidyMoney, formatQty, formatDocDate, formatAppDate, formatPercent, todayInQatar, daysBetween, formatNumber } from "@shared/format";
 
 describe("money formatting (SPEC §4: 1,900.00)", () => {
   it("formats minor units with comma thousands and dot decimals", () => {
@@ -17,6 +17,12 @@ describe("money formatting (SPEC §4: 1,900.00)", () => {
     expect(parseMoney("-12")).toBe(-1200);
     expect(parseMoney("12.345")).toBeNull();
     expect(parseMoney("abc")).toBeNull();
+  });
+  it("tidies a typed amount on leaving the field", () => {
+    expect(tidyMoney("15000")).toBe("15,000.00");
+    expect(tidyMoney("1,900.5")).toBe("1,900.50");
+    expect(tidyMoney("")).toBe("");
+    expect(tidyMoney("12.345")).toBe("12.345");
   });
 });
 

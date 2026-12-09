@@ -44,6 +44,7 @@ import {
   formatPercent,
   formatQty,
   parseMoney,
+  tidyMoney,
   parseQty,
   todayInQatar,
 } from "@shared/format";
@@ -671,7 +672,7 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
                 </label>
               </dt>
               <dd>
-                <Input id="doc-discount" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0.00" inputMode="decimal" className="w-36 text-end" />
+                <Input id="doc-discount" value={discount} onChange={(e) => setDiscount(e.target.value)} onBlur={(e) => setDiscount(tidyMoney(e.target.value))} placeholder="0.00" inputMode="decimal" className="w-36 text-end" />
               </dd>
               {cfg.retention && (
                 <>
@@ -992,6 +993,7 @@ function RfqReplyDialog({
                   onChange={(e) =>
                     setPrices({ ...prices, [l.id]: e.target.value })
                   }
+                  onBlur={(e) => setPrices({ ...prices, [l.id]: tidyMoney(e.target.value) })}
                   inputMode="decimal"
                   placeholder="no offer"
                   className="w-28 text-end"

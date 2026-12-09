@@ -39,6 +39,12 @@ export function parseMoney(input: string): number | null {
   return neg ? -value : value;
 }
 
+/** For a money field the user leaves: "15000" → "15,000.00". Blank or invalid text stays as typed, so the error still shows. */
+export function tidyMoney(input: string): string {
+  const n = input.trim() ? parseMoney(input) : null;
+  return n === null ? input : formatMoney(n);
+}
+
 /** Parses "1,234.5" → 1234500 (quantity × 1000). Returns null when not a number. */
 export function parseQty(input: string): number | null {
   const s = input.trim().replace(/,/g, "");

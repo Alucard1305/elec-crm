@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Package, Plus, Trash2 } from "lucide-react";
-import { formatMoney, formatPercent, formatQty, parseMoney, parseQty } from "@shared/format";
+import { formatMoney, formatPercent, formatQty, parseMoney, parseQty, tidyMoney } from "@shared/format";
 import { lineTotal, marginBp } from "@shared/documents";
 import { api, qs } from "@/lib/api";
 import { Input, Textarea } from "@/components/ui/form";
@@ -281,14 +281,14 @@ export function LineGrid({ lines, onChange, prices, currency }: { lines: EditLin
                   {prices && (
                     <>
                       <td className={cell}>
-                        <Input value={l.price} inputMode="decimal" className="text-end" placeholder="0.00" onChange={(e) => set(l.key, { price: e.target.value })} aria-label={`Line ${i + 1} unit price`} data-testid={`line-${i}-price`} />
+                        <Input value={l.price} inputMode="decimal" className="text-end" placeholder="0.00" onChange={(e) => set(l.key, { price: e.target.value })} onBlur={(e) => set(l.key, { price: tidyMoney(e.target.value) })} aria-label={`Line ${i + 1} unit price`} data-testid={`line-${i}-price`} />
                       </td>
                       <td className={cell}>
                         <Input value={l.discount} inputMode="decimal" className="text-end" placeholder="0" onChange={(e) => set(l.key, { discount: e.target.value })} aria-label={`Line ${i + 1} discount`} />
                       </td>
                       <td className={cn(cell, "pt-2.5 text-end font-medium tabular-nums")}>{formatMoney(total)}</td>
                       <td className={cell}>
-                        <Input value={l.cost} inputMode="decimal" className="bg-[#fffbea] text-end" placeholder="0.00" onChange={(e) => set(l.key, { cost: e.target.value })} aria-label={`Line ${i + 1} unit cost (internal)`} />
+                        <Input value={l.cost} inputMode="decimal" className="bg-[#fffbea] text-end" placeholder="0.00" onChange={(e) => set(l.key, { cost: e.target.value })} onBlur={(e) => set(l.key, { cost: tidyMoney(e.target.value) })} aria-label={`Line ${i + 1} unit cost (internal)`} />
                       </td>
                       <td className={cn(cell, "pt-2.5 text-end text-xs tabular-nums", m !== null && m < 1000 ? "text-danger" : "text-muted")}>{m === null ? "—" : formatPercent(m)}</td>
                     </>
