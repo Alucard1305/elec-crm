@@ -63,7 +63,8 @@ clients.get("/", async (c) => {
   const [rows, count] = await c.env.DB.batch([
     c.env.DB.prepare(
       `SELECT c.id, c.code, c.name, c.type, c.country, c.city, c.phone, c.email, c.currency, c.status, c.updated_at AS updatedAt,
-              (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id) AS projectCount
+              (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id) AS projectCount,
+              (SELECT REPLACE(GROUP_CONCAT(DISTINCT d.name), ',', ', ') FROM projects pd JOIN divisions d ON d.id = pd.division_id WHERE pd.client_id = c.id) AS divisions
        FROM clients c ${whereSql} ORDER BY ${orderCol} ${dir === "desc" ? "DESC" : "ASC"}, c.id LIMIT ${pageSize} OFFSET ${offset}`,
     ).bind(...params),
     c.env.DB.prepare(`SELECT COUNT(*) AS n FROM clients c ${whereSql}`).bind(...params),

@@ -33,7 +33,7 @@ const columns: ListColumn<ClientListRow>[] = [
     ),
   },
   { accessorKey: "name", header: "Name" },
-  { accessorKey: "type", header: "Type", enableSorting: false, cell: ({ getValue }) => (getValue<string>() === "individual" ? "Individual" : "Company") },
+  { accessorKey: "divisions", header: "Division", enableSorting: false, cell: ({ getValue }) => getValue<string | null>() ?? "—" },
   { accessorKey: "city", header: "City" },
   { accessorKey: "country", header: "Country" },
   { accessorKey: "currency", header: "Currency", enableSorting: false },

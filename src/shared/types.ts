@@ -60,6 +60,8 @@ export interface ClientListRow {
   currency: string;
   status: string;
   projectCount: number;
+  /** Divisions of the client's projects, e.g. "EQ Technical, Elec Qatar"; null when it has none. */
+  divisions: string | null;
   updatedAt: number;
 }
 
