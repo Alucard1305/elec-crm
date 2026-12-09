@@ -129,9 +129,8 @@ function Header({ d }: { d: PdfData }) {
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
         <View style={{ paddingTop: 18 }}>
           <View style={s.titleBox}>
-            <Text style={s.title}>
-              {d.title} # {d.number ?? "DRAFT"}
-            </Text>
+            <Text style={s.title}>{d.title}</Text>
+            <Text style={[s.title, { marginLeft: 16 }]}># {d.number ?? "DRAFT"}</Text>
           </View>
         </View>
         {/* Room for the logo, which PageLogo draws on every page. */}
@@ -144,8 +143,9 @@ function Header({ d }: { d: PdfData }) {
             <Text style={s.infoValue}>{formatDocDate(d.docDate)}</Text>
             <Text style={{ width: 50, paddingVertical: 2, fontSize: 7.5 }}>REV. {d.revision}</Text>
           </View>
-          {d.infoRows.map(([k, v]) => (
-            <View key={k} style={s.infoRow}>
+          {d.infoRows.map(([k, v], i) => (
+            // The box's own border closes the last row: no double line under it (#600).
+            <View key={k} style={[s.infoRow, i === d.infoRows.length - 1 ? { borderBottomWidth: 0 } : {}]}>
               <Text style={s.infoLabel}>{k}</Text>
               <Text style={s.infoValue}>{v}</Text>
             </View>
@@ -170,14 +170,17 @@ function Header({ d }: { d: PdfData }) {
 function PageLogo({ div }: { div: PdfDivision }) {
   return (
     <View fixed style={{ position: "absolute", top: 28, right: 30, width: 200, alignItems: "flex-end" }}>
-      {div.logoUrl ? <Image src={div.logoUrl} style={{ maxHeight: 58, maxWidth: 200, objectFit: "contain" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
+      {div.logoUrl ? <Image src={div.logoUrl} style={{ height: 58, width: 200, objectFit: "contain", objectPosition: "right" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
     </View>
   );
 }
 
-/** Pages 2+, beside the logo: "ESTIMATE · Page 2 / 3 · # 26-001 REV. 1 · 09-12-26" above the repeated column headings. */
+/** Pages 2+, top left beside the logo: "ESTIMATE - PAGE 2/3   # 26-001 REV. 1   Date 09-12-2026" (#604), above the repeated column headings. */
 function ContinuationHeader({ d }: { d: PdfData }) {
-  const ref = [`# ${d.number ?? "DRAFT"}${d.revision ? ` REV. ${d.revision}` : ""}`, formatDocDate(d.docDate)].join(" · ");
+  const short = formatDocDate(d.docDate);
+  const date = short && `${short.slice(0, 6)}${String(d.docDate).slice(0, 4)}`;
+  const ref = `# ${d.number ?? "DRAFT"}${d.revision ? ` REV. ${d.revision}` : ""}`;
+  const gap = { marginLeft: 14 };
   return (
     <View
       fixed
@@ -185,11 +188,13 @@ function ContinuationHeader({ d }: { d: PdfData }) {
       render={(p) => {
         const { pageNumber, totalPages } = p as typeof p & { totalPages: number };
         return pageNumber > 1 ? (
-          <View style={[s.row, { height: 64, alignItems: "flex-end", marginBottom: 4 }]}>
+          <View style={[s.row, { height: 64, alignItems: "flex-start", paddingTop: 18, marginBottom: 4 }]}>
             <View style={s.titleBox}>
               <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold" }}>
-                {d.title.toUpperCase()} · Page {pageNumber} / {totalPages} · {ref}
+                {d.title.toUpperCase()} - PAGE {pageNumber}/{totalPages}
               </Text>
+              <Text style={[{ fontSize: 10, fontFamily: "Helvetica-Bold" }, gap]}>{ref}</Text>
+              {date ? <Text style={[{ fontSize: 10, fontFamily: "Helvetica-Bold" }, gap]}>Date {date}</Text> : null}
             </View>
           </View>
         ) : null;
@@ -205,7 +210,7 @@ function LinesTable({ d }: { d: PdfData }) {
     <View style={{ marginTop: 12, flexGrow: 1 }}>
       <View style={[s.row, { borderWidth: 0.75, borderColor: LINE, borderRadius: 4 }]} fixed>
         {cols.map((c) => (
-          <Text key={c.key} style={[...cell(c), s.th]}>
+          <Text key={c.key} style={[...cell(c), s.th, { textAlign: "center" }]}>
             {c.label}
             {(c.key === "price" || c.key === "total") && ` ${d.currency}`}
           </Text>
@@ -334,7 +339,7 @@ export function DivisionFooter({ div }: { div: PdfDivision }) {
     .join(" - ");
   return (
     <View style={s.footer} fixed>
-      {div.activityLine ? <Text style={{ textAlign: "center", fontFamily: "Helvetica-BoldOblique", fontSize: 7.5, marginBottom: 4 }}>{div.activityLine}</Text> : null}
+      {div.activityLine ? <Text style={{ textAlign: "center", fontFamily: "Helvetica-BoldOblique", fontSize: 7.5, marginBottom: 4, paddingRight: div.certUrl ? 68 : 0 }}>{div.activityLine}</Text> : null}
       <View style={[s.row, { alignItems: "center" }]}>
         <View style={{ flex: 1, backgroundColor: div.accentColor, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
           <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5, color: readable(div.accentColor) }}>{div.legalName.toUpperCase()}</Text>
