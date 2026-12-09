@@ -40,6 +40,11 @@ test("global search and client-code jump", async ({ page }) => {
   await page.getByTestId("client-code-input").fill("90012");
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("heading", { name: /Mediterranea/ })).toBeVisible();
+
+  await page.goto("/");
+  await page.getByTestId("client-code-input").fill("Mediterranea");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("heading", { name: /Mediterranea/ })).toBeVisible();
 });
 
 test("unbuilt modules show their phase", async ({ page }) => {

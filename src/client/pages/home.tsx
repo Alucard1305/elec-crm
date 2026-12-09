@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { useQuery } from "@tanstack/react-query";
 import { Banknote, Clock, FileWarning, Landmark, Search, Wallet } from "lucide-react";
 import { docLabel } from "@shared/documents";
+import type { ClientListRow, Paged } from "@shared/types";
 import { formatAppDate } from "@shared/format";
 import { StatusPill } from "@/components/ui/status-pill";
 import { PendingApprovalsCard } from "./approvals";
@@ -27,33 +28,45 @@ interface Summary {
 function ClientCodeJump() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [matches, setMatches] = useState<ClientListRow[]>([]);
   const navigate = useNavigate();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) return;
+    const text = code.trim();
+    if (!text) return;
+    setMatches([]);
     try {
-      const r = await api<{ id: number }>(`/clients/by-code/${encodeURIComponent(code.trim())}`);
-      navigate(`/clients/${r.id}`);
+      if (/^\d+$/.test(text)) {
+        const r = await api<{ id: number }>(`/clients/by-code/${encodeURIComponent(text)}`);
+        navigate(`/clients/${r.id}`);
+        return;
+      }
+      // dad #480: a name opens the client when only one matches, else lists the matches
+      const r = await api<Paged<ClientListRow>>(`/clients${qs({ q: text, pageSize: 8 })}`);
+      const [only] = r.rows;
+      if (r.rows.length === 1 && only) navigate(`/clients/${only.id}`);
+      else if (r.rows.length === 0) setError(`No client matches "${text}".`);
+      else setMatches(r.rows);
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? `No client has the code ${code.trim()}.` : "The search did not work. Try again.");
+      setError(err instanceof ApiError && err.status === 404 ? `No client has the code ${text}.` : "The search did not work. Try again.");
     }
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-1">
       <label htmlFor="client-code" className="text-sm font-medium">
-        Open a client by code
+        Open a client by code or name
       </label>
       <div className="flex gap-2">
         <Input
           id="client-code"
-          inputMode="numeric"
-          placeholder="e.g. 10357"
+          placeholder="e.g. 10357 or Carillion"
           value={code}
           onChange={(e) => {
             setCode(e.target.value);
             setError(null);
+            setMatches([]);
           }}
-          className="h-9 w-40 text-base"
+          className="h-9 w-56 text-base"
           aria-invalid={!!error}
           data-testid="client-code-input"
         />
@@ -65,6 +78,18 @@ function ClientCodeJump() {
         <p role="alert" className="text-xs text-danger">
           {error}
         </p>
+      )}
+      {matches.length > 0 && (
+        <ul className="text-sm" data-testid="client-matches">
+          {matches.map((m) => (
+            <li key={m.id}>
+              <Link to={`/clients/${m.id}`} className="hover:underline">
+                {m.code} · {m.name}
+              </Link>
+            </li>
+          ))}
+          {matches.length === 8 && <li className="text-xs text-muted">More match: type more of the name.</li>}
+        </ul>
       )}
     </form>
   );
