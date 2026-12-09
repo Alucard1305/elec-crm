@@ -181,7 +181,8 @@ export function ImportPage() {
   const missingRequired = def.fields.filter((f) => f.required && f.default === undefined && !Object.values(mapping).includes(f.key) && !(f.key === "code" && (target === "clients" || target === "suppliers")) && !(f.key === "month" && target === "attendance" && sheetMonth));
 
   /** Runs every row through the API in chunks. Dry run = check only. */
-  const run = async (dryRun: boolean) => {
+  // modeNow: the radio handler passes the new mode, since its closure still holds the old state.
+  const run = async (dryRun: boolean, modeNow = mode) => {
     const rows = built();
     const local: RowResult[] = [];
     const send: { line: number; data: Record<string, string | number | boolean | null> }[] = [];
@@ -222,7 +223,7 @@ export function ImportPage() {
       const chunk = send.slice(i, i + IMPORT_CHUNK);
       let res: RowResult[];
       try {
-        res = (await api<{ results: RowResult[] }>(`/admin/import/${target}`, { method: "POST", json: { rows: chunk, mode, dryRun, batchId, fileName: sheet!.fileName } })).results;
+        res = (await api<{ results: RowResult[] }>(`/admin/import/${target}`, { method: "POST", json: { rows: chunk, mode: modeNow, dryRun, batchId, fileName: sheet!.fileName } })).results;
       } catch (e) {
         res = chunk.map((r) => ({ line: r.line, status: "error" as const, message: (e as Error).message }));
       }
@@ -461,7 +462,7 @@ export function ImportPage() {
                   disabled={step === 3}
                   onChange={() => {
                     setMode(m);
-                    if (step === 2) setTimeout(() => void run(true), 0);
+                    if (step === 2) void run(true, m);
                   }}
                 />
                 {m === "update" ? "Update them with the file’s values" : "Leave them as they are"}
