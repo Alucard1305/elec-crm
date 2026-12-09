@@ -3,7 +3,7 @@
  * and RFQs, Supplier POs (to suppliers). Shared by the Worker (validation, totals) and the app (forms, lists, PDFs).
  */
 import type { FieldDef } from "./entities";
-import { CURRENCIES } from "./entities";
+import { CURRENCIES, PAYMENT_TERMS } from "./entities";
 import type { DocType } from "./numbering";
 
 export type SalesDocType =
@@ -273,6 +273,7 @@ const TERMS: FieldDef = {
   label: "Payment terms",
   kind: "text",
   max: 300,
+  suggestions: PAYMENT_TERMS,
 };
 const NOTES: FieldDef = {
   key: "notes",

@@ -57,6 +57,34 @@ export function ErrorBox({ message }: { message: string | null }) {
   ) : null;
 }
 
+const OTHER = "__other__";
+
+/** Dropdown of usual values; "Other…" (or a value not in the list) switches to a text box, "List" switches back. */
+function SuggestInput({ options, value, onChange, common }: { options: readonly string[]; value: string; onChange: (v: string) => void; common: { id: string; disabled?: boolean; "data-testid": string } }) {
+  const [typing, setTyping] = useState(false);
+  if (typing || (value !== "" && !options.includes(value))) {
+    return (
+      <div className="flex gap-2">
+        <Input value={value} onChange={(e) => onChange(e.target.value)} autoFocus={typing} {...common} />
+        <Button type="button" variant="neutral" disabled={common.disabled} onClick={() => { setTyping(false); onChange(""); }}>
+          List
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <Select value={value} onChange={(e) => (e.target.value === OTHER ? setTyping(true) : onChange(e.target.value))} {...common}>
+      <option value="">—</option>
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+      <option value={OTHER}>Other… (type it)</option>
+    </Select>
+  );
+}
+
 /** Renders the inputs for a list of field definitions (two-column grid, SPEC §3). */
 export function EntityFields({
   fields,
@@ -122,6 +150,8 @@ export function EntityFields({
                 ))}
               </Select>
             );
+          } else if (f.suggestions) {
+            control = <SuggestInput options={f.suggestions} value={str} onChange={(v) => onChange(f.key, v)} common={common} />;
           } else if (f.kind === "textarea") {
             control = <Textarea value={str} onChange={(e) => onChange(f.key, e.target.value)} {...common} />;
           } else {

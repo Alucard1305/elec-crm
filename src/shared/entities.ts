@@ -34,7 +34,12 @@ export interface FieldDef {
   aliases?: string[];
   /** Not shown in forms (set by the system), but may be imported. */
   importOnly?: boolean;
+  /** For text: a dropdown of usual values, with "Other…" to type any value. */
+  suggestions?: readonly string[];
 }
+
+/** Usual payment terms (Dad #608). */
+export const PAYMENT_TERMS = ["100% cash in advance", "50% in advance", "50% prior to delivery", "30 days"] as const;
 
 export const CURRENCIES = ["QAR", "EUR", "USD", "AED", "SAR", "GBP"] as const;
 const currencyOptions = CURRENCIES.map((c) => ({ value: c, label: c }));
@@ -60,7 +65,7 @@ export const CLIENT_FIELDS: FieldDef[] = [
   { key: "industry", col: "industry", label: "Industry", kind: "text", max: 80, aliases: ["sector", "settore"] },
   { key: "crNumber", col: "cr_number", label: "CR number", kind: "text", max: 60, aliases: ["cr", "cr no", "commercial registration"] },
   { key: "taxNumber", col: "tax_number", label: "Tax number", kind: "text", max: 60, aliases: ["tax", "tax no", "vat", "vat number", "trn"] },
-  { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, aliases: ["terms", "payment", "pagamento"] },
+  { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, suggestions: PAYMENT_TERMS, aliases: ["terms", "payment", "pagamento"] },
   { key: "creditLimit", col: "credit_limit", label: "Credit limit", kind: "money", aliases: ["credit", "fido"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: CLIENT_STATUSES, default: "active" },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks", "comments"] },
@@ -87,7 +92,7 @@ export const SUPPLIER_FIELDS: FieldDef[] = [
   { key: "phone", col: "phone", label: "Phone", kind: "phone", max: 60, aliases: ["tel", "telephone"] },
   { key: "email", col: "email", label: "Email", kind: "email", max: 200, aliases: ["e-mail", "mail"] },
   { key: "website", col: "website", label: "Website", kind: "text", max: 200, aliases: ["web", "url"] },
-  { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, aliases: ["terms"] },
+  { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, suggestions: PAYMENT_TERMS, aliases: ["terms"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }], default: "active" },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks"] },
 ];
