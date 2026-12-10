@@ -95,9 +95,12 @@ export function EntityFields({
   hints = {},
   idPrefix,
   custom = {},
+  hide,
 }: {
   /** Replaces the input of a field (e.g. a client search box). */
   custom?: Record<string, (value: string, set: (v: string) => void) => ReactNode>;
+  /** Hides a field depending on the other values (e.g. Tracker division only for Elec Qatar projects). */
+  hide?: (key: string, values: FormValues) => boolean;
   fields: FieldDef[];
   values: FormValues;
   onChange: (key: string, value: string | boolean) => void;
@@ -109,7 +112,7 @@ export function EntityFields({
   return (
     <FormGrid>
       {fields
-        .filter((f) => !f.importOnly)
+        .filter((f) => !f.importOnly && !hide?.(f.key, values))
         .map((f) => {
           const id = `${idPrefix}-${f.key}`;
           const val = values[f.key];
@@ -195,8 +198,10 @@ export function EntityFormDialog({
   before,
   onValuesChange,
   custom,
+  hide,
 }: {
   custom?: Record<string, (value: string, set: (v: string) => void) => ReactNode>;
+  hide?: (key: string, values: FormValues) => boolean;
   title: string;
   fields: FieldDef[];
   initial: Stored | null;
@@ -264,7 +269,7 @@ export function EntityFormDialog({
         }}
       >
         {before}
-        <EntityFields fields={fields} values={values} onChange={change} refOptions={refOptions} disabled={disabled} hints={hints} idPrefix={idPrefix} custom={custom} />
+        <EntityFields fields={fields} values={values} onChange={change} refOptions={refOptions} disabled={disabled} hints={hints} idPrefix={idPrefix} custom={custom} hide={hide} />
         <ErrorBox message={error} />
         <button type="submit" hidden />
       </form>

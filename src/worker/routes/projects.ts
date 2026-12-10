@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
 import { PROJECT_FIELDS } from "../../shared/entities";
+import { syncProjectLater } from "../lib/tracker-sync";
 import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
 
 /** Projects: code = <client code>-<sequence per client>, e.g. "10357-4". Linked to a division and a client. */
@@ -136,6 +137,7 @@ projects.post("/", async (c) => {
     }
   }
   await auditStatement(db, { userId: user.id, divisionId: Number(data.divisionId), entityType: "project", entityId: row!.id, action: "create", summary: `Created project ${row!.code} - ${data.description}` }).run();
+  syncProjectLater(c, row!.id);
   return c.json({ id: row!.id, code: row!.code }, 201);
 });
 
@@ -165,5 +167,6 @@ projects.put("/:id{[0-9]+}", async (c) => {
     userId: user.id,
     divisionId: Number(data.divisionId),
   });
+  syncProjectLater(c, id);
   return c.json({ ok: true, changed });
 });

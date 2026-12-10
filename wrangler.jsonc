@@ -29,6 +29,9 @@
     // Cloudflare Access application protecting this Worker (Worker > Access tab > Application values).
     // These are public identifiers, not secrets. The Worker uses them to verify the sign-in token.
     "ACCESS_TEAM_DOMAIN": "falling-rain-b6a8.cloudflareaccess.com",
-    "ACCESS_AUD": "55fea4bf5798379d54236d5d52609b462524462c2dcc00be3820eb35f2d2fcde"
+    "ACCESS_AUD": "55fea4bf5798379d54236d5d52609b462524462c2dcc00be3820eb35f2d2fcde",
+    // Workforce Tracker: new and edited projects are sent there (src/worker/lib/tracker-sync.ts).
+    // Also needs the Worker secret TRACKER_SYNC_SECRET (same value as the tracker's CRM_SYNC_SECRET).
+    "TRACKER_URL": "https://elec-qatar-tracker.pages.dev"
   }
 }

@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calculator, Download, History, Mail, Pencil, Star, Trash2, Plus } from "lucide-react";
+import { Calculator, Download, History, Mail, Pencil, RefreshCw, Star, Trash2, Plus } from "lucide-react";
 import type { Division } from "@shared/types";
 import { formatAppDateTime } from "@shared/format";
 import { DEFAULT_SALARY_RULES, type SalaryRules } from "@shared/people";
@@ -615,6 +615,46 @@ export function ExportCard() {
       />
       <p className="px-4 pb-4 text-muted" role="status">
         {busy ?? "Downloads every table of the CRM into one Excel file, to keep your own copy. A full backup of the database is also saved automatically every Sunday."}
+      </p>
+      <div className="px-4 pb-2">
+        <ErrorBox message={error} />
+      </div>
+    </Card>
+  );
+}
+
+/** Sends every project to the Workforce Tracker (new and edited projects go there by themselves). */
+export function TrackerSyncCard() {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setError(null);
+    setDone(null);
+    setBusy(true);
+    try {
+      const r = await api<{ added: number; updated: number; skipped: number }>("/admin/tracker-sync", { method: "POST" });
+      setDone(`Sent. ${r.added} added to the tracker's ongoing projects, ${r.updated} updated, ${r.skipped} skipped (completed or cancelled).`);
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <CardHeader
+        icon={<RefreshCw />}
+        title="Workforce Tracker"
+        actions={
+          <Button onClick={() => void run()} disabled={busy} data-testid="tracker-sync">
+            <RefreshCw /> {busy ? "Sending…" : "Send all projects"}
+          </Button>
+        }
+      />
+      <p className="px-4 pb-4 text-muted" role="status">
+        {done ??
+          "Every project you create or edit appears in the tracker's Projects with its code, client and division. Elec Qatar projects go to the Tracker division chosen on the project. Use this button once to send the projects that already exist, or to catch up if the tracker was unreachable."}
       </p>
       <div className="px-4 pb-2">
         <ErrorBox message={error} />

@@ -104,6 +104,7 @@ export function ProjectFormDialog({
       initial={initial}
       idPrefix="project"
       submitLabel={project ? undefined : "Create project"}
+      hide={(key, v) => key === "trackerDivision" && divisions.find((d) => String(d.id) === v.divisionId)?.slug !== "elec-qatar"}
       hints={project ? { clientId: "The client cannot change: the project code starts with the client code." } : { description: "The project code is given automatically: client code - next number (e.g. 10357-4)." }}
       refOptions={{
         divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),

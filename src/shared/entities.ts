@@ -132,12 +132,20 @@ export const PROJECT_STATUSES = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+/** Divisions of the Workforce Tracker an Elec Qatar project can go to (the other companies match the tracker by name). */
+export const TRACKER_DIVISIONS = ["MEP DIVISION", "COOLING DIVISION", "TECHNICAL DIVISION", "METAL DIVISION"] as const;
+
 export const PROJECT_FIELDS: FieldDef[] = [
   { key: "clientId", col: "client_id", label: "Client", kind: "ref", ref: "client", required: true, aliases: ["client code", "client", "customer code", "codice cliente"] },
   { key: "divisionId", col: "division_id", label: "Division", kind: "ref", ref: "division", required: true, aliases: ["division", "company", "divisione"] },
   { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
   { key: "type", col: "type", label: "Type", kind: "select", options: PROJECT_TYPES, default: "supply", aliases: ["project type", "tipo"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
+  {
+    key: "trackerDivision", col: "tracker_division", label: "Tracker division", kind: "select",
+    options: [{ value: "", label: "—" }, ...TRACKER_DIVISIONS.map((d) => ({ value: d, label: d }))],
+    hint: "Elec Qatar only: where the project shows in the Workforce Tracker.", aliases: ["tracker division"],
+  },
   { key: "siteLocation", col: "site_location", label: "Site / location", kind: "text", max: 200, aliases: ["site", "location", "cantiere"] },
   { key: "startDate", col: "start_date", label: "Start date", kind: "date", aliases: ["start", "date", "data inizio", "data"] },
   { key: "endDate", col: "end_date", label: "End date", kind: "date", aliases: ["end", "finish", "data fine"] },

@@ -7,6 +7,7 @@ import { usersAdmin } from "./users-admin";
 import { importApi } from "./import";
 import { DEFAULT_BODY, DEFAULT_SUBJECT } from "./email";
 import { salaryRules } from "./people";
+import { sendToTracker, trackerProjects } from "../lib/tracker-sync";
 
 /** Admin endpoints available in Phase 0: number sequences (view + continue numbering). */
 export const admin = new Hono<AppEnv>();
@@ -340,6 +341,12 @@ async function exportTables(db: D1Database): Promise<string[]> {
     .all<{ name: string }>();
   return results.map((r) => r.name);
 }
+
+/** Sends every project (not the demo ones) to the Workforce Tracker: the first time, and to catch up after a failure. */
+admin.post("/tracker-sync", async (c) => {
+  const r = await sendToTracker(c.env, await trackerProjects(c.env.DB));
+  return r.ok ? c.json(r) : c.json({ error: r.error }, 502);
+});
 
 admin.get("/export", async (c) => c.json({ tables: await exportTables(c.env.DB) }));
 

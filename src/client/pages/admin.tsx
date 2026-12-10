@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
 import { Link } from "react-router-dom";
 import { ExchangeRatesCard } from "./admin-fx";
 import { ApproversCard } from "./admin-approvers";
-import { DivisionDialog, EmailTemplatesCard, ExportCard, SalaryRulesCard, SenderEmailsCard } from "./admin-settings";
+import { DivisionDialog, EmailTemplatesCard, ExportCard, SalaryRulesCard, SenderEmailsCard, TrackerSyncCard } from "./admin-settings";
 import type { Division } from "@shared/types";
 
 const DOC_LABELS: Record<(typeof DOC_TYPES)[number], string> = {
@@ -260,6 +260,7 @@ export function AdminPage() {
       </div>
       <SalaryRulesCard />
       <ExchangeRatesCard />
+      <TrackerSyncCard />
       <ExportCard />
       {editingDiv && <DivisionDialog division={editingDiv} onClose={() => setEditingDiv(null)} />}
       {open && <SequenceForm open={open} onOpenChange={setOpen} />}
