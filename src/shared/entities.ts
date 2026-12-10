@@ -141,6 +141,8 @@ export const PROJECT_FIELDS: FieldDef[] = [
   { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
   { key: "type", col: "type", label: "Type", kind: "select", options: PROJECT_TYPES, default: "supply", aliases: ["project type", "tipo"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
+  { key: "amount", col: "amount", label: "Amount", kind: "money", aliases: ["amount", "project amount", "contract value", "project value", "importo"] },
+  { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
   {
     key: "trackerDivision", col: "tracker_division", label: "Tracker division", kind: "select",
     options: [{ value: "", label: "—" }, ...TRACKER_DIVISIONS.map((d) => ({ value: d, label: d }))],

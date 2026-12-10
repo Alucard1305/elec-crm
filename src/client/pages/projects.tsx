@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderKanban, Pencil, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES } from "@shared/entities";
-import { formatAppDate } from "@shared/format";
+import { formatAppDate, formatMoney } from "@shared/format";
 import { api } from "@/lib/api";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
@@ -30,6 +30,8 @@ export interface ProjectListRow {
   description: string;
   type: string;
   status: string;
+  amount: number | null;
+  currency: string;
   startDate: string | null;
   endDate: string | null;
   updatedAt: number;
@@ -66,6 +68,12 @@ const columns: ListColumn<ProjectListRow>[] = [
   { id: "division", accessorKey: "divisionName", header: "Division" },
   { accessorKey: "type", header: "Type", cell: ({ getValue }) => projectTypeLabel(getValue<string>()), exportValue: (r) => projectTypeLabel(r.type) },
   { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  {
+    accessorKey: "amount",
+    header: "Amount",
+    cell: ({ row }) => (row.original.amount === null ? "" : `${row.original.currency} ${formatMoney(row.original.amount)}`),
+    exportValue: (r) => (r.amount === null ? "" : `${r.currency} ${formatMoney(r.amount)}`),
+  },
   { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => formatAppDate(getValue<string>()), exportValue: (r) => r.startDate ?? "" },
 ];
 
@@ -251,6 +259,7 @@ export function ProjectRecordPage() {
               { label: "Division", value: p.division_name },
               { label: "Type", value: projectTypeLabel(String(p.type)) },
               { label: "Status", value: <StatusPill status={p.status} /> },
+              { label: "Amount", value: p.amount === null || p.amount === undefined ? null : `${p.currency} ${formatMoney(Number(p.amount))}` },
               { label: "Site / location", value: p.site_location },
               { label: "Client contact", value: contact ? [contact, p.contact_mobile ?? p.contact_phone, p.contact_email].filter(Boolean).join(" · ") : null },
               { label: "Start date", value: formatAppDate(p.start_date as string | null) || null },

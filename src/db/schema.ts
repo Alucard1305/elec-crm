@@ -423,6 +423,9 @@ export const projects = sqliteTable(
     siteLocation: text("site_location"),
     /** Elec Qatar projects: the Workforce Tracker division (MEP DIVISION, COOLING DIVISION…). See lib/tracker-sync.ts. */
     trackerDivision: text("tracker_division"),
+    /** Project value in minor units (#696). */
+    amount: integer("amount"),
+    currency: text("currency").notNull().default("QAR"),
     startDate: text("start_date"),
     endDate: text("end_date"),
     contactId: integer("contact_id").references(() => contacts.id),
