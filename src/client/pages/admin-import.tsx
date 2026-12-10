@@ -178,7 +178,9 @@ export function ImportPage() {
       .filter((r) => Object.keys(r.data).length > 0 || r.errors.length > 0);
 
   // Required fields with a default (country = Qatar…) and auto-numbered codes can be left out.
-  const missingRequired = def.fields.filter((f) => f.required && f.default === undefined && !Object.values(mapping).includes(f.key) && !(f.key === "code" && (target === "clients" || target === "suppliers")) && !(f.key === "month" && target === "attendance" && sheetMonth));
+  const missingRequired = def.fields.filter((f) => f.required && f.default === undefined && !Object.values(mapping).includes(f.key) && !(f.key === "code" && (target === "clients" || target === "suppliers")) && !(f.key === "month" && target === "attendance" && sheetMonth) &&
+    // Projects matched by code can update only some columns, e.g. amounts (#696); a new project without a description still fails on the server.
+    !(f.key === "description" && target === "projects" && Object.values(mapping).includes("projectCode")));
 
   /** Runs every row through the API in chunks. Dry run = check only. */
   // modeNow: the radio handler passes the new mode, since its closure still holds the old state.
