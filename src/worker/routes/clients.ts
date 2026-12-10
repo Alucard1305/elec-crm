@@ -56,7 +56,7 @@ clients.get("/", async (c) => {
   if (openProjects) where.push("EXISTS (SELECT 1 FROM projects po WHERE po.client_id = c.id AND po.status IN ('open','in_progress','on_hold'))");
   if (divisionId) {
     params.push(divisionId);
-    where.push(`EXISTS (SELECT 1 FROM projects px WHERE px.client_id = c.id AND px.division_id = ?${params.length})`);
+    where.push(`(EXISTS (SELECT 1 FROM projects px WHERE px.client_id = c.id AND px.division_id = ?${params.length}) OR EXISTS (SELECT 1 FROM client_divisions cx WHERE cx.client_id = c.id AND cx.division_id = ?${params.length}))`);
   }
   const whereSql = `WHERE ${where.join(" AND ")}`;
   const orderCol = (sort && SORTABLE[sort]) || "c.code";
@@ -65,7 +65,7 @@ clients.get("/", async (c) => {
     c.env.DB.prepare(
       `SELECT c.id, c.code, c.name, c.type, c.country, c.city, c.phone, c.email, c.currency, c.status, c.updated_at AS updatedAt,
               (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id) AS projectCount,
-              (SELECT REPLACE(GROUP_CONCAT(DISTINCT d.name), ',', ', ') FROM projects pd JOIN divisions d ON d.id = pd.division_id WHERE pd.client_id = c.id) AS divisions
+              (SELECT REPLACE(GROUP_CONCAT(d.name), ',', ', ') FROM divisions d WHERE d.id IN (SELECT pd.division_id FROM projects pd WHERE pd.client_id = c.id UNION SELECT cd.division_id FROM client_divisions cd WHERE cd.client_id = c.id)) AS divisions
        FROM clients c ${whereSql} ORDER BY ${orderCol} ${dir === "desc" ? "DESC" : "ASC"}, c.id LIMIT ${pageSize} OFFSET ${offset}`,
     ).bind(...params),
     c.env.DB.prepare(`SELECT COUNT(*) AS n FROM clients c ${whereSql}`).bind(...params),
@@ -82,7 +82,7 @@ clients.get("/", async (c) => {
 clients.get("/:id{[0-9]+}", async (c) => {
   const id = Number(c.req.param("id"));
   const db = c.env.DB;
-  const [client, contacts, projects, activity] = await db.batch([
+  const [client, contacts, projects, activity, divs] = await db.batch([
     db.prepare("SELECT * FROM clients WHERE id = ?1").bind(id),
     db.prepare("SELECT id, title, name, role, phone, mobile, email, is_primary AS isPrimary FROM contacts WHERE client_id = ?1 AND status = 'active' ORDER BY is_primary DESC, name LIMIT 100").bind(id),
     db.prepare(
@@ -93,16 +93,34 @@ clients.get("/:id{[0-9]+}", async (c) => {
       `SELECT a.id, a.action, a.summary, a.at, u.name AS userName FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
        WHERE a.entity_type = 'client' AND a.entity_id = ?1 ORDER BY a.at DESC LIMIT 30`,
     ).bind(id),
+    db.prepare("SELECT d.id, d.name FROM client_divisions cd JOIN divisions d ON d.id = cd.division_id WHERE cd.client_id = ?1 ORDER BY d.id").bind(id),
   ]);
   const row = client?.results?.[0];
   if (!row || (row as { status: string }).status === "deleted") return c.json({ error: "Client not found" }, 404);
-  return c.json({ client: row, contacts: contacts?.results ?? [], projects: projects?.results ?? [], activity: activity?.results ?? [] });
+  return c.json({ client: row, contacts: contacts?.results ?? [], projects: projects?.results ?? [], activity: activity?.results ?? [], divisions: divs?.results ?? [] });
 });
 
 
 const clientSchema = schemaFor(CLIENT_FIELDS);
 const contactSchema = schemaFor(CONTACT_FIELDS);
 type Row = Record<string, string | number | boolean | null>;
+
+/** Divisions set by hand on a client (#706): the form sends their ids as "1,3"; null or absent leaves them as they are. */
+async function saveDivisions(db: D1Database, clientId: number, body: unknown, userId: number) {
+  const raw = (body as { divisionIds?: unknown } | null)?.divisionIds;
+  if (raw === undefined) return;
+  const ids = [...new Set(String(raw ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  const valid = ids.length
+    ? (await db.prepare(`SELECT id, name FROM divisions WHERE id IN (${ids.map(() => "?").join(",")}) ORDER BY id`).bind(...ids).all<{ id: number; name: string }>()).results
+    : [];
+  const before = (await db.prepare("SELECT division_id AS id FROM client_divisions WHERE client_id = ?1 ORDER BY division_id").bind(clientId).all<{ id: number }>()).results.map((r) => r.id);
+  if (before.join(",") === valid.map((d) => d.id).join(",")) return;
+  await db.batch([
+    db.prepare("DELETE FROM client_divisions WHERE client_id = ?1").bind(clientId),
+    ...valid.map((d) => db.prepare("INSERT INTO client_divisions (client_id, division_id) VALUES (?1, ?2)").bind(clientId, d.id)),
+    auditStatement(db, { userId, entityType: "client", entityId: clientId, action: "update", summary: `Divisions set to ${valid.map((d) => d.name).join(", ") || "none"}` }),
+  ]);
+}
 
 /** Next free client code: highest numeric code + 1 (the 9xxxx demo range is ignored). Starts at 10001. */
 export async function nextClientCode(db: D1Database): Promise<string> {
@@ -117,7 +135,8 @@ clients.get("/next-code", async (c) => c.json({ code: await nextClientCode(c.env
 clients.post("/", async (c) => {
   const user = c.get("user");
   if (!canEditModule(user, "clients")) return c.json({ error: "You can view clients but not add them." }, 403);
-  const parsed = clientSchema.safeParse(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  const parsed = clientSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const data = parsed.data as Row;
   const db = c.env.DB;
@@ -126,6 +145,7 @@ clients.post("/", async (c) => {
   const { cols, values } = columnsFor(CLIENT_FIELDS, data);
   const row = await insertStatement(db, "clients", cols, values, user.id).first<{ id: number }>();
   await auditStatement(db, { userId: user.id, entityType: "client", entityId: row!.id, action: "create", summary: `Created client ${data.code} · ${data.name}` }).run();
+  await saveDivisions(db, row!.id, body, user.id);
   return c.json({ id: row!.id }, 201);
 });
 
@@ -133,7 +153,8 @@ clients.put("/:id{[0-9]+}", async (c) => {
   const user = c.get("user");
   if (!canEditModule(user, "clients")) return c.json({ error: "You can view clients but not change them." }, 403);
   const id = Number(c.req.param("id"));
-  const parsed = clientSchema.safeParse(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  const parsed = clientSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const data = parsed.data as Row;
   const db = c.env.DB;
@@ -163,6 +184,7 @@ clients.put("/:id{[0-9]+}", async (c) => {
     }
   }
   const changed = await updateWithAudit(db, { table: "clients", entityType: "client", id, fields: CLIENT_FIELDS, old, data, userId: user.id });
+  await saveDivisions(db, id, body, user.id);
   for (const pid of renamed) syncProjectLater(c, pid);
   return c.json({ ok: true, changed });
 });

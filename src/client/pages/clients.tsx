@@ -89,6 +89,7 @@ interface ClientDetail {
   contacts: ContactRow[];
   projects: { id: number; code: string; description: string; type: string; status: string; startDate: string | null; divisionName: string }[];
   activity: ActivityItem[];
+  divisions: { id: number; name: string }[];
 }
 
 /** Client record page: shows the shared record-page components. The full Client 360° page arrives in Phase 1. */
@@ -111,7 +112,7 @@ export function ClientRecordPage() {
   const q = useQuery({ queryKey: ["client", id], queryFn: () => api<ClientDetail>(`/clients/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message="This client could not be loaded." onRetry={() => q.refetch()} />;
-  const { client: c, contacts, projects, activity } = q.data;
+  const { client: c, contacts, projects, activity, divisions } = q.data;
   const primary = contacts.find((x) => x.isPrimary) ?? contacts[0];
   return (
     <RecordLayout
@@ -159,8 +160,8 @@ export function ClientRecordPage() {
               { label: "Name", value: c.name },
               { label: "Client code", value: c.code },
               { label: "Country", value: c.country },
-              // Divisions of the client's projects, as in the Clients list (#598, #642).
-              { label: "Division", value: [...new Set(projects.map((p) => p.divisionName))].join(", ") || null },
+              // Divisions of the client's projects plus those set by hand (#598, #642, #706), as in the Clients list.
+              { label: "Division", value: [...new Set([...projects.map((p) => p.divisionName), ...divisions.map((d) => d.name)])].join(", ") || null },
               { label: "Default currency", value: c.currency },
               { label: "Address", value: c.address },
               { label: "PO Box", value: c.po_box },
@@ -181,7 +182,7 @@ export function ClientRecordPage() {
           {user.isSuperAdmin && <ClientDeleteCard client={c} projectCount={projects.length} />}
           {newProject && <ProjectFormDialog preset={{ clientId: c.id, clientLabel: `${c.code} · ${c.name}` }} onClose={() => setNewProject(false)} />}
           {contact && <ContactDialog base={`/clients/${c.id}`} queryKey={["client", String(c.id)]} contact={contact === "new" ? null : contact} onClose={() => setContact(null)} />}
-          {editing && <ClientEditDialog client={c} hasProjects={projects.length > 0} onClose={() => setEditing(false)} />}
+          {editing && <ClientEditDialog client={c} hasProjects={projects.length > 0} divisionIds={divisions.map((d) => d.id)} onClose={() => setEditing(false)} />}
         </>
       }
       side={

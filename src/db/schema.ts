@@ -18,6 +18,7 @@ import {
   text,
   index,
   uniqueIndex,
+  primaryKey,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 
@@ -290,6 +291,16 @@ export const clients = sqliteTable(
     index("clients_name_idx").on(t.name),
     index("clients_status_idx").on(t.status),
   ],
+);
+
+/** Divisions set by hand on a client (#706), shown together with the divisions of its projects. */
+export const clientDivisions = sqliteTable(
+  "client_divisions",
+  {
+    clientId: integer("client_id").notNull().references(() => clients.id),
+    divisionId: integer("division_id").notNull().references(() => divisions.id),
+  },
+  (t) => [primaryKey({ columns: [t.clientId, t.divisionId] }), index("client_divisions_division_idx").on(t.divisionId)],
 );
 
 export const contacts = sqliteTable(

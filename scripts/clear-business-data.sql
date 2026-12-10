@@ -42,6 +42,7 @@ DELETE FROM bank_accounts;
 DELETE FROM employees;
 DELETE FROM projects;
 DELETE FROM contacts;
+DELETE FROM client_divisions;
 DELETE FROM clients;
 DELETE FROM products;
 DELETE FROM supplier_contacts;

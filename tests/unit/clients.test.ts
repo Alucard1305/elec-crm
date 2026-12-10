@@ -49,3 +49,28 @@ describe("prospect client codes (#704)", () => {
     expect((await trackerProjects(d1 as unknown as D1Database)).map((p) => p.code)).toEqual(["10357-1", "10453-1", "10453-2"]);
   });
 });
+
+describe("client divisions (#706)", () => {
+  it("stores divisions set by hand and shows them with the project divisions", async () => {
+    const { raw, call } = setup();
+    const body = { code: "10357", name: "Vendome", type: "company", country: "Qatar", currency: "QAR", status: "active" };
+    const list = async (divisionId?: number) =>
+      ((await call("GET", `/clients?sort=code${divisionId ? `&divisionId=${divisionId}` : ""}`)).body.rows as { code: string; divisions: string | null }[]).filter((r) => r.code === "10357");
+
+    // Vendome has one EQ Technical project only.
+    expect(await list(1)).toEqual([]);
+    expect((await call("PUT", "/clients/1", { ...body, divisionIds: "1,99" })).status).toBe(200);
+    expect(raw.prepare("SELECT division_id AS d FROM client_divisions WHERE client_id = 1").all()).toEqual([{ d: 1 }]);
+    expect((await list(1))[0]?.divisions).toBe("Elec Qatar, EQ Technical");
+    expect(((await call("GET", "/clients/1")).body.divisions as { name: string }[]).map((d) => d.name)).toEqual(["Elec Qatar"]);
+
+    // No divisionIds in the body leaves them alone; an empty value clears them.
+    await call("PUT", "/clients/1", body);
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM client_divisions").get()).toEqual({ n: 1 });
+    await call("PUT", "/clients/1", { ...body, divisionIds: null });
+    expect(await list(1)).toEqual([]);
+
+    const created = await call("POST", "/clients", { ...body, code: "EST-003", name: "New Prospect", divisionIds: "2" });
+    expect(raw.prepare("SELECT division_id AS d FROM client_divisions WHERE client_id = ?").all(created.body.id as number)).toEqual([{ d: 2 }]);
+  });
+});

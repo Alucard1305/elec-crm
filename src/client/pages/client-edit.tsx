@@ -9,20 +9,48 @@ import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { EntityFormDialog, ErrorBox } from "@/components/record/entity-form";
 import { t } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 
 export type ClientRow = Record<string, string | number | null> & { id: number; code: string; name: string; status: string };
 
 /** Edit every client field in one form (Salesforce-style edit modal). */
-export function ClientEditDialog({ client: c, hasProjects, onClose }: { client: ClientRow; hasProjects: boolean; onClose: () => void }) {
+/** Division checkboxes (#706): divisions set by hand, stored as "1,3" in the form. */
+const DIVISIONS_FIELD: FieldDef = { key: "divisionIds", col: "division_ids", label: "Division", kind: "text", hint: "The divisions of its projects always show too." };
+const withDivisions = (fields: FieldDef[]) => fields.flatMap((f) => (f.key === "country" ? [f, DIVISIONS_FIELD] : [f]));
+
+function DivisionChecks({ value, set }: { value: string; set: (v: string) => void }) {
+  const { divisions } = useSession();
+  const ids = value ? value.split(",") : [];
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 py-1" data-testid="client-divisions">
+      {divisions.map((d) => (
+        <label key={d.id} className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={ids.includes(String(d.id))}
+            onChange={(e) => set((e.target.checked ? [...ids, String(d.id)] : ids.filter((x) => x !== String(d.id))).join(","))}
+          />
+          {d.name}
+        </label>
+      ))}
+    </div>
+  );
+}
+const divisionsCustom = { divisionIds: (value: string, set: (v: string) => void) => <DivisionChecks value={value} set={set} /> };
+
+export function ClientEditDialog({ client: c, hasProjects, divisionIds, onClose }: { client: ClientRow; hasProjects: boolean; divisionIds: number[]; onClose: () => void }) {
   const qc = useQueryClient();
+  // A prospect (EST-…) keeps its code editable: saving a real code renumbers its projects (#704).
+  const lockCode = hasProjects && !String(c.code).startsWith("EST-");
   return (
     <EntityFormDialog
       title={`Edit ${c.code} · ${c.name}`}
-      fields={CLIENT_FIELDS}
-      initial={c}
+      fields={withDivisions(CLIENT_FIELDS)}
+      initial={{ ...c, divisionIds: divisionIds.join(",") }}
+      custom={divisionsCustom}
       idPrefix="client"
-      disabled={{ code: hasProjects }}
-      hints={hasProjects ? { code: "Locked: project codes start with it." } : {}}
+      disabled={{ code: lockCode }}
+      hints={lockCode ? { code: "Locked: project codes start with it." } : hasProjects ? { code: "Prospect: a new code renumbers its projects." } : {}}
       onSubmit={async (json) => {
         await api(`/clients/${c.id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["client", String(c.id)] });
@@ -42,7 +70,8 @@ export function NewClientDialog({ onClose }: { onClose: () => void }) {
   return (
     <EntityFormDialog
       title="New client"
-      fields={CLIENT_FIELDS}
+      fields={withDivisions(CLIENT_FIELDS)}
+      custom={divisionsCustom}
       initial={{ code: next.data?.code ?? "" }}
       idPrefix="client"
       submitLabel="Create client"
