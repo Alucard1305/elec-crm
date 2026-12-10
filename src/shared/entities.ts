@@ -52,7 +52,7 @@ export const CLIENT_STATUSES = [
 
 export const CLIENT_FIELDS: FieldDef[] = [
   { key: "name", col: "name", label: "Name", kind: "text", required: true, max: 200, wide: true, aliases: ["client", "client name", "company", "company name", "customer", "customer name", "ragione sociale", "cliente"] },
-  { key: "code", col: "code", label: "Client code", kind: "code", required: true, max: 10, pattern: "^[0-9]{1,10}$", patternMessage: "The client code must be a number", hint: "Unique across all divisions.", aliases: ["client code", "code", "customer code", "client no", "client number", "codice", "codice cliente", "id"] },
+  { key: "code", col: "code", label: "Client code", kind: "code", required: true, max: 10, pattern: "^([0-9]{1,10}|EST-[0-9]{1,6})$", patternMessage: "The client code must be a number, or EST-001 for a prospect", hint: "A number, or EST-001 for a prospect who has not ordered yet (#704). Unique across all divisions.", aliases: ["client code", "code", "customer code", "client no", "client number", "codice", "codice cliente", "id"] },
   { key: "type", col: "type", label: "Type", kind: "select", options: [{ value: "company", label: "Company" }, { value: "individual", label: "Individual" }], default: "company" },
   { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese", "nazione"] },
   { key: "currency", col: "currency", label: "Default currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },

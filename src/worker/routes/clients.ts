@@ -4,6 +4,7 @@ import type { AppEnv } from "../env";
 import { likePattern, pageQuery } from "../lib/http";
 import type { ClientListRow, Paged } from "../../shared/types";
 import { CLIENT_FIELDS, CONTACT_FIELDS } from "../../shared/entities";
+import { syncProjectLater } from "../lib/tracker-sync";
 import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, schemaFor, updateWithAudit } from "../lib/entity";
 
 /**
@@ -138,15 +139,31 @@ clients.put("/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const old = await db.prepare("SELECT * FROM clients WHERE id = ?1 AND status <> 'deleted'").bind(id).first<Record<string, unknown>>();
   if (!old) return c.json({ error: "Client not found" }, 404);
+  let renamed: number[] = [];
   if (data.code !== old.code) {
-    if (await db.prepare("SELECT 1 AS x FROM projects WHERE client_id = ?1").bind(id).first()) {
-      return c.json({ error: "The client code cannot change because this client already has projects (their codes start with it)." }, 409);
-    }
     if (await db.prepare("SELECT 1 AS x FROM clients WHERE code = ?1 AND id <> ?2").bind(data.code, id).first()) {
       return c.json({ error: `Client code ${data.code} is already used by another client.` }, 409);
     }
+    const projects = (await db.prepare("SELECT id FROM projects WHERE client_id = ?1").bind(id).all<{ id: number }>()).results;
+    if (projects.length) {
+      // Only a prospect (EST-…) can change code with projects (#704): real codes are already in the Workforce Tracker.
+      if (!String(old.code).startsWith("EST-")) {
+        return c.json({ error: "The client code cannot change because this client already has projects (their codes start with it)." }, 409);
+      }
+      const clash = await db
+        .prepare("SELECT p2.code FROM projects p JOIN projects p2 ON p2.code = ?1 || '-' || p.seq AND p2.client_id <> p.client_id WHERE p.client_id = ?2 LIMIT 1")
+        .bind(data.code, id)
+        .first<{ code: string }>();
+      if (clash) return c.json({ error: `Project code ${clash.code} is already used by another client.` }, 409);
+      await db.batch([
+        db.prepare("UPDATE projects SET code = ?1 || '-' || seq, updated_at = ?2, updated_by = ?3 WHERE client_id = ?4").bind(data.code, Date.now(), user.id, id),
+        auditStatement(db, { userId: user.id, entityType: "client", entityId: id, action: "update", summary: `Projects renumbered ${old.code}-… to ${data.code}-…` }),
+      ]);
+      renamed = projects.map((p) => p.id);
+    }
   }
   const changed = await updateWithAudit(db, { table: "clients", entityType: "client", id, fields: CLIENT_FIELDS, old, data, userId: user.id });
+  for (const pid of renamed) syncProjectLater(c, pid);
   return c.json({ ok: true, changed });
 });
 

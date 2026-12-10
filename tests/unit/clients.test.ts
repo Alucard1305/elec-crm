@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { Hono } from "hono";
+import type { AppEnv } from "../../src/worker/env";
+import type { CurrentUser } from "../../src/shared/types";
+import { clients } from "../../src/worker/routes/clients";
+import { trackerProjects } from "../../src/worker/lib/tracker-sync";
+import { createD1 } from "./sqlite-adapter";
+
+const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
+
+function setup() {
+  const { d1, raw } = createD1();
+  raw.exec(`
+    INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+    INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'elec-qatar', 'Elec Qatar', 'Elec Qatar W.L.L.'), (2, 'eq-technical', 'EQ Technical', 'EQ Technical W.L.L.');
+    INSERT INTO clients (id, code, name) VALUES (1, '10357', 'Vendome'), (2, 'EST-001', 'Prospect Hotel');
+    INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 2, 1, 1, '10357-1', 'AMC'), (2, 2, 2, 1, 'EST-001-1', 'CHILLER QUOTE'), (3, 1, 2, 2, 'EST-001-2', 'LIGHTING');
+  `);
+  const app = new Hono<AppEnv>();
+  app.use("*", async (c, next) => {
+    c.set("user", owner);
+    await next();
+  });
+  app.route("/clients", clients);
+  const call = async (method: string, path: string, json?: unknown) => {
+    const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) }, { DB: d1 } as never);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> & { error?: string } };
+  };
+  return { raw, d1, call };
+}
+
+describe("prospect client codes (#704)", () => {
+  it("accepts EST- codes and renumbers the projects when the prospect gets a real code", async () => {
+    const { raw, d1, call } = setup();
+    const body = (code: string, name: string) => ({ code, name, type: "company", country: "Qatar", currency: "QAR", status: "active" });
+    expect((await call("POST", "/clients", body("EST-002", "Another Prospect"))).status).toBe(201);
+    expect((await call("POST", "/clients", body("EST2", "Bad"))).status).toBe(400);
+
+    // Prospects never reach the Workforce Tracker.
+    expect((await trackerProjects(d1 as unknown as D1Database)).map((p) => p.code)).toEqual(["10357-1"]);
+
+    // A real client with projects still cannot change code; taken codes are refused.
+    expect((await call("PUT", "/clients/1", body("10999", "Vendome"))).status).toBe(409);
+    expect((await call("PUT", "/clients/2", body("10357", "Prospect Hotel"))).status).toBe(409);
+
+    expect((await call("PUT", "/clients/2", body("10453", "Prospect Hotel"))).status).toBe(200);
+    expect(raw.prepare("SELECT code FROM projects WHERE client_id = 2 ORDER BY seq").all()).toEqual([{ code: "10453-1" }, { code: "10453-2" }]);
+    expect(raw.prepare("SELECT code FROM clients WHERE id = 2").get()).toEqual({ code: "10453" });
+    expect((await trackerProjects(d1 as unknown as D1Database)).map((p) => p.code)).toEqual(["10357-1", "10453-1", "10453-2"]);
+  });
+});

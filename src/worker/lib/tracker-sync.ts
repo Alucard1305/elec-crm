@@ -2,7 +2,7 @@
  * Projects → Workforce Tracker (Alberto, 10 Dec 2026). When a project is created or edited here, its code, client and
  * division are sent to the tracker, which adds it to its ongoing projects (or updates client and division if the code is
  * already there). Elec Qatar projects also send their Tracker division (MEP, Cooling…); the other companies match the
- * tracker's divisions by name. Demo projects (clients 9xxxx / "(Demo)") are never sent.
+ * tracker's divisions by name. Demo projects (clients 9xxxx / "(Demo)") and prospects (EST-…) are never sent.
  * Needs TRACKER_URL and the secret TRACKER_SYNC_SECRET; without them nothing is sent.
  */
 import type { Context } from "hono";
@@ -18,7 +18,8 @@ export interface TrackerProject {
   status: string;
 }
 
-const isDemo = (clientCode: string, clientName: string) => /^9\d{4}$/.test(clientCode) || /\(demo\)/i.test(clientName);
+// Prospects (EST-…, #704) are not sent either: their projects go over with the new codes once the client gets a real code.
+const isDemo = (clientCode: string, clientName: string) => /^9\d{4}$/.test(clientCode) || /^EST-/.test(clientCode) || /\(demo\)/i.test(clientName);
 
 /** The projects to send: the given ids, or every project. */
 export async function trackerProjects(db: D1Database, ids?: number[]): Promise<TrackerProject[]> {
