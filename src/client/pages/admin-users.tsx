@@ -279,7 +279,7 @@ export function UserAccessPage() {
   const table = (rows: UserAdminRow[]) => (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[1040px] table-fixed text-sm">
-        <colgroup><col className="w-[21%]" /><col className="w-[15%]" /><col className="w-[13%]" /><col className="w-[12%]" /><col className="w-[9%]" /><col className="w-[11%]" /><col className="w-[11%]" /><col className="w-[8%]" /></colgroup>
+        <colgroup><col className="w-[20%]" /><col className="w-[14%]" /><col className="w-[15%]" /><col className="w-[12%]" /><col className="w-[9%]" /><col className="w-[11%]" /><col className="w-[12%]" /><col className="w-[7%]" /></colgroup>
         <thead>
           <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
             <th className="h-8 px-3 text-start font-semibold">Logs in with</th>
