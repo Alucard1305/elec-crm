@@ -159,6 +159,8 @@ export function ClientRecordPage() {
               { label: "Name", value: c.name },
               { label: "Client code", value: c.code },
               { label: "Country", value: c.country },
+              // Divisions of the client's projects, as in the Clients list (#598, #642).
+              { label: "Division", value: [...new Set(projects.map((p) => p.divisionName))].join(", ") || null },
               { label: "Default currency", value: c.currency },
               { label: "Address", value: c.address },
               { label: "PO Box", value: c.po_box },
