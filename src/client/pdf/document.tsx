@@ -56,7 +56,10 @@ export interface PdfData {
   prices: boolean;
   lines: PdfLine[];
   totals: { label: string; value: number; strong?: boolean }[];
+  /** System lines: VAT note, RFQ request. */
   notes: string[];
+  /** The document's own notes, printed under "Notes:" (#623). */
+  remarks: string | null;
   bottomNote: string | null;
   banks: { bankName: string; accountName: string; accountNumber: string | null; iban: string | null; swift: string | null; currency: string }[];
   signatureBoxes: boolean;
@@ -67,7 +70,7 @@ const INK = "#1a1a1a";
 const LINE = "#555555";
 
 const s = StyleSheet.create({
-  page: { paddingTop: 28, paddingHorizontal: 30, paddingBottom: 92, fontSize: 8.5, fontFamily: "Helvetica", color: INK },
+  page: { paddingTop: 28, paddingHorizontal: 30, paddingBottom: 92, fontSize: 9.5, fontFamily: "Helvetica", color: INK },
   row: { flexDirection: "row" },
   titleBox: {
     borderWidth: 1,
@@ -82,11 +85,11 @@ const s = StyleSheet.create({
   title: { fontSize: 14, fontFamily: "Helvetica-Bold" },
   info: { borderWidth: 0.75, borderColor: LINE, width: 250 },
   infoRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: LINE, minHeight: 13 },
-  infoLabel: { width: 52, paddingHorizontal: 3, paddingVertical: 2, fontFamily: "Helvetica-Bold", fontSize: 7.5 },
-  infoValue: { flex: 1, paddingHorizontal: 3, paddingVertical: 2, fontSize: 7.5 },
+  infoLabel: { width: 56, paddingHorizontal: 3, paddingVertical: 2, fontFamily: "Helvetica-Bold", fontSize: 8.5 },
+  infoValue: { flex: 1, paddingHorizontal: 3, paddingVertical: 2, fontSize: 8.5 },
   recipient: { borderWidth: 0.75, borderColor: LINE, borderRadius: 6, backgroundColor: "#f6f6f6", padding: 8, width: 230, minHeight: 92 },
-  th: { fontSize: 7.5, paddingVertical: 4, paddingHorizontal: 3 },
-  td: { paddingVertical: 3, paddingHorizontal: 3, fontSize: 8 },
+  th: { fontSize: 8.5, paddingVertical: 4, paddingHorizontal: 3 },
+  td: { paddingVertical: 3, paddingHorizontal: 3, fontSize: 9 },
   num: { textAlign: "right" },
   totalsBox: { borderWidth: 0.75, borderColor: LINE, borderRadius: 6, backgroundColor: "#f6f6f6", paddingVertical: 4, paddingHorizontal: 10, width: 210 },
   watermark: {
@@ -100,6 +103,8 @@ const s = StyleSheet.create({
     transform: "rotate(-35deg)",
   },
   footer: { position: "absolute", left: 30, right: 30, bottom: 20 },
+  /** "This document is electronically signed…", "VAT IS NOT…", "Note: RETURN SIGNED…": one font, capitals (#619). */
+  statement: { fontSize: 8.5, marginBottom: 3 },
 });
 
 /** Column widths (points) of the lines table; description takes the rest. */
@@ -125,23 +130,18 @@ function columns(prices: boolean) {
 
 function Header({ d }: { d: PdfData }) {
   return (
-    <View>
-      <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
-        <View style={{ paddingTop: 18 }}>
-          <View style={s.titleBox}>
-            <Text style={s.title}>{d.title}</Text>
-            <Text style={[s.title, { marginLeft: 16 }]}># {d.number ?? "DRAFT"}</Text>
-          </View>
+    <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
+      {/* Title and info block move down together (#647); the title box is about 50% longer than its text (#613, #647). */}
+      <View style={{ paddingTop: 30, width: 250 }}>
+        <View style={[s.titleBox, { width: 235, justifyContent: "space-between" }]}>
+          <Text style={s.title}>{d.title}</Text>
+          <Text style={s.title}># {d.number ?? "DRAFT"}</Text>
         </View>
-        {/* Room for the logo, which PageLogo draws on every page. */}
-        <View style={{ width: 200, height: 58 }} />
-      </View>
-      <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start", marginTop: 14 }]}>
-        <View style={s.info}>
+        <View style={[s.info, { marginTop: 27 }]}>
           <View style={s.infoRow}>
             <Text style={s.infoLabel}>Date</Text>
             <Text style={s.infoValue}>{formatDocDate(d.docDate)}</Text>
-            <Text style={{ width: 50, paddingVertical: 2, fontSize: 7.5 }}>REV. {d.revision}</Text>
+            <Text style={{ width: 50, paddingVertical: 2, fontSize: 8.5 }}>REV. {d.revision}</Text>
           </View>
           {d.infoRows.map(([k, v], i) => (
             // The box's own border closes the last row: no double line under it (#600).
@@ -151,14 +151,18 @@ function Header({ d }: { d: PdfData }) {
             </View>
           ))}
         </View>
-        <View style={s.recipient}>
-          <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 10, marginBottom: 6 }}>{d.client.name}</Text>
+      </View>
+      <View style={{ width: 230 }}>
+        {/* Room for the logo, which PageLogo draws on every page. */}
+        <View style={{ height: 58 }} />
+        <View style={[s.recipient, { marginTop: 14 }]}>
+          <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 11, marginBottom: 6 }}>{d.client.name}</Text>
           {d.client.address ? <Text>{d.client.address}</Text> : null}
           {d.client.poBox ? <Text style={{ marginTop: 2 }}>PO Box {d.client.poBox}</Text> : null}
           <Text style={{ fontFamily: "Helvetica-Bold", marginTop: 2 }}>{[d.client.city, d.client.country].filter(Boolean).join(" - ").toUpperCase()}</Text>
           <View style={[s.row, { marginTop: 6, justifyContent: "space-between" }]}>
-            <Text style={{ fontSize: 7.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
-            <Text style={{ fontSize: 7.5 }}>{d.client.code}</Text>
+            <Text style={{ fontSize: 8.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
+            <Text style={{ fontSize: 8.5 }}>{d.client.code}</Text>
           </View>
         </View>
       </View>
@@ -258,66 +262,97 @@ function LinesTable({ d }: { d: PdfData }) {
 
 function Bottom({ d }: { d: PdfData }) {
   const div = d.division;
+  const statements = [
+    ...(d.approved ? ["This document is electronically signed and is valid without a handwritten signature."] : []),
+    ...d.notes,
+    ...(d.bottomNote ? [`Note: ${d.bottomNote}`] : []), // right under "VAT IS NOT…" (#613)
+  ];
   return (
     <View wrap={false} style={{ marginTop: 6 }}>
-      {d.approved && <Text style={{ fontSize: 7, fontFamily: "Helvetica-Oblique", marginBottom: 4 }}>This document is electronically signed and is valid without a handwritten signature.</Text>}
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
         <View style={{ flex: 1, paddingRight: 10 }}>
-          {d.notes.map((n, i) => (
-            <Text key={i} style={{ marginBottom: 3 }}>
-              {n}
+          {statements.map((n, i) => (
+            <Text key={i} style={s.statement}>
+              {n.toUpperCase()}
             </Text>
           ))}
-          {d.banks.length > 0 && (
-            <View style={{ marginTop: 6, width: 260 }}>
-              <Text style={{ fontSize: 8, marginBottom: 2 }}>Bank details:</Text>
-              {/* Labelled lines between two rules, as on Dad's current quotations (#592). */}
-              {d.banks.map((b, i) => (
-                <View key={i} style={{ borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: INK, paddingVertical: 3, marginBottom: 3 }}>
-                  {(
-                    [
-                      ["Account Name", b.accountName],
-                      ["Bank", b.bankName],
-                      ["Account Number", b.accountNumber],
-                      ["IBAN Number", b.iban],
-                      ["SWIFT Code", b.swift],
-                      ["Currency", b.currency],
-                    ] as const
-                  )
-                    .filter(([, v]) => v)
-                    .map(([k, v]) => (
-                      <View key={k} style={s.row}>
-                        <Text style={{ width: 70, fontSize: 7.5 }}>{k}:</Text>
-                        <Text style={{ flex: 1, fontSize: 7.5 }}>{v}</Text>
-                      </View>
-                    ))}
+        </View>
+        {/* Totals, then the stamp under them on the right (#617). */}
+        <View style={{ alignItems: "flex-end" }}>
+          {d.prices && d.totals.length > 0 && (
+            <View style={s.totalsBox}>
+              {d.totals.map((t) => (
+                <View key={t.label} style={[s.row, { justifyContent: "space-between", paddingVertical: 2 }, t.strong && d.totals.length > 1 ? { borderTopWidth: 0.5, borderTopColor: LINE, marginTop: 2, paddingTop: 4 } : {}]}>
+                  <Text style={t.strong ? { fontSize: 10 } : {}}>{t.label}</Text>
+                  <Text style={[s.num, t.strong ? { fontSize: 11, fontFamily: "Helvetica-Bold" } : {}]}>{formatMoney(t.value)}</Text>
                 </View>
               ))}
             </View>
           )}
-          {d.signatureBoxes && (
-            <View style={[s.row, { marginTop: 10, gap: 10 }]}>
-              {["Received by (name)", "Signature & stamp", "Date"].map((t) => (
-                <View key={t} style={{ flex: 1, borderTopWidth: 0.75, borderTopColor: LINE, paddingTop: 2, marginTop: 26 }}>
-                  <Text style={{ fontSize: 7 }}>{t}</Text>
-                </View>
-              ))}
+          {d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30 }} /> : null}
+        </View>
+      </View>
+      {/* Notes and signatures, just above the footer band (#623). */}
+      {d.remarks && (
+        <View style={{ marginTop: 6 }}>
+          <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>Notes:</Text>
+          <Text>{d.remarks}</Text>
+        </View>
+      )}
+      {d.signatureBoxes ? (
+        <View style={[s.row, { marginTop: 10, gap: 10 }]}>
+          {["Received by (name)", "Signature & stamp", "Date"].map((t) => (
+            <View key={t} style={{ flex: 1, borderTopWidth: 0.75, borderTopColor: LINE, paddingTop: 2, marginTop: 26 }}>
+              <Text style={{ fontSize: 7.5 }}>{t}</Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={[s.row, { marginTop: 8, justifyContent: "space-between" }]}>
+          <View style={{ width: 230 }}>
+            <Text>For M/S {div.legalName.toUpperCase()}</Text>
+            <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
+              <Text style={{ fontSize: 7.5 }}>Name and signature</Text>
+            </View>
+          </View>
+          {d.kind === "estimate" && (
+            <View style={{ width: 210 }}>
+              <Text>Client acceptance</Text>
+              <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
+                <Text style={{ fontSize: 7.5 }}>Name, signature, stamp and date</Text>
+              </View>
             </View>
           )}
         </View>
-        {d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginRight: 6 }} /> : null}
-        {d.prices && d.totals.length > 0 && (
-          <View style={s.totalsBox}>
-            {d.totals.map((t) => (
-              <View key={t.label} style={[s.row, { justifyContent: "space-between", paddingVertical: 2 }, t.strong && d.totals.length > 1 ? { borderTopWidth: 0.5, borderTopColor: LINE, marginTop: 2, paddingTop: 4 } : {}]}>
-                <Text style={t.strong ? { fontSize: 10 } : {}}>{t.label}</Text>
-                <Text style={[s.num, t.strong ? { fontSize: 11, fontFamily: "Helvetica-Bold" } : {}]}>{formatMoney(t.value)}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-      {d.bottomNote && <Text style={{ marginTop: 6 }}>Note: {d.bottomNote}</Text>}
+      )}
+      {/* Bank details at the bottom left (#613, #615). */}
+      {d.banks.length > 0 && (
+        <View style={{ marginTop: 8, width: 280 }}>
+          <Text style={{ fontSize: 8.5, marginBottom: 2 }}>Bank details:</Text>
+          {/* Labelled lines between two rules, as on Dad's current quotations (#592). */}
+          {d.banks.map((b, i) => (
+            <View key={i} style={{ borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: INK, paddingVertical: 3, marginBottom: 3 }}>
+              {(
+                [
+                  ["Account Name", b.accountName],
+                  ["Bank", b.bankName],
+                  ["Account Number", b.accountNumber],
+                  ["IBAN Number", b.iban],
+                  ["SWIFT Code", b.swift],
+                  ["Currency", b.currency],
+                ] as const
+              )
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <View key={k} style={s.row}>
+                    <Text style={{ width: 78, fontSize: 8.5 }}>{k}:</Text>
+                    <Text style={{ flex: 1, fontSize: 8.5 }}>{v}</Text>
+                  </View>
+                ))}
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -339,7 +374,8 @@ export function DivisionFooter({ div }: { div: PdfDivision }) {
     .join(" - ");
   return (
     <View style={s.footer} fixed>
-      {div.activityLine ? <Text style={{ textAlign: "center", fontFamily: "Helvetica-BoldOblique", fontSize: 7.5, marginBottom: 4, paddingRight: div.certUrl ? 68 : 0 }}>{div.activityLine}</Text> : null}
+      {/* The activity line above the band was removed (#613); the page number sits there instead. */}
+      <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 3, paddingRight: div.certUrl ? 68 : 0 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
       <View style={[s.row, { alignItems: "center" }]}>
         <View style={{ flex: 1, backgroundColor: div.accentColor, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
           <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5, color: readable(div.accentColor) }}>{div.legalName.toUpperCase()}</Text>
@@ -347,7 +383,6 @@ export function DivisionFooter({ div }: { div: PdfDivision }) {
         </View>
         {div.certUrl ? <Image src={div.certUrl} style={{ width: 62, marginLeft: 6 }} /> : null}
       </View>
-      <Text style={{ textAlign: "right", fontSize: 6.5, color: "#777", marginTop: 2 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
     </View>
   );
 }

@@ -25,7 +25,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
   const info: [string, string][] = [["Object", object]];
   if (type === "estimate") {
     if (d.valid_until) info.push(["Validity", formatDocDate(String(d.valid_until))]);
-    if (d.delivery_terms) info.push(["Delivery", String(d.delivery_terms)]);
+    info.push(["Delivery", str(d.delivery_terms) ?? ""]); // always shown, even empty (#613, #647)
   }
   if (type === "client_po") {
     info.push(["Client PO", `${d.client_po_number}${d.client_po_date ? ` of ${formatDocDate(String(d.client_po_date))}` : ""}`]);
@@ -82,7 +82,6 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
     notes.push(
       "Please send us your best price and delivery time for the items above.",
     );
-  if (d.notes) notes.push(String(d.notes));
 
   const lines: PdfLine[] =
     type === "client_po"
@@ -104,6 +103,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
     lines,
     totals: cfg.prices ? totals : [],
     notes,
+    remarks: str(d.notes),
     bottomNote:
       type === "delivery_note" || type === "estimate" || type === "supplier_po"
         ? "RETURN SIGNED AND STAMPED COPY, FOR ACCEPTANCE"
