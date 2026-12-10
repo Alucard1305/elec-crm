@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { KeyRound, Lock, MoreHorizontal, Plus, ShieldCheck, Users } from "lucide-react";
+import { KeyRound, Lock, MoreHorizontal, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { UserAdminRow } from "@shared/types";
 import { formatAppDateTime } from "@shared/format";
@@ -221,6 +221,16 @@ export function UserAccessPage() {
           <span className="text-muted">{u.isSuperAdmin ? "Super Admin" : "User"}</span>
         )}
       </td>
+      <td className={cell}>
+        {/* Its own column so it is easy to find (#638); Super Admins always have everything. */}
+        {u.isSuperAdmin ? (
+          <span className="text-xs text-muted">Everything</span>
+        ) : (
+          <Button size="sm" onClick={() => setPerms(u)} data-testid={`perms-${u.id}`}>
+            <ShieldCheck /> Permissions
+          </Button>
+        )}
+      </td>
       <td className={cell}>{passwordTag(u)}</td>
       <td className={`${cell} text-xs text-muted`}>{u.lastLoginAt ? formatAppDateTime(u.lastLoginAt) : "Never"}</td>
       <td className={`${cell} text-end`}>
@@ -238,43 +248,48 @@ export function UserAccessPage() {
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content align="end" className="z-50 min-w-48 rounded-[var(--radius-card)] bg-card py-1 shadow-[var(--shadow-pop)]">
-                <DropdownMenu.Item onSelect={() => setPerms(u)} className={menuItem} data-testid={`perms-${u.id}`}>
-                  Permissions
-                </DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => setEditingCode(u)} className={menuItem}>
                   {u.employeeCode ? "Change employee code" : "Add employee code"}
                 </DropdownMenu.Item>
-                {u.id !== me.id && (
-                  <DropdownMenu.Item
-                    onSelect={() => {
-                      if (u.status === "active" && !window.confirm(`Remove CRM access for ${u.name ?? u.email}? They are logged out at once.`)) return;
-                      update.mutate({ id: u.id, body: { status: u.status === "active" ? "disabled" : "active" } });
-                    }}
-                    className={`${menuItem} ${u.status === "active" ? "text-danger" : ""}`}
-                  >
-                    {u.status === "active" ? "Remove access" : "Give access again"}
-                  </DropdownMenu.Item>
-                )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </div>
+      </td>
+      {/* Delete at the right of the row (#632): access is removed, the person's history stays. */}
+      <td className={`${cell} text-end`}>
+        {u.id !== me.id && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className={u.status === "active" ? "text-danger" : ""}
+            data-testid={`remove-${u.id}`}
+            onClick={() => {
+              if (u.status === "active" && !window.confirm(`Remove CRM access for ${u.name ?? u.email}? They are logged out at once.`)) return;
+              update.mutate({ id: u.id, body: { status: u.status === "active" ? "disabled" : "active" } });
+            }}
+          >
+            {u.status === "active" ? <><Trash2 /> Delete</> : "Give access again"}
+          </Button>
+        )}
       </td>
     </tr>
   );
 
   const table = (rows: UserAdminRow[]) => (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[820px] table-fixed text-sm">
-        <colgroup><col className="w-[26%]" /><col className="w-[18%]" /><col className="w-[15%]" /><col className="w-[10%]" /><col className="w-[13%]" /><col className="w-[18%]" /></colgroup>
+      <table className="w-full min-w-[1040px] table-fixed text-sm">
+        <colgroup><col className="w-[21%]" /><col className="w-[15%]" /><col className="w-[13%]" /><col className="w-[12%]" /><col className="w-[9%]" /><col className="w-[11%]" /><col className="w-[11%]" /><col className="w-[8%]" /></colgroup>
         <thead>
           <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
             <th className="h-8 px-3 text-start font-semibold">Logs in with</th>
             <th className="px-3 text-start font-semibold">Name</th>
             <th className="px-3 text-start font-semibold">Role</th>
+            <th className="px-3 text-start font-semibold">Permissions</th>
             <th className="px-3 text-start font-semibold">Password</th>
             <th className="px-3 text-start font-semibold">Last login</th>
             <th className="px-3 text-end font-semibold">Actions</th>
+            <th className="px-3 text-end font-semibold">Delete</th>
           </tr>
         </thead>
         <tbody>{rows.map(row)}</tbody>
