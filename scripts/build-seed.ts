@@ -52,7 +52,7 @@ out.push(
       activity_line: "SWIMMING POOLS, FOUNTAINS - SAUNA, SPA, STEAM ROOMS - REVERSE OSMOSIS - CIVIL, MEP & POOLS",
       address: "Mamoura Plaza, 2F", po_box: "31584", city: "Doha", country: "Qatar", phone: "4001 3604",
       email: "info@carlenpools.com", cr_number: "174919",
-      logo_key: "/brand/logo-carlen.png", stamp_key: "/brand/stamp-carlen.png", primary_color: "#3A2E73", accent_color: "#1BA3E0", sort_order: 3, is_group: 0,
+      logo_key: "/brand/logo-carlen.png", stamp_key: "/brand/stamp-carlen.png", primary_color: "#0088C2", accent_color: "#1BA3E0", sort_order: 3, is_group: 0,
       default_payment_terms: "14 DAYS",
     },
     {
