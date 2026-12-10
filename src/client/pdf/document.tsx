@@ -131,13 +131,14 @@ function columns(prices: boolean) {
 function Header({ d }: { d: PdfData }) {
   return (
     <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
-      {/* Title and info block move down together (#647); the title box is about 50% longer than its text (#613, #647). */}
+      {/* Title and info block move down together (#647); title box a bit shorter and close to the info block (#694). */}
       <View style={{ paddingTop: 30, width: 250 }}>
-        <View style={[s.titleBox, { width: 235, justifyContent: "space-between" }]}>
+        <View style={[s.titleBox, { width: 205, height: 30, justifyContent: "space-between" }]}>
           <Text style={s.title}>{d.title}</Text>
           <Text style={s.title}># {d.number ?? "DRAFT"}</Text>
         </View>
-        <View style={[s.info, { marginTop: 27 }]}>
+        {/* Info block top in line with the recipient box (30 + 30 + 12 = 58 + 14) (#694). */}
+        <View style={[s.info, { marginTop: 12 }]}>
           <View style={s.infoRow}>
             <Text style={s.infoLabel}>Date</Text>
             <Text style={s.infoValue}>{formatDocDate(d.docDate)}</Text>
@@ -160,7 +161,8 @@ function Header({ d }: { d: PdfData }) {
           {d.client.address ? <Text>{d.client.address}</Text> : null}
           {d.client.poBox ? <Text style={{ marginTop: 2 }}>PO Box {d.client.poBox}</Text> : null}
           <Text style={{ fontFamily: "Helvetica-Bold", marginTop: 2 }}>{[d.client.city, d.client.country].filter(Boolean).join(" - ").toUpperCase()}</Text>
-          <View style={[s.row, { marginTop: 6, justifyContent: "space-between" }]}>
+          {/* Attention and client code sit at the bottom of the box, code bottom right (#694). */}
+          <View style={[s.row, { marginTop: "auto", paddingTop: 6, justifyContent: "space-between" }]}>
             <Text style={{ fontSize: 8.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
             <Text style={{ fontSize: 8.5 }}>{d.client.code}</Text>
           </View>
