@@ -44,13 +44,13 @@ describe("quantities and percentages", () => {
 
 describe("dates (Asia/Qatar)", () => {
   it("formats document and app dates", () => {
-    expect(formatDocDate("2026-11-18")).toBe("18-11-26");
+    expect(formatDocDate("2026-11-18")).toBe("18-11-2026");
     expect(formatAppDate("2026-11-18")).toBe("18 Nov 2026");
   });
   it("uses Qatar time for timestamps (UTC+3)", () => {
     // 31 Dec 2026 22:30 UTC is already 1 Jan 2027 in Doha.
     const ts = Date.UTC(2026, 11, 31, 22, 30);
-    expect(formatDocDate(ts)).toBe("01-01-27");
+    expect(formatDocDate(ts)).toBe("01-01-2027");
     expect(todayInQatar(new Date(ts))).toBe("2027-01-01");
   });
   it("counts days", () => {

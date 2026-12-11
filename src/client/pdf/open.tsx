@@ -98,6 +98,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
     infoRows: info,
     client: { code: String(d.client_code), name: String(d.client_name), address: str(d.client_address), poBox: str(d.client_po_box), city: str(d.client_city), country: str(d.client_country) },
     attention: d.contact_name ? `${d.contact_title ? `${d.contact_title} ` : ""}${d.contact_name}`.toUpperCase() : null,
+    project: d.project_code ? `${d.project_code}${d.project_name ? ` - ${d.project_name}` : ""}` : null,
     currency: cur,
     prices: cfg.prices,
     lines,

@@ -94,12 +94,12 @@ function dateParts(input: string | number | Date): { y: number; m: number; d: nu
   return { y: get("year"), m: get("month"), d: get("day") };
 }
 
-/** Documents: "18-11-26". */
+/** Documents: "18-11-2026", always the full year (Dad #733). */
 export function formatDocDate(input: string | number | Date | null | undefined): string {
   if (input === null || input === undefined || input === "") return "";
   const p = dateParts(input);
   if (!p) return "";
-  return `${String(p.d).padStart(2, "0")}-${String(p.m).padStart(2, "0")}-${String(p.y % 100).padStart(2, "0")}`;
+  return `${String(p.d).padStart(2, "0")}-${String(p.m).padStart(2, "0")}-${p.y}`;
 }
 
 /** App: "18 Nov 2026". */

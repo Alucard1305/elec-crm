@@ -52,6 +52,8 @@ export interface PdfData {
   infoRows: [string, string][];
   client: { code: string; name: string; address: string | null; poBox: string | null; city: string | null; country: string | null };
   attention: string | null;
+  /** "279-71 - Pressure Switch Feed Line", in the recipient box (Dad #733). */
+  project: string | null;
   currency: string;
   prices: boolean;
   lines: PdfLine[];
@@ -135,7 +137,7 @@ function Header({ d }: { d: PdfData }) {
       <View style={{ paddingTop: 30, width: 250 }}>
         <View style={[s.titleBox, { width: 205, height: 30, justifyContent: "space-between" }]}>
           <Text style={s.title}>{d.title}</Text>
-          <Text style={s.title}># {d.number ?? "DRAFT"}</Text>
+          <Text style={s.title}>#{"\u00A0\u00A0"}{d.number ?? "DRAFT"}</Text>
         </View>
         {/* Info block top in line with the recipient box (30 + 30 + 12 = 58 + 14) (#694). */}
         <View style={[s.info, { marginTop: 12 }]}>
@@ -161,6 +163,7 @@ function Header({ d }: { d: PdfData }) {
           {d.client.address ? <Text>{d.client.address}</Text> : null}
           {d.client.poBox ? <Text style={{ marginTop: 2 }}>PO Box {d.client.poBox}</Text> : null}
           <Text style={{ fontFamily: "Helvetica-Bold", marginTop: 2 }}>{[d.client.city, d.client.country].filter(Boolean).join(" - ").toUpperCase()}</Text>
+          {d.project ? <Text style={{ fontSize: 8.5, marginTop: 6 }}>PROJECT {d.project}</Text> : null}
           {/* Attention and client code sit at the bottom of the box, code bottom right (#694). */}
           <View style={[s.row, { marginTop: "auto", paddingTop: 6, justifyContent: "space-between" }]}>
             <Text style={{ fontSize: 8.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
@@ -183,9 +186,8 @@ function PageLogo({ div }: { div: PdfDivision }) {
 
 /** Pages 2+, top left beside the logo: "ESTIMATE - PAGE 2/3   # 26-001 REV. 1   Date 09-12-2026" (#604), above the repeated column headings. */
 function ContinuationHeader({ d }: { d: PdfData }) {
-  const short = formatDocDate(d.docDate);
-  const date = short && `${short.slice(0, 6)}${String(d.docDate).slice(0, 4)}`;
-  const ref = `# ${d.number ?? "DRAFT"}${d.revision ? ` REV. ${d.revision}` : ""}`;
+  const date = formatDocDate(d.docDate);
+  const ref = `#\u00A0\u00A0${d.number ?? "DRAFT"}${d.revision ? ` REV. ${d.revision}` : ""}`;
   const gap = { marginLeft: 14 };
   return (
     <View
