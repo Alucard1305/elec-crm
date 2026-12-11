@@ -166,7 +166,8 @@ function Header({ d }: { d: PdfData }) {
           {d.client.address ? <Text>{d.client.address}</Text> : null}
           {d.client.poBox ? <Text style={{ marginTop: 2 }}>PO Box {d.client.poBox}</Text> : null}
           <Text style={{ fontFamily: "Helvetica-Bold", marginTop: 2 }}>{[d.client.city, d.client.country].filter(Boolean).join(" - ").toUpperCase()}</Text>
-          {d.project ? <Text style={{ fontSize: 8.5, marginTop: 6 }}>PROJECT {d.project}</Text> : null}
+          {/* Not on invoices (Dad #762). */}
+          {d.project && d.kind !== "invoice" ? <Text style={{ fontSize: 8.5, marginTop: 6 }}>PROJECT {d.project}</Text> : null}
           {/* Attention and client code sit at the bottom of the box, code bottom right (#694). */}
           <View style={[s.row, { marginTop: "auto", paddingTop: 6, justifyContent: "space-between" }]}>
             <Text style={{ fontSize: 8.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
