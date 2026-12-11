@@ -8,7 +8,11 @@ further data export, so nothing is imported: units and contracts are typed in.
 `uc_unit_id` and UC categories (maintenance ordinary/extraordinary, Kahramaa, Wifi, Furniture). Rentals shows rent
 received, approved costs and net per month, a month detail grouped by category (#490, #492), and a list of charges
 to tenants, due until paid (`uc_charges`, #496).
-Still to build (phase 3): furniture (#494), photos (#498), Kahramaa meter readings, deposit list (#492).
+**Phase 3 (2026-12-11, migration 0021):** furniture list per property/unit with "replaced on" (`uc_furniture`, #494;
+the money stays an Expense in category Furniture), deposit list with "deposit returned on" on the contract (#492),
+photos and documents as attachments on units (maintenance) and contracts (check-in / check-out) (#498).
+Not built: Kahramaa meter readings. Waits on Dad: the full Tenant_Due_Utilities formula (cut off in the screenshot),
+and whether 0.11 QAR/kWh, 4.4 QAR/m3 and the 200 QAR allowance apply to every unit (open question 3).
 Sources: Dad's Telegram requests #484-#498 (screenshots of his FileMaker layouts) and #523-#531
 (the field list of his FileMaker table "Urban Capital", 211 fields), all 2026-12-09.
 

@@ -1346,6 +1346,8 @@ export const ucLeases = sqliteTable(
     monthlyRent: integer("monthly_rent").notNull(),
     deposit: integer("deposit"),
     depositType: text("deposit_type"),
+    /** Deposit given back to the tenant (Dad #492 deposit list, migration 0021). */
+    depositReturnedDate: text("deposit_returned_date"),
     paymentMode: text("payment_mode"),
     notes: text("notes"),
     ...audit(),
@@ -1385,4 +1387,25 @@ export const ucCharges = sqliteTable(
     ...audit(),
   },
   (t) => [index("uc_charges_lease_idx").on(t.leaseId)],
+);
+
+/** Furniture bought for a property or unit, and when it was replaced (Dad #494). Money is an Expense (category Furniture). */
+export const ucFurniture = sqliteTable(
+  "uc_furniture",
+  {
+    id: id(),
+    projectId: integer("project_id").notNull().references(() => projects.id),
+    unitId: integer("unit_id").references(() => ucUnits.id),
+    itemDate: text("item_date").notNull(),
+    code: text("code"),
+    description: text("description").notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    unitCost: integer("unit_cost"),
+    supplier: text("supplier"),
+    cashRef: text("cash_ref"),
+    replacedDate: text("replaced_date"),
+    notes: text("notes"),
+    ...audit(),
+  },
+  (t) => [index("uc_furniture_project_idx").on(t.projectId)],
 );

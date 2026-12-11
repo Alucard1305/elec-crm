@@ -10,7 +10,7 @@ import { SUPER_ADMIN_ONLY } from "../../shared/modules";
 export const attachmentsApi = new Hono<AppEnv>();
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc", "employee", "salary_run", "letter", "deal"] as const;
+const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc", "employee", "salary_run", "letter", "deal", "uc_unit", "uc_lease"] as const;
 /** Record type → [permission module, table holding division_id or null for shared records]. */
 const ACCESS: Record<(typeof ENTITY_TYPES)[number], [string, string | null]> = {
   client: ["clients", null],
@@ -30,6 +30,9 @@ const ACCESS: Record<(typeof ENTITY_TYPES)[number], [string, string | null]> = {
   salary_run: ["employees", "salary_runs"],
   letter: ["letters", "letters"],
   deal: ["deals", null],
+  // Urban Capital rentals photos (#498): unit = maintenance, contract = check-in / check-out. Division = Urban Capital.
+  uc_unit: ["rentals", "uc_units"],
+  uc_lease: ["rentals", "uc_leases"],
 };
 
 /** True when the user may see (or, with edit, change) files on this record. */
@@ -39,7 +42,12 @@ async function allowed(db: D1Database, user: AppEnv["Variables"]["user"], type: 
   if (SUPER_ADMIN_ONLY.has(module)) return user.isSuperAdmin;
   let divisionId: number | null = null;
   if (table) {
-    const row = await db.prepare(`SELECT division_id FROM ${table} WHERE id = ?1`).bind(id).first<{ division_id: number }>();
+    // Rentals rows carry no division_id: it is the Urban Capital division of the unit's project.
+    const sql =
+      module === "rentals"
+        ? `SELECT p.division_id FROM uc_units u JOIN projects p ON p.id = u.project_id WHERE u.id = ${type === "uc_lease" ? "(SELECT unit_id FROM uc_leases WHERE id = ?1)" : "?1"}`
+        : `SELECT division_id FROM ${table} WHERE id = ?1`;
+    const row = await db.prepare(sql).bind(id).first<{ division_id: number }>();
     if (!row) return false;
     divisionId = row.division_id;
   }

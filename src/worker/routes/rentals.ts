@@ -54,6 +54,7 @@ const leaseBody = z
     monthlyRent: money,
     deposit: money.nullish(),
     depositType: z.enum(DEPOSIT_TYPES).nullish(),
+    depositReturnedDate: date.nullish().or(z.literal("")).transform((v) => v || null),
     paymentMode: z.enum(RENT_MODES).nullish(),
     notes: text(20_000),
   })
@@ -89,7 +90,7 @@ r.get("/rentals", async (c) => {
   const user = c.get("user");
   const seen = `p.division_id = ?1 AND ${notPrivateClientOf(user, "p")}`;
   const db = c.env.DB;
-  const [properties, units, leases, receipts, costs, charges] = await db.batch([
+  const [properties, units, leases, receipts, costs, charges, furniture] = await db.batch([
     db.prepare(`SELECT p.id, p.code, p.description FROM projects p WHERE ${seen} ORDER BY p.code`).bind(ucId),
     db
       .prepare(
@@ -102,7 +103,7 @@ r.get("/rentals", async (c) => {
       .prepare(
         `SELECT l.id, l.unit_id AS unitId, l.tenant_name AS tenantName, l.nationality, l.qatari_id AS qatariId, l.passport, l.mobile, l.email,
                 l.start_date AS startDate, l.end_date AS endDate, l.monthly_rent AS monthlyRent, l.deposit, l.deposit_type AS depositType,
-                l.payment_mode AS paymentMode, l.notes
+                l.deposit_returned_date AS depositReturnedDate, l.payment_mode AS paymentMode, l.notes
          FROM uc_leases l JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id WHERE ${seen} ORDER BY l.start_date DESC`,
       )
       .bind(ucId),
@@ -130,6 +131,14 @@ r.get("/rentals", async (c) => {
          WHERE ${seen} AND (ch.month LIKE ?2 OR ch.paid_date IS NULL) ORDER BY ch.month DESC, ch.id DESC`,
       )
       .bind(ucId, `${year}-%`),
+    // Furniture list (#494), all years. shortcut: no paging, fine for a few hundred items; page it if the list grows past ~2,000.
+    db
+      .prepare(
+        `SELECT f.id, f.project_id AS projectId, f.unit_id AS unitId, f.item_date AS itemDate, f.code, f.description, f.quantity, f.unit_cost AS unitCost,
+                f.supplier, f.cash_ref AS cashRef, f.replaced_date AS replacedDate, f.notes
+         FROM uc_furniture f JOIN projects p ON p.id = f.project_id WHERE ${seen} ORDER BY f.item_date DESC, f.id DESC`,
+      )
+      .bind(ucId),
   ]);
   return c.json({
     year,
@@ -140,6 +149,7 @@ r.get("/rentals", async (c) => {
     receipts: (receipts!.results as Record<string, unknown>[]).map((x) => ({ ...x, bounced: !!x.bounced })),
     costs: costs!.results,
     charges: charges!.results,
+    furniture: furniture!.results,
   });
 });
 
@@ -191,6 +201,7 @@ r.put("/rentals/units/:id{[0-9]+}", (c) => saveUnit(c, Number(c.req.param("id"))
 
 const leaseValues = (b: z.infer<typeof leaseBody>) => [
   b.unitId, b.tenantName, b.nationality, b.qatariId, b.passport, b.mobile, b.email, b.startDate, b.endDate, b.monthlyRent, b.deposit ?? null, b.depositType ?? null, b.paymentMode ?? null, b.notes,
+  b.depositReturnedDate,
 ];
 
 async function saveLease(c: Context<Vars>, id: number | null) {
@@ -217,15 +228,15 @@ async function saveLease(c: Context<Vars>, id: number | null) {
     id === null
       ? await db
           .prepare(
-            `INSERT INTO uc_leases (unit_id, tenant_name, nationality, qatari_id, passport, mobile, email, start_date, end_date, monthly_rent, deposit, deposit_type, payment_mode, notes, created_by, updated_by)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15) RETURNING id`,
+            `INSERT INTO uc_leases (unit_id, tenant_name, nationality, qatari_id, passport, mobile, email, start_date, end_date, monthly_rent, deposit, deposit_type, payment_mode, notes, deposit_returned_date, created_by, updated_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16) RETURNING id`,
           )
           .bind(...leaseValues(b), user.id)
           .first<{ id: number }>()
       : await db
           .prepare(
             `UPDATE uc_leases SET unit_id = ?1, tenant_name = ?2, nationality = ?3, qatari_id = ?4, passport = ?5, mobile = ?6, email = ?7, start_date = ?8, end_date = ?9,
-             monthly_rent = ?10, deposit = ?11, deposit_type = ?12, payment_mode = ?13, notes = ?14, updated_by = ?15, updated_at = ?16 WHERE id = ?17 RETURNING id`,
+             monthly_rent = ?10, deposit = ?11, deposit_type = ?12, payment_mode = ?13, notes = ?14, deposit_returned_date = ?15, updated_by = ?16, updated_at = ?17 WHERE id = ?18 RETURNING id`,
           )
           .bind(...leaseValues(b), user.id, Date.now(), id)
           .first<{ id: number }>();
@@ -329,3 +340,58 @@ r.delete("/rentals/charges/:id{[0-9]+}", async (c) => {
   ]);
   return c.json({ ok: true });
 });
+
+const furnitureBody = z.object({
+  projectId: z.number().int().positive(),
+  unitId: z.number().int().positive().nullish(),
+  itemDate: date,
+  code: text(40),
+  description: z.string().trim().min(1).max(300),
+  quantity: z.number().int().min(1).max(100_000),
+  unitCost: money.nullish(),
+  supplier: text(200),
+  cashRef: text(40),
+  replacedDate: date.nullish().or(z.literal("")).transform((v) => v || null),
+  notes: text(5_000),
+});
+
+/** Furniture list (#494): items bought for a property or one of its units; replacedDate marks the ones replaced. */
+async function saveFurniture(c: Context<Vars>, id: number | null) {
+  const parsed = furnitureBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(bad(parsed.error.issues), 400);
+  const b = parsed.data;
+  const ucId = c.get("ucId");
+  const db = c.env.DB;
+  const user = c.get("user");
+  if (!(await ucProject(db, user, ucId, b.projectId))) return c.json({ error: "Choose an Urban Capital project (the property)." }, 400);
+  if (b.unitId) {
+    const u = await db.prepare("SELECT project_id FROM uc_units WHERE id = ?1").bind(b.unitId).first<{ project_id: number }>();
+    if (u?.project_id !== b.projectId) return c.json({ error: "The unit belongs to another property." }, 400);
+  }
+  if (id !== null) {
+    const old = await db.prepare("SELECT project_id FROM uc_furniture WHERE id = ?1").bind(id).first<{ project_id: number }>();
+    if (!old || !(await ucProject(db, user, ucId, old.project_id))) return c.json({ error: "Item not found." }, 404);
+  }
+  const vals = [b.projectId, b.unitId ?? null, b.itemDate, b.code, b.description, b.quantity, b.unitCost ?? null, b.supplier, b.cashRef, b.replacedDate, b.notes];
+  const row =
+    id === null
+      ? await db
+          .prepare(
+            `INSERT INTO uc_furniture (project_id, unit_id, item_date, code, description, quantity, unit_cost, supplier, cash_ref, replaced_date, notes, created_by, updated_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12) RETURNING id`,
+          )
+          .bind(...vals, user.id)
+          .first<{ id: number }>()
+      : await db
+          .prepare(
+            `UPDATE uc_furniture SET project_id = ?1, unit_id = ?2, item_date = ?3, code = ?4, description = ?5, quantity = ?6, unit_cost = ?7, supplier = ?8, cash_ref = ?9,
+             replaced_date = ?10, notes = ?11, updated_by = ?12, updated_at = ?13 WHERE id = ?14 RETURNING id`,
+          )
+          .bind(...vals, user.id, Date.now(), id)
+          .first<{ id: number }>();
+  await auditStatement(db, { userId: user.id, divisionId: ucId, entityType: "uc_furniture", entityId: row!.id, action: id === null ? "create" : "update", summary: `Furniture: ${b.description}${b.replacedDate ? " (replaced)" : ""}` }).run();
+  return c.json({ id: row!.id }, id === null ? 201 : 200);
+}
+
+r.post("/rentals/furniture", (c) => saveFurniture(c, null));
+r.put("/rentals/furniture/:id{[0-9]+}", (c) => saveFurniture(c, Number(c.req.param("id"))));

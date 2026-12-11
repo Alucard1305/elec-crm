@@ -40,6 +40,7 @@ DELETE FROM amc_contracts;
 DELETE FROM payments_received;
 DELETE FROM bank_accounts;
 DELETE FROM employees;
+DELETE FROM uc_furniture;
 DELETE FROM uc_charges;
 DELETE FROM uc_rent_receipts;
 DELETE FROM uc_leases;

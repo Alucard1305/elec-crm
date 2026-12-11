@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Building2, Plus, Receipt as ReceiptIcon, ShieldCheck } from "lucide-react";
+import { Armchair, Building2, Landmark, Plus, Receipt as ReceiptIcon, ShieldCheck } from "lucide-react";
 import { CHARGE_TYPES, CHARGE_TYPE_LABEL, DEPOSIT_TYPES, MAINTENANCE_CATEGORIES, monthCell, RENT_MODES, RENT_MODE_LABEL, yearMonths, type MonthCell } from "@shared/rentals";
 import { formatAppDate, formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
@@ -13,17 +13,19 @@ import { Modal } from "@/components/ui/modal";
 import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
 import { StatusPill } from "@/components/ui/status-pill";
 import { ErrorBox } from "@/components/record/entity-form";
+import { AttachmentsCard } from "@/components/record/attachments";
 
 interface Property { id: number; code: string; description: string }
 interface Unit { id: number; projectId: number; code: string; description: string | null; unitType: string | null; areaSqm: number | null; ownerRent: number | null; monthlyCosts: number | null; proposedRent: number | null; notes: string | null }
 interface Lease {
   id: number; unitId: number; tenantName: string; nationality: string | null; qatariId: string | null; passport: string | null; mobile: string | null; email: string | null;
-  startDate: string; endDate: string | null; monthlyRent: number; deposit: number | null; depositType: string | null; paymentMode: string | null; notes: string | null;
+  startDate: string; endDate: string | null; monthlyRent: number; deposit: number | null; depositType: string | null; depositReturnedDate: string | null; paymentMode: string | null; notes: string | null;
 }
 interface Receipt { leaseId: number; month: string; amount: number; paidDate: string | null; mode: string | null; reference: string | null; bounced: boolean }
 interface Cost { id: number; number: string | null; projectId: number; unitId: number | null; expenseDate: string; category: string; description: string; status: string; amount: number }
 interface Charge { id: number; leaseId: number; chargeDate: string; month: string; type: (typeof CHARGE_TYPES)[number]; description: string | null; amount: number; paidDate: string | null }
-interface Data { year: number; canEdit: boolean; properties: Property[]; units: Unit[]; leases: Lease[]; receipts: Receipt[]; costs: Cost[]; charges: Charge[] }
+interface Furniture { id: number; projectId: number; unitId: number | null; itemDate: string; code: string | null; description: string; quantity: number; unitCost: number | null; supplier: string | null; cashRef: string | null; replacedDate: string | null; notes: string | null }
+interface Data { year: number; canEdit: boolean; properties: Property[]; units: Unit[]; leases: Lease[]; receipts: Receipt[]; costs: Cost[]; charges: Charge[]; furniture: Furniture[] }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const qar = (n: number | null | undefined) => (n == null ? "" : formatMoney(n));
@@ -42,6 +44,7 @@ export function RentalsPage() {
   const [rent, setRent] = useState<{ lease: Lease; month: string } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [charge, setCharge] = useState<Partial<Charge> | null>(null);
+  const [item, setItem] = useState<Partial<Furniture> | null>(null);
   const isUc = division?.slug === "urban-capital";
   const q = useQuery({ queryKey: ["rentals", year], queryFn: () => api<Data>(`/rentals?year=${year}`), enabled: isUc });
 
@@ -137,6 +140,9 @@ export function RentalsPage() {
         )}
       </Card>
       {d && nUnits > 0 && <ChargesCard data={d} onOpen={setCharge} />}
+      {d && nUnits > 0 && <DepositsCard data={d} onOpen={setLease} />}
+      {d && d.properties.length > 0 && <FurnitureCard data={d} onOpen={setItem} />}
+      {item && d && <FurnitureModal item={item} data={d} onClose={() => setItem(null)} />}
       {unit && d && <UnitModal unit={unit} data={d} onClose={() => setUnit(null)} onLease={(l) => { setUnit(null); setLease(l); }} />}
       {lease && d && <LeaseModal lease={lease} data={d} onClose={() => setLease(null)} />}
       {detail && d && <MonthModal month={detail} data={d} cells={cells} months={months} onClose={() => setDetail(null)} />}
@@ -255,6 +261,7 @@ function UnitModal({ unit, data, onClose, onLease }: { unit: Partial<Unit>; data
         </p>
       )}
       <ErrorBox message={error} />
+      {unit.id && <div className="mt-4"><AttachmentsCard entityType="uc_unit" entityId={unit.id} title="Photos (maintenance, condition)" /></div>}
       {unit.id && (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between">
@@ -283,7 +290,7 @@ function LeaseModal({ lease, data, onClose }: { lease: Partial<Lease>; data: Dat
   const [l, setL] = useState({
     unitId: lease.unitId ?? data.units[0]?.id ?? 0, tenantName: lease.tenantName ?? "", nationality: lease.nationality ?? "", qatariId: lease.qatariId ?? "", passport: lease.passport ?? "",
     mobile: lease.mobile ?? "", email: lease.email ?? "", startDate: lease.startDate ?? todayInQatar(), endDate: lease.endDate ?? "", monthlyRent: qar(lease.monthlyRent),
-    deposit: qar(lease.deposit), depositType: lease.depositType ?? "", paymentMode: lease.paymentMode ?? "", notes: lease.notes ?? "",
+    deposit: qar(lease.deposit), depositType: lease.depositType ?? "", depositReturnedDate: lease.depositReturnedDate ?? "", paymentMode: lease.paymentMode ?? "", notes: lease.notes ?? "",
   });
   const { error, setError, saving, save } = useSave(onClose);
   const set = (k: keyof typeof l, v: string | number) => setL((x) => ({ ...x, [k]: v }));
@@ -328,9 +335,11 @@ function LeaseModal({ lease, data, onClose }: { lease: Partial<Lease>; data: Dat
             {DEPOSIT_TYPES.map((m) => <option key={m} value={m}>{RENT_MODE_LABEL[m]}</option>)}
           </Select>
         </Field>
+        <Field label="Deposit returned on" htmlFor="l-depret" hint="Empty = UC still holds it."><Input id="l-depret" type="date" value={l.depositReturnedDate} onChange={(e) => set("depositReturnedDate", e.target.value)} /></Field>
         <Field label="Notes" htmlFor="l-notes" wide><Textarea id="l-notes" rows={3} value={l.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
       </FormGrid>
       <ErrorBox message={error} />
+      <div className="mt-4">{lease.id ? <AttachmentsCard entityType="uc_lease" entityId={lease.id} title="Photos and documents (check-in, check-out, contract)" /> : <p className="text-xs text-muted">Save first, then add the contract and the check-in photos.</p>}</div>
     </Modal>
   );
 }
@@ -535,6 +544,150 @@ function ChargeModal({ charge, data, onClose }: { charge: Partial<Charge>; data:
         <Field label="For month" htmlFor="c-month" required><Input id="c-month" type="month" value={c.month} onChange={(e) => set("month", e.target.value)} /></Field>
         <Field label="Description" htmlFor="c-desc" wide><Input id="c-desc" value={c.description} onChange={(e) => set("description", e.target.value)} placeholder="Kahramaa bill July, broken door…" /></Field>
         <Field label="Paid on" htmlFor="c-paid" hint="Empty = still due."><Input id="c-paid" type="date" value={c.paidDate} onChange={(e) => set("paidDate", e.target.value)} /></Field>
+      </FormGrid>
+      <ErrorBox message={error} />
+    </Modal>
+  );
+}
+
+/** Deposit list (#492): guarantee deposits from tenants, held until returned. */
+function DepositsCard({ data, onOpen }: { data: Data; onOpen: (l: Lease) => void }) {
+  const [heldOnly, setHeldOnly] = useState(true);
+  const all = data.leases.filter((l) => (l.deposit ?? 0) > 0);
+  const rows = all.filter((l) => !heldOnly || !l.depositReturnedDate);
+  const held = all.filter((l) => !l.depositReturnedDate).reduce((t, l) => t + (l.deposit ?? 0), 0);
+  const unitCode = (l: Lease) => data.units.find((u) => u.id === l.unitId)?.code ?? "";
+  return (
+    <Card>
+      <CardHeader icon={<Landmark />} title="Deposits" count={rows.length}
+        actions={<label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={heldOnly} onChange={(e) => setHeldOnly(e.target.checked)} /> Held only</label>} />
+      <p className="px-4 pb-3 text-muted">Guarantee deposits from tenants. Set "Deposit returned on" in the contract when it goes back. <span className="font-medium text-ink" data-testid="deposits-held">Held: QAR {qar(held)}</span></p>
+      {rows.length === 0 ? <EmptyState title={heldOnly ? "No deposit held" : "No deposits"} /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-sm">
+            <thead>
+              <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
+                <th className="h-8 px-4 text-start font-semibold">Unit</th>
+                <th className="px-3 text-start font-semibold">Tenant</th>
+                <th className="px-3 text-start font-semibold">Contract</th>
+                <th className="px-3 text-start font-semibold">Type</th>
+                <th className="px-3 text-end font-semibold">Deposit</th>
+                <th className="px-3 text-start font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((l) => (
+                <tr key={l.id} className="cursor-pointer border-b border-line-soft hover:bg-hover" onClick={() => onOpen(l)} data-testid={`deposit-${l.id}`}>
+                  <td className="h-10 px-4">{unitCode(l)}</td>
+                  <td className="px-3">{l.tenantName}</td>
+                  <td className="px-3 whitespace-nowrap">{formatAppDate(l.startDate)} – {l.endDate ? formatAppDate(l.endDate) : "open"}</td>
+                  <td className="px-3">{l.depositType ? RENT_MODE_LABEL[l.depositType as (typeof RENT_MODES)[number]] : "—"}</td>
+                  <td className="px-3 text-end">{qar(l.deposit)}</td>
+                  <td className="px-3">{l.depositReturnedDate ? <span className="text-muted">Returned {formatAppDate(l.depositReturnedDate)}</span> : <span className="rounded bg-[#fdf0d5] px-1.5 py-0.5 text-xs font-semibold text-[#7a4b00]">Held</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Furniture list (#494): what was bought for each property or unit and what was replaced. The money is an Expense (Furniture). */
+function FurnitureCard({ data, onOpen }: { data: Data; onOpen: (f: Partial<Furniture>) => void }) {
+  const [inUse, setInUse] = useState(true);
+  const rows = data.furniture.filter((f) => !inUse || !f.replacedDate);
+  const total = rows.reduce((t, f) => t + f.quantity * (f.unitCost ?? 0), 0);
+  const prop = (id: number) => data.properties.find((p) => p.id === id)?.code ?? "";
+  const unitCode = (id: number | null) => data.units.find((u) => u.id === id)?.code ?? "—";
+  return (
+    <Card>
+      <CardHeader icon={<Armchair />} title="Furniture" count={rows.length}
+        actions={
+          <>
+            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={inUse} onChange={(e) => setInUse(e.target.checked)} /> In use only</label>
+            {data.canEdit && <Button onClick={() => onOpen({})} data-testid="furniture-new"><Plus className="size-4" /> New item</Button>}
+          </>
+        } />
+      <p className="px-4 pb-3 text-muted">
+        What was bought for each property or unit, and when it was replaced. Record the payment as an Expense (category Furniture). <span className="font-medium text-ink" data-testid="furniture-total">Total: QAR {qar(total)}</span>
+      </p>
+      {rows.length === 0 ? <EmptyState title="No furniture yet" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-sm">
+            <thead>
+              <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
+                <th className="h-8 px-4 text-start font-semibold">Date</th>
+                <th className="px-3 text-start font-semibold">Property</th>
+                <th className="px-3 text-start font-semibold">Unit</th>
+                <th className="px-3 text-start font-semibold">Code</th>
+                <th className="px-3 text-start font-semibold">Description</th>
+                <th className="px-3 text-end font-semibold">Qty</th>
+                <th className="px-3 text-end font-semibold">Total</th>
+                <th className="px-3 text-start font-semibold">Supplier</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((f) => (
+                <tr key={f.id} className={`cursor-pointer border-b border-line-soft hover:bg-hover ${f.replacedDate ? "text-muted" : ""}`} onClick={() => onOpen(f)} data-testid={`furniture-${f.id}`}>
+                  <td className="h-10 px-4 whitespace-nowrap">{formatAppDate(f.itemDate)}</td>
+                  <td className="px-3">{prop(f.projectId)}</td>
+                  <td className="px-3">{unitCode(f.unitId)}</td>
+                  <td className="px-3">{f.code}</td>
+                  <td className="px-3">{f.description}{f.replacedDate && <span className="ms-1.5 text-xs">(replaced {formatAppDate(f.replacedDate)})</span>}</td>
+                  <td className="px-3 text-end">{f.quantity}</td>
+                  <td className="px-3 text-end">{f.unitCost == null ? "" : qar(f.quantity * f.unitCost)}</td>
+                  <td className="px-3">{f.supplier}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function FurnitureModal({ item, data, onClose }: { item: Partial<Furniture>; data: Data; onClose: () => void }) {
+  const [f, setF] = useState({
+    projectId: item.projectId ?? data.properties[0]?.id ?? 0, unitId: item.unitId ?? 0, itemDate: item.itemDate ?? todayInQatar(), code: item.code ?? "", description: item.description ?? "",
+    quantity: String(item.quantity ?? 1), unitCost: qar(item.unitCost), supplier: item.supplier ?? "", cashRef: item.cashRef ?? "", replacedDate: item.replacedDate ?? "", notes: item.notes ?? "",
+  });
+  const { error, setError, saving, save } = useSave(onClose);
+  const set = (k: keyof typeof f, v: string | number) => setF((x) => ({ ...x, [k]: v, ...(k === "projectId" ? { unitId: 0 } : {}) }));
+  const submit = () => {
+    const unitCost = money(f.unitCost);
+    const quantity = Number(f.quantity);
+    if (!f.description.trim()) return setError("Describe the item.");
+    if (!Number.isInteger(quantity) || quantity < 1) return setError("Enter the quantity.");
+    if (unitCost === null && f.unitCost.trim()) return setError("Check the cost.");
+    void save(item.id ? `/rentals/furniture/${item.id}` : "/rentals/furniture", item.id ? "PUT" : "POST", { ...f, unitId: f.unitId || null, quantity, unitCost });
+  };
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title={item.id ? item.description ?? "Furniture" : "New furniture item"}
+      footer={<><Button onClick={onClose}>Close</Button>{data.canEdit && <Button variant="brand" onClick={submit} disabled={saving} data-testid="furniture-save">Save</Button>}</>}>
+      <FormGrid>
+        <Field label="Property" htmlFor="f-project" required>
+          <Select id="f-project" value={f.projectId} onChange={(e) => set("projectId", Number(e.target.value))}>
+            {data.properties.map((p) => <option key={p.id} value={p.id}>{p.code} - {p.description}</option>)}
+          </Select>
+        </Field>
+        <Field label="Unit" htmlFor="f-unit" hint="Empty = for the whole property.">
+          <Select id="f-unit" value={f.unitId} onChange={(e) => set("unitId", Number(e.target.value))}>
+            <option value={0}>—</option>
+            {data.units.filter((u) => u.projectId === f.projectId).map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
+          </Select>
+        </Field>
+        <Field label="Description" htmlFor="f-desc" required wide><Input id="f-desc" value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="Bed sheet 4 pcs, electricity and water meter…" /></Field>
+        <Field label="Date" htmlFor="f-date" required><Input id="f-date" type="date" value={f.itemDate} onChange={(e) => set("itemDate", e.target.value)} /></Field>
+        <Field label="Furniture code" htmlFor="f-code"><Input id="f-code" value={f.code} onChange={(e) => set("code", e.target.value)} placeholder="24-0001" /></Field>
+        <Field label="Quantity" htmlFor="f-qty" required><Input id="f-qty" inputMode="numeric" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} /></Field>
+        <Field label="Cost each (QAR)" htmlFor="f-cost"><Input id="f-cost" inputMode="decimal" value={f.unitCost} onChange={(e) => set("unitCost", e.target.value)} onBlur={(e) => set("unitCost", tidyMoney(e.target.value))} /></Field>
+        <Field label="Supplier" htmlFor="f-supplier"><Input id="f-supplier" value={f.supplier} onChange={(e) => set("supplier", e.target.value)} /></Field>
+        <Field label="Cash ref" htmlFor="f-cashref"><Input id="f-cashref" value={f.cashRef} onChange={(e) => set("cashRef", e.target.value)} /></Field>
+        <Field label="Replaced on" htmlFor="f-replaced" hint="Set it when the item is replaced or thrown away."><Input id="f-replaced" type="date" value={f.replacedDate} onChange={(e) => set("replacedDate", e.target.value)} /></Field>
+        <Field label="Notes" htmlFor="f-notes" wide><Textarea id="f-notes" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
       </FormGrid>
       <ErrorBox message={error} />
     </Modal>

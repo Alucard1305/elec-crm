@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { CurrentUser } from "../../src/shared/types";
 import { rentals } from "../../src/worker/routes/rentals";
 import { expenses } from "../../src/worker/routes/expenses";
+import { attachmentsApi } from "../../src/worker/routes/attachments";
 import { monthCell } from "../../src/shared/rentals";
 import { DocError } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
@@ -27,6 +28,7 @@ function setup() {
   });
   app.route("/", rentals as never);
   app.route("/", expenses as never);
+  app.route("/", attachmentsApi as never);
   app.onError((e, c) => (e instanceof DocError ? c.json({ error: e.message }, e.status) : c.json({ error: String(e) }, 500)));
   const call = async (method: string, path: string, json?: unknown) => {
     const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) }, { DB: d1 } as never);
@@ -137,5 +139,43 @@ describe("rentals phase 2: costs and charges (#490/#492/#496)", () => {
     as(owner);
     expect((await call("DELETE", "/rentals/charges/2")).status).toBe(200);
     expect((await call("DELETE", "/rentals/charges/2")).status).toBe(404);
+  });
+});
+
+describe("rentals phase 3: furniture, deposits, photos (#494/#492/#498)", () => {
+  const item = { projectId: 1, unitId: 1, itemDate: "2025-01-06", code: "24-0001", description: "Bed sheet 4 pcs", quantity: 2, unitCost: 17_000, supplier: "Ansar Gallery", cashRef: "490-25", replacedDate: "", notes: "" };
+
+  it("furniture: unit must be of the property; replaced date kept; listed for all years", async () => {
+    const { call } = setup();
+    await call("POST", "/rentals/units", unit);
+    expect((await call("POST", "/rentals/furniture", { ...item, projectId: 3 })).status).toBe(400);
+    expect((await call("POST", "/rentals/furniture", { ...item, projectId: 2, unitId: null })).status).toBe(400);
+    expect((await call("POST", "/rentals/furniture", item)).status).toBe(201);
+    expect((await call("POST", "/rentals/furniture", { ...item, unitId: null, description: "Pressure washer", quantity: 0 })).status).toBe(400);
+    expect((await call("PUT", "/rentals/furniture/1", { ...item, replacedDate: "2026-11-30" })).status).toBe(200);
+    const y = (await call("GET", "/rentals?year=2026")).body as { furniture: { description: string; replacedDate: string; quantity: number; unitCost: number }[] };
+    expect(y.furniture).toEqual([expect.objectContaining({ description: "Bed sheet 4 pcs", replacedDate: "2026-11-30", quantity: 2, unitCost: 17_000 })]);
+  });
+
+  it("deposit returned date is saved on the contract", async () => {
+    const { call } = setup();
+    await call("POST", "/rentals/units", unit);
+    await call("POST", "/rentals/leases", lease);
+    expect((await call("PUT", "/rentals/leases/1", { ...lease, depositReturnedDate: "2027-03-05" })).status).toBe(200);
+    const y = (await call("GET", "/rentals?year=2026")).body as { leases: { depositReturnedDate: string | null }[] };
+    expect(y.leases[0]!.depositReturnedDate).toBe("2027-03-05");
+  });
+
+  it("photos on units and contracts follow the Rentals permission for Urban Capital", async () => {
+    const { call, as } = setup();
+    await call("POST", "/rentals/units", unit);
+    await call("POST", "/rentals/leases", lease);
+    expect((await call("GET", "/attachments?entityType=uc_unit&entityId=1")).status).toBe(200);
+    expect((await call("GET", "/attachments?entityType=uc_lease&entityId=1")).status).toBe(200);
+    expect((await call("GET", "/attachments?entityType=uc_lease&entityId=99")).status).toBe(404);
+    as(staff("none"));
+    expect((await call("GET", "/attachments?entityType=uc_unit&entityId=1")).status).toBe(404);
+    as(staff("view"));
+    expect((await call("GET", "/attachments?entityType=uc_lease&entityId=1")).status).toBe(200);
   });
 });
