@@ -56,8 +56,9 @@ out.push(
       default_payment_terms: "14 DAYS",
     },
     {
-      id: 4, slug: "urban-capital", name: "Urban Capital", legal_name: "Urban Capital Real Estate", tagline: "Real Estate",
-      activity_line: "REAL ESTATE", address: ADDRESS, city: "Doha", country: "Qatar",
+      id: 4, slug: "urban-capital", name: "Urban Capital", legal_name: "Urban Capital Real Estate W.L.L.", tagline: "Real Estate",
+      activity_line: "REAL ESTATE", address: "Mamoura Plaza, 2nd Floor", po_box: "31584", city: "Doha", country: "Qatar",
+      phone: "+974 4146 9797", email: "UrbanCapitalDoha@gmail.com", cr_number: "171501",
       logo_key: "/brand/logo-urban-capital.png", stamp_key: "/brand/stamp-urban-capital.png", primary_color: "#E0312B", accent_color: "#E0312B", sort_order: 4, is_group: 0,
       default_payment_terms: "30 DAYS",
     },

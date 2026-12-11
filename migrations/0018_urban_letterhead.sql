@@ -1,0 +1,2 @@
+-- Dad #812/#815/#823: Urban Capital letterhead from Dad's own footer. Only replaces the seed placeholder, so an Admin edit is kept.
+UPDATE `divisions` SET `legal_name` = 'Urban Capital Real Estate W.L.L.', `address` = 'Mamoura Plaza, 2nd Floor', `po_box` = '31584', `city` = 'Doha', `country` = 'Qatar', `phone` = '+974 4146 9797', `email` = 'UrbanCapitalDoha@gmail.com', `cr_number` = '171501' WHERE `slug` = 'urban-capital' AND `address` = 'Office 57, 2nd Floor, Al Mamoura Plaza, Abu Hamour';
