@@ -41,3 +41,8 @@ body { font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.45; fo
 }
 
 .num { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+
+/* Column headings bold in every table of the app (Dad #713). Unlayered, so it beats the font-semibold utilities. */
+th {
+  font-weight: 700;
+}
