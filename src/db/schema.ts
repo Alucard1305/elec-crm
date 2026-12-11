@@ -18,6 +18,7 @@ import {
   text,
   index,
   uniqueIndex,
+  real,
   primaryKey,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
@@ -1301,4 +1302,67 @@ export const importBatches = sqliteTable(
     ...audit(),
   },
   (t) => [index("import_batches_target_idx").on(t.target)],
+);
+
+// ---------------------------------------------------------------------------
+// Urban Capital rentals (Dad #484/#488/#490, migration 0019). A property is a UC project.
+
+export const ucUnits = sqliteTable(
+  "uc_units",
+  {
+    id: id(),
+    projectId: integer("project_id").notNull().references(() => projects.id),
+    code: text("code").notNull(),
+    description: text("description"),
+    unitType: text("unit_type"),
+    areaSqm: real("area_sqm"),
+    /** Minor units, QAR, per month: what UC pays the owner, and its own fixed costs. */
+    ownerRent: integer("owner_rent"),
+    monthlyCosts: integer("monthly_costs"),
+    proposedRent: integer("proposed_rent"),
+    notes: text("notes"),
+    ...audit(),
+  },
+  (t) => [uniqueIndex("uc_units_code_idx").on(t.code)],
+);
+
+/** One tenancy contract; the tenant's details live on it (phase 1). */
+export const ucLeases = sqliteTable(
+  "uc_leases",
+  {
+    id: id(),
+    unitId: integer("unit_id").notNull().references(() => ucUnits.id),
+    tenantName: text("tenant_name").notNull(),
+    nationality: text("nationality"),
+    qatariId: text("qatari_id"),
+    passport: text("passport"),
+    mobile: text("mobile"),
+    email: text("email"),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date"),
+    monthlyRent: integer("monthly_rent").notNull(),
+    deposit: integer("deposit"),
+    depositType: text("deposit_type"),
+    paymentMode: text("payment_mode"),
+    notes: text("notes"),
+    ...audit(),
+  },
+  (t) => [index("uc_leases_unit_idx").on(t.unitId)],
+);
+
+/** Rent received for one contract and month ("YYYY-MM"). */
+export const ucRentReceipts = sqliteTable(
+  "uc_rent_receipts",
+  {
+    id: id(),
+    leaseId: integer("lease_id").notNull().references(() => ucLeases.id),
+    month: text("month").notNull(),
+    amount: integer("amount").notNull(),
+    paidDate: text("paid_date"),
+    mode: text("mode"),
+    reference: text("reference"),
+    bounced: integer("bounced", { mode: "boolean" }).notNull().default(false),
+    ...audit(),
+  },
+  (t) => [uniqueIndex("uc_rent_receipts_lease_month_idx").on(t.leaseId, t.month)],
 );

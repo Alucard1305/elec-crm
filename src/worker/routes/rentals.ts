@@ -1,0 +1,244 @@
+import { Hono, type Context } from "hono";
+import { createMiddleware } from "hono/factory";
+import { z } from "zod";
+import type { AppVariables, Env } from "../env";
+import type { CurrentUser } from "../../shared/types";
+import { auditStatement, canEditModule, canViewModule, notPrivateClientOf } from "../lib/entity";
+import { covers, DEPOSIT_TYPES, RENT_MODES } from "../../shared/rentals";
+
+/** Urban Capital rentals, phase 1 (Dad #484/#488/#490): units of UC projects, tenancy contracts, rent received per month. */
+type Vars = { Bindings: Env; Variables: AppVariables & { ucId: number } };
+export const rentals = new Hono<Vars>();
+
+// Mounted at "/", so guard only the /rentals paths. Rights are the "rentals" module's, for the Urban Capital division.
+const ucAccess = createMiddleware<Vars>(async (c, next) => {
+  const uc = await c.env.DB.prepare("SELECT id FROM divisions WHERE slug = 'urban-capital'").first<{ id: number }>();
+  if (!uc || !canViewModule(c.get("user"), "rentals", uc.id)) return c.json({ error: "You cannot open Urban Capital rentals." }, 403);
+  if (c.req.method !== "GET" && !canEditModule(c.get("user"), "rentals", uc.id)) return c.json({ error: "You can only view Urban Capital rentals." }, 403);
+  c.set("ucId", uc.id);
+  await next();
+});
+rentals.use("/rentals", ucAccess);
+rentals.use("/rentals/*", ucAccess);
+const r = rentals;
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const money = z.number().int().min(0).max(1e12);
+const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
+const bad = (issues: unknown) => ({ error: "Please check the values.", issues });
+
+const unitBody = z.object({
+  projectId: z.number().int().positive(),
+  code: z.string().trim().min(1).max(40),
+  description: text(300),
+  unitType: text(80),
+  areaSqm: z.number().min(0).max(1e6).nullish(),
+  ownerRent: money.nullish(),
+  monthlyCosts: money.nullish(),
+  proposedRent: money.nullish(),
+  notes: text(20_000),
+});
+
+const leaseBody = z
+  .object({
+    unitId: z.number().int().positive(),
+    tenantName: z.string().trim().min(1).max(200),
+    nationality: text(80),
+    qatariId: text(40),
+    passport: text(40),
+    mobile: text(40),
+    email: text(200),
+    startDate: date,
+    endDate: date.nullish().or(z.literal("")).transform((v) => v || null),
+    monthlyRent: money,
+    deposit: money.nullish(),
+    depositType: z.enum(DEPOSIT_TYPES).nullish(),
+    paymentMode: z.enum(RENT_MODES).nullish(),
+    notes: text(20_000),
+  })
+  .refine((l) => !l.endDate || l.endDate >= l.startDate, { message: "The end date is before the start date.", path: ["endDate"] });
+
+const receiptBody = z.object({
+  leaseId: z.number().int().positive(),
+  month,
+  amount: money,
+  paidDate: date.nullish().or(z.literal("")).transform((v) => v || null),
+  mode: z.enum(RENT_MODES).nullish(),
+  reference: text(80),
+  bounced: z.boolean(),
+});
+
+/** The UC project the user may see, or null (other division, missing, or a Super Admin only client). */
+function ucProject(db: D1Database, user: CurrentUser, ucId: number, projectId: number) {
+  return db.prepare(`SELECT p.id, p.code FROM projects p WHERE p.id = ?1 AND p.division_id = ?2 AND ${notPrivateClientOf(user, "p")}`)
+    .bind(projectId, ucId)
+    .first<{ id: number; code: string }>();
+}
+
+/** The unit (with its project) the user may see, or null. */
+function ucUnit(db: D1Database, user: CurrentUser, ucId: number, unitId: number) {
+  return db.prepare(`SELECT u.id, u.code FROM uc_units u JOIN projects p ON p.id = u.project_id WHERE u.id = ?1 AND p.division_id = ?2 AND ${notPrivateClientOf(user, "p")}`)
+    .bind(unitId, ucId)
+    .first<{ id: number; code: string }>();
+}
+
+r.get("/rentals", async (c) => {
+  const year = Number(c.req.query("year")) || new Date().getUTCFullYear();
+  const ucId = c.get("ucId");
+  const user = c.get("user");
+  const seen = `p.division_id = ?1 AND ${notPrivateClientOf(user, "p")}`;
+  const db = c.env.DB;
+  const [properties, units, leases, receipts] = await db.batch([
+    db.prepare(`SELECT p.id, p.code, p.description FROM projects p WHERE ${seen} ORDER BY p.code`).bind(ucId),
+    db
+      .prepare(
+        `SELECT u.id, u.project_id AS projectId, u.code, u.description, u.unit_type AS unitType, u.area_sqm AS areaSqm, u.owner_rent AS ownerRent,
+                u.monthly_costs AS monthlyCosts, u.proposed_rent AS proposedRent, u.notes
+         FROM uc_units u JOIN projects p ON p.id = u.project_id WHERE ${seen} ORDER BY u.code`,
+      )
+      .bind(ucId),
+    db
+      .prepare(
+        `SELECT l.id, l.unit_id AS unitId, l.tenant_name AS tenantName, l.nationality, l.qatari_id AS qatariId, l.passport, l.mobile, l.email,
+                l.start_date AS startDate, l.end_date AS endDate, l.monthly_rent AS monthlyRent, l.deposit, l.deposit_type AS depositType,
+                l.payment_mode AS paymentMode, l.notes
+         FROM uc_leases l JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id WHERE ${seen} ORDER BY l.start_date DESC`,
+      )
+      .bind(ucId),
+    db
+      .prepare(
+        `SELECT x.lease_id AS leaseId, x.month, x.amount, x.paid_date AS paidDate, x.mode, x.reference, x.bounced
+         FROM uc_rent_receipts x JOIN uc_leases l ON l.id = x.lease_id JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id
+         WHERE ${seen} AND x.month LIKE ?2`,
+      )
+      .bind(ucId, `${year}-%`),
+  ]);
+  return c.json({
+    year,
+    canEdit: canEditModule(user, "rentals", ucId),
+    properties: properties!.results,
+    units: units!.results,
+    leases: leases!.results,
+    receipts: (receipts!.results as Record<string, unknown>[]).map((x) => ({ ...x, bounced: !!x.bounced })),
+  });
+});
+
+const unitValues = (b: z.infer<typeof unitBody>) => [b.projectId, b.code, b.description, b.unitType, b.areaSqm ?? null, b.ownerRent ?? null, b.monthlyCosts ?? null, b.proposedRent ?? null, b.notes];
+
+async function saveUnit(c: Context<Vars>, id: number | null) {
+  const parsed = unitBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(bad(parsed.error.issues), 400);
+  const b = parsed.data;
+  const ucId = c.get("ucId");
+  if (!(await ucProject(c.env.DB, c.get("user"), ucId, b.projectId))) return c.json({ error: "Choose an Urban Capital project (the property)." }, 400);
+  if (id !== null && !(await ucUnit(c.env.DB, c.get("user"), ucId, id))) return c.json({ error: "Unit not found." }, 404);
+  const dup = await c.env.DB.prepare("SELECT id FROM uc_units WHERE code = ?1 AND id <> ?2").bind(b.code, id ?? 0).first();
+  if (dup) return c.json({ error: `Unit code ${b.code} already exists.` }, 409);
+  const user = c.get("user");
+  const db = c.env.DB;
+  const row =
+    id === null
+      ? await db
+          .prepare(
+            "INSERT INTO uc_units (project_id, code, description, unit_type, area_sqm, owner_rent, monthly_costs, proposed_rent, notes, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) RETURNING id",
+          )
+          .bind(...unitValues(b), user.id)
+          .first<{ id: number }>()
+      : await db
+          .prepare(
+            "UPDATE uc_units SET project_id = ?1, code = ?2, description = ?3, unit_type = ?4, area_sqm = ?5, owner_rent = ?6, monthly_costs = ?7, proposed_rent = ?8, notes = ?9, updated_by = ?10, updated_at = ?11 WHERE id = ?12 RETURNING id",
+          )
+          .bind(...unitValues(b), user.id, Date.now(), id)
+          .first<{ id: number }>();
+  await auditStatement(db, { userId: user.id, divisionId: ucId, entityType: "uc_unit", entityId: row!.id, action: id === null ? "create" : "update", summary: `Unit ${b.code}` }).run();
+  return c.json({ id: row!.id }, id === null ? 201 : 200);
+}
+
+r.post("/rentals/units", (c) => saveUnit(c, null));
+r.put("/rentals/units/:id{[0-9]+}", (c) => saveUnit(c, Number(c.req.param("id"))));
+
+const leaseValues = (b: z.infer<typeof leaseBody>) => [
+  b.unitId, b.tenantName, b.nationality, b.qatariId, b.passport, b.mobile, b.email, b.startDate, b.endDate, b.monthlyRent, b.deposit ?? null, b.depositType ?? null, b.paymentMode ?? null, b.notes,
+];
+
+async function saveLease(c: Context<Vars>, id: number | null) {
+  const parsed = leaseBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(bad(parsed.error.issues), 400);
+  const b = parsed.data;
+  const ucId = c.get("ucId");
+  const unit = await ucUnit(c.env.DB, c.get("user"), ucId, b.unitId);
+  if (!unit) return c.json({ error: "Unit not found." }, 404);
+  const db = c.env.DB;
+  if (id !== null) {
+    const old = await db.prepare("SELECT unit_id FROM uc_leases WHERE id = ?1").bind(id).first<{ unit_id: number }>();
+    if (!old || !(await ucUnit(c.env.DB, c.get("user"), ucId, old.unit_id))) return c.json({ error: "Contract not found." }, 404);
+  }
+  // A unit has one tenant at a time; only the handover month may be shared.
+  const { results: others } = await db
+    .prepare("SELECT start_date AS startDate, end_date AS endDate, tenant_name AS tenantName FROM uc_leases WHERE unit_id = ?1 AND id <> ?2")
+    .bind(b.unitId, id ?? 0)
+    .all<{ startDate: string; endDate: string | null; tenantName: string }>();
+  const clash = others.find((o) => o.startDate < (b.endDate ?? "9999-12-31") && b.startDate < (o.endDate ?? "9999-12-31") && !(o.endDate && o.endDate.slice(0, 7) === b.startDate.slice(0, 7)) && !(b.endDate && b.endDate.slice(0, 7) === o.startDate.slice(0, 7)));
+  if (clash) return c.json({ error: `Unit ${unit.code} is already let to ${clash.tenantName} in those dates.` }, 409);
+  const user = c.get("user");
+  const row =
+    id === null
+      ? await db
+          .prepare(
+            `INSERT INTO uc_leases (unit_id, tenant_name, nationality, qatari_id, passport, mobile, email, start_date, end_date, monthly_rent, deposit, deposit_type, payment_mode, notes, created_by, updated_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15) RETURNING id`,
+          )
+          .bind(...leaseValues(b), user.id)
+          .first<{ id: number }>()
+      : await db
+          .prepare(
+            `UPDATE uc_leases SET unit_id = ?1, tenant_name = ?2, nationality = ?3, qatari_id = ?4, passport = ?5, mobile = ?6, email = ?7, start_date = ?8, end_date = ?9,
+             monthly_rent = ?10, deposit = ?11, deposit_type = ?12, payment_mode = ?13, notes = ?14, updated_by = ?15, updated_at = ?16 WHERE id = ?17 RETURNING id`,
+          )
+          .bind(...leaseValues(b), user.id, Date.now(), id)
+          .first<{ id: number }>();
+  await auditStatement(db, { userId: user.id, divisionId: ucId, entityType: "uc_lease", entityId: row!.id, action: id === null ? "create" : "update", summary: `Contract ${unit.code}: ${b.tenantName}` }).run();
+  return c.json({ id: row!.id }, id === null ? 201 : 200);
+}
+
+r.post("/rentals/leases", (c) => saveLease(c, null));
+r.put("/rentals/leases/:id{[0-9]+}", (c) => saveLease(c, Number(c.req.param("id"))));
+
+/** Rent for one contract and month: set (create or replace), or clear with DELETE. */
+r.put("/rentals/receipts", async (c) => {
+  const parsed = receiptBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(bad(parsed.error.issues), 400);
+  const b = parsed.data;
+  const ucId = c.get("ucId");
+  const db = c.env.DB;
+  const lease = await db
+    .prepare("SELECT unit_id AS unitId, start_date AS startDate, end_date AS endDate, tenant_name AS tenantName FROM uc_leases WHERE id = ?1")
+    .bind(b.leaseId)
+    .first<{ unitId: number; startDate: string; endDate: string | null; tenantName: string }>();
+  if (!lease || !(await ucUnit(c.env.DB, c.get("user"), ucId, lease.unitId))) return c.json({ error: "Contract not found." }, 404);
+  if (!covers(lease, b.month)) return c.json({ error: `The contract of ${lease.tenantName} does not cover ${b.month}.` }, 400);
+  const user = c.get("user");
+  await db
+    .prepare(
+      `INSERT INTO uc_rent_receipts (lease_id, month, amount, paid_date, mode, reference, bounced, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+       ON CONFLICT (lease_id, month) DO UPDATE SET amount = ?3, paid_date = ?4, mode = ?5, reference = ?6, bounced = ?7, updated_by = ?8, updated_at = ?9`,
+    )
+    .bind(b.leaseId, b.month, b.amount, b.paidDate, b.mode ?? null, b.reference, b.bounced ? 1 : 0, user.id, Date.now())
+    .run();
+  await auditStatement(db, { userId: user.id, divisionId: ucId, entityType: "uc_lease", entityId: b.leaseId, action: "update", summary: `Rent ${b.month}: ${b.amount / 100} QAR${b.bounced ? " (bounced)" : ""}` }).run();
+  return c.json({ ok: true });
+});
+
+r.delete("/rentals/receipts", async (c) => {
+  const leaseId = Number(c.req.query("leaseId"));
+  const m = month.safeParse(c.req.query("month"));
+  if (!Number.isInteger(leaseId) || !m.success) return c.json({ error: "Please check the values." }, 400);
+  const ucId = c.get("ucId");
+  const db = c.env.DB;
+  const lease = await db.prepare("SELECT unit_id FROM uc_leases WHERE id = ?1").bind(leaseId).first<{ unit_id: number }>();
+  if (!lease || !(await ucUnit(c.env.DB, c.get("user"), ucId, lease.unit_id))) return c.json({ error: "Contract not found." }, 404);
+  await db.prepare("DELETE FROM uc_rent_receipts WHERE lease_id = ?1 AND month = ?2").bind(leaseId, m.data).run();
+  await auditStatement(db, { userId: c.get("user").id, divisionId: ucId, entityType: "uc_lease", entityId: leaseId, action: "update", summary: `Rent ${m.data} cleared` }).run();
+  return c.json({ ok: true });
+});

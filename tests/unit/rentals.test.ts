@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { Hono } from "hono";
+import type { CurrentUser } from "../../src/shared/types";
+import { rentals } from "../../src/worker/routes/rentals";
+import { monthCell } from "../../src/shared/rentals";
+import { createD1 } from "./sqlite-adapter";
+
+const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
+const staff = (level: "none" | "view" | "edit"): CurrentUser => ({ ...owner, id: 2, isSuperAdmin: false, permissions: { rentals: { "4": level } } });
+
+function setup() {
+  const { d1, raw } = createD1();
+  raw.exec(`
+    INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1), (2, 'uc@example.com', 'UC', 0);
+    INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'elec-qatar', 'Elec Qatar', 'Elec Qatar W.L.L.'), (4, 'urban-capital', 'Urban Capital', 'Urban Capital Real Estate W.L.L.');
+    INSERT INTO clients (id, code, name) VALUES (1, '1174', 'Wakrah owner'), (2, '10357', 'Vendome');
+    INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 4, 1, 1, '1174-1', 'Wakrah Building 10 units'), (2, 1, 2, 4, '10357-4', 'AMC VENDOME');
+  `);
+  let user = owner;
+  const app = new Hono();
+  app.use("*", async (c, next) => {
+    (c as unknown as { set: (k: string, v: unknown) => void }).set("user", user);
+    await next();
+  });
+  app.route("/", rentals as never);
+  const call = async (method: string, path: string, json?: unknown) => {
+    const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) }, { DB: d1 } as never);
+    return { status: res.status, body: (await res.json()) as never };
+  };
+  return { raw, call, as: (u: CurrentUser) => (user = u) };
+}
+
+const unit = { projectId: 1, code: "1174-1-10", description: "2 BHK, 1st floor", unitType: "2 BHK", areaSqm: 95, ownerRent: 300_000, monthlyCosts: 50_000, proposedRent: 520_000, notes: "" };
+const lease = { unitId: 1, tenantName: "Ali Hassan", nationality: "Egypt", qatariId: "", passport: "", mobile: "", email: "", startDate: "2026-03-01", endDate: "2027-02-28", monthlyRent: 500_000, deposit: 500_000, depositType: "cheque", paymentMode: "cheque", notes: "" };
+
+describe("monthCell (#490 occupancy)", () => {
+  const l = [{ id: 1, unitId: 1, tenantName: "A", startDate: "2026-03-15", endDate: "2026-06-14", monthlyRent: 1000 }];
+  it("empty outside the contract, due / part / paid / bounced inside", () => {
+    expect(monthCell(l, [], "2026-02").status).toBe("empty");
+    expect(monthCell(l, [], "2026-07").status).toBe("empty");
+    expect(monthCell(l, [], "2026-03")).toMatchObject({ status: "due", due: 1000, received: 0 });
+    expect(monthCell(l, [{ leaseId: 1, month: "2026-04", amount: 400, bounced: false }], "2026-04")).toMatchObject({ status: "part", received: 400 });
+    expect(monthCell(l, [{ leaseId: 1, month: "2026-05", amount: 1000, bounced: false }], "2026-05").status).toBe("paid");
+    expect(monthCell(l, [{ leaseId: 1, month: "2026-06", amount: 1000, bounced: true }], "2026-06")).toMatchObject({ status: "bounced", received: 0 });
+  });
+  it("handover month counts the newer contract; open-ended contracts run on", () => {
+    const two = [...l, { id: 2, unitId: 1, tenantName: "B", startDate: "2026-06-15", endDate: null, monthlyRent: 1200 }];
+    expect(monthCell(two, [], "2026-06")).toMatchObject({ tenantName: "B" });
+    expect(monthCell(two, [], "2030-01")).toMatchObject({ tenantName: "B" });
+  });
+});
+
+describe("rentals API (#484/#488/#490)", () => {
+  it("adds a unit, a contract and rent; the year view returns them", async () => {
+    const { call } = setup();
+    expect((await call("POST", "/rentals/units", unit)).status).toBe(201);
+    expect((await call("POST", "/rentals/leases", lease)).status).toBe(201);
+    expect((await call("PUT", "/rentals/receipts", { leaseId: 1, month: "2026-03", amount: 500_000, paidDate: "2026-03-02", mode: "cheque", reference: "000123", bounced: false })).status).toBe(200);
+    // Same month again replaces it (one row per contract and month).
+    expect((await call("PUT", "/rentals/receipts", { leaseId: 1, month: "2026-03", amount: 250_000, paidDate: "", mode: null, reference: "", bounced: false })).status).toBe(200);
+    const y = (await call("GET", "/rentals?year=2026")).body as { canEdit: boolean; properties: { code: string }[]; units: { code: string }[]; leases: { tenantName: string }[]; receipts: { amount: number; bounced: boolean }[] };
+    expect(y.canEdit).toBe(true);
+    expect(y.properties.map((p) => p.code)).toEqual(["1174-1"]);
+    expect(y.units.map((u) => u.code)).toEqual(["1174-1-10"]);
+    expect(y.leases[0]!.tenantName).toBe("Ali Hassan");
+    expect(y.receipts).toEqual([expect.objectContaining({ amount: 250_000, bounced: false })]);
+    expect(((await call("GET", "/rentals?year=2025")).body as { receipts: unknown[] }).receipts).toEqual([]);
+    expect((await call("DELETE", "/rentals/receipts?leaseId=1&month=2026-03")).status).toBe(200);
+  });
+
+  it("rejects non-UC projects, duplicate codes, overlapping contracts and rent outside the contract", async () => {
+    const { call } = setup();
+    expect((await call("POST", "/rentals/units", { ...unit, projectId: 2 })).status).toBe(400);
+    await call("POST", "/rentals/units", unit);
+    expect((await call("POST", "/rentals/units", unit)).status).toBe(409);
+    await call("POST", "/rentals/leases", lease);
+    expect((await call("POST", "/rentals/leases", { ...lease, tenantName: "Overlap", startDate: "2026-06-01", endDate: "" })).status).toBe(409);
+    // Handover in the end month is fine.
+    expect((await call("POST", "/rentals/leases", { ...lease, tenantName: "Next", startDate: "2027-02-15", endDate: "" })).status).toBe(201);
+    expect((await call("POST", "/rentals/leases", { ...lease, endDate: "2026-01-01" })).status).toBe(400);
+    expect((await call("PUT", "/rentals/receipts", { leaseId: 1, month: "2026-01", amount: 1, bounced: false })).status).toBe(400);
+  });
+
+  it("follows the Rentals permission for Urban Capital: hidden, view only, edit", async () => {
+    const { call, as } = setup();
+    await call("POST", "/rentals/units", unit);
+    as(staff("none"));
+    expect((await call("GET", "/rentals")).status).toBe(403);
+    as(staff("view"));
+    expect((await call("GET", "/rentals")).status).toBe(200);
+    expect((await call("POST", "/rentals/units", { ...unit, code: "x" })).status).toBe(403);
+    as(staff("edit"));
+    expect((await call("PUT", "/rentals/units/1", { ...unit, description: "renovated" })).status).toBe(200);
+  });
+});

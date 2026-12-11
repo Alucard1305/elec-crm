@@ -1,9 +1,13 @@
 # Urban Capital rentals module: spec draft
 
-Status: **draft for Alberto's approval. Nothing built yet.**
+Status: **phase 1 built 2026-12-11 (branch dad-2026-12-11, migration 0019): Rentals tab in Urban Capital.**
+Units (`uc_units`), tenancy contracts with the tenant on the contract (`uc_leases`), rent received per contract and
+month (`uc_rent_receipts`), occupancy year grid, net profit and margin per unit. Dad confirmed (#561) there is no
+further data export, so nothing is imported: units and contracts are typed in.
+Still to build (later phases): costs per unit and month with ordinary/extraordinary maintenance (#490, #492),
+charges to tenants (#496), furniture (#494), photos (#498), Kahramaa meter readings.
 Sources: Dad's Telegram requests #484-#498 (screenshots of his FileMaker layouts) and #523-#531
 (the field list of his FileMaker table "Urban Capital", 211 fields), all 2026-12-09.
-Still missing: an Excel export of the actual records (asked for on 2026-12-09), so no import yet.
 
 ## What the FileMaker file is
 

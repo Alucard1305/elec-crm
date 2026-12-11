@@ -32,6 +32,7 @@ export const MODULES: ModuleDef[] = [
   { key: "employees", label: "Employees", path: "/employees", phase: 4, perDivision: true },
   { key: "letters", label: "Letters", path: "/letters", phase: 4, perDivision: true },
   { key: "reports", label: "Reports", path: "/reports", phase: 3, perDivision: true },
+  { key: "rentals", label: "Rentals", path: "/rentals", phase: 4, perDivision: true },
   { key: "deals", label: "Deals", path: "/deals", phase: 4, perDivision: false },
   { key: "admin", label: "Admin", path: "/admin", phase: 0, perDivision: false },
 ];
