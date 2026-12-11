@@ -257,6 +257,25 @@ export const exchangeRates = sqliteTable(
   (t) => [index("fx_currency_date_idx").on(t.currency, t.effectiveDate)],
 );
 
+/** Deals area (#791/#797), Super Admin only: incoming requests, reminders, notes; files via attachments. */
+export const deals = sqliteTable(
+  "deals",
+  {
+    id: id(),
+    receivedDate: text("received_date").notNull(),
+    company: text("company").notNull(),
+    contact: text("contact"),
+    source: text("source").notNull().default("email"),
+    subject: text("subject").notNull(),
+    stage: text("stage").notNull().default("new"),
+    urgent: integer("urgent", { mode: "boolean" }).notNull().default(false),
+    reminderDate: text("reminder_date"),
+    notes: text("notes"),
+    ...audit(),
+  },
+  (t) => [index("deals_stage_idx").on(t.stage)],
+);
+
 // ---------------------------------------------------------------------------
 // Clients, suppliers and products (shared by all divisions)
 // ---------------------------------------------------------------------------

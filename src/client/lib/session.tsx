@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CurrentUser, Division } from "@shared/types";
+import { SUPER_ADMIN_ONLY } from "@shared/modules";
 import { api } from "./api";
 import { readableTextOn } from "./color";
 
@@ -82,7 +83,7 @@ export function useSession(): SessionValue {
 /** Permission level of a user for a module in a division (SPEC §5). Missing rows = edit. */
 export function permissionFor(user: CurrentUser, division: Division | null, moduleKey: string): "none" | "view" | "edit" {
   if (user.isSuperAdmin) return "edit";
-  if (moduleKey === "admin") return "none";
+  if (SUPER_ADMIN_ONLY.has(moduleKey)) return "none";
   const perModule = user.permissions[moduleKey];
   if (!perModule) return "edit";
   if (division) return perModule[String(division.id)] ?? "edit";

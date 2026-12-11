@@ -1,0 +1,202 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, Handshake, Plus, ShieldCheck } from "lucide-react";
+import { DEAL_SOURCES, DEAL_SOURCE_LABEL, DEAL_STAGES, DEAL_STAGE_LABEL } from "@shared/deals";
+import { formatAppDate, todayInQatar } from "@shared/format";
+import { api, ApiError } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { Card, CardHeader } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Field, FormGrid, Input, Select, Textarea } from "@/components/ui/form";
+import { Modal } from "@/components/ui/modal";
+import { StatusPill } from "@/components/ui/status-pill";
+import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
+import { ErrorBox } from "@/components/record/entity-form";
+import { AttachmentsCard } from "@/components/record/attachments";
+
+interface Deal {
+  id: number;
+  receivedDate: string;
+  company: string;
+  contact: string | null;
+  source: (typeof DEAL_SOURCES)[number];
+  subject: string;
+  stage: (typeof DEAL_STAGES)[number];
+  urgent: boolean;
+  reminderDate: string | null;
+  notes: string | null;
+}
+
+type Draft = Omit<Deal, "id"> & { id?: number };
+const blank = (): Draft => ({ receivedDate: todayInQatar(), company: "", contact: "", source: "email", subject: "", stage: "new", urgent: false, reminderDate: "", notes: "" });
+const closed = (d: Deal) => d.stage === "won" || d.stage === "lost";
+
+/** Deals (#791/#797): Super Admin only list of incoming requests, urgency reminders, notes and negotiation files. */
+export function DealsPage() {
+  const { user } = useSession();
+  const [editing, setEditing] = useState<Draft | null>(null);
+  const q = useQuery({ queryKey: ["deals"], queryFn: () => api<Deal[]>("/deals"), enabled: user.isSuperAdmin });
+
+  if (!user.isSuperAdmin) return <EmptyState icon={<ShieldCheck />} title="Only the Group Super Admin can open Deals." />;
+  const today = todayInQatar();
+  const rows = q.data ?? [];
+  const due = rows.filter((d) => !closed(d) && d.reminderDate && d.reminderDate <= today).length;
+
+  return (
+    <div className="space-y-3">
+      <Card>
+        <CardHeader
+          icon={<Handshake />}
+          title="Deals"
+          count={rows.filter((d) => !closed(d)).length}
+          actions={
+            <Button onClick={() => setEditing(blank())} data-testid="deal-new">
+              <Plus className="size-4" /> New request
+            </Button>
+          }
+        />
+        <p className="px-4 pb-3 text-muted">
+          Requests we receive (emails to info@elec-qatar.com, calls, visits), reminders, notes and negotiation files. Only you see this tab.
+          {due > 0 && <span className="ms-2 font-medium text-danger">{due} reminder{due > 1 ? "s" : ""} due.</span>}
+        </p>
+        {q.isLoading ? (
+          <Spinner />
+        ) : q.isError ? (
+          <ErrorState message="The deals could not be loaded." onRetry={() => q.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState title="No requests yet" body="Add the first request with New request." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead>
+                <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
+                  <th className="h-8 px-4 text-start font-semibold">Received</th>
+                  <th className="px-3 text-start font-semibold">Company</th>
+                  <th className="px-3 text-start font-semibold">Subject</th>
+                  <th className="px-3 text-start font-semibold">Source</th>
+                  <th className="px-3 text-start font-semibold">Stage</th>
+                  <th className="px-3 text-start font-semibold">Reminder</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((d) => {
+                  const isDue = !closed(d) && !!d.reminderDate && d.reminderDate <= today;
+                  return (
+                    <tr key={d.id} className={`cursor-pointer border-b border-line-soft hover:bg-hover ${closed(d) ? "text-muted" : ""}`} onClick={() => setEditing({ ...d, contact: d.contact ?? "", reminderDate: d.reminderDate ?? "", notes: d.notes ?? "" })} data-testid={`deal-${d.id}`}>
+                      <td className="h-11 px-4 whitespace-nowrap">{formatAppDate(d.receivedDate)}</td>
+                      <td className="px-3">
+                        <span className="font-medium">{d.company}</span>
+                        {d.contact && <span className="block text-xs text-muted">{d.contact}</span>}
+                      </td>
+                      <td className="px-3">
+                        {d.urgent && !closed(d) && <span className="me-1.5 rounded bg-[#fddde3] px-1.5 py-0.5 text-xs font-semibold text-[#8e030f]">URGENT</span>}
+                        {d.subject}
+                      </td>
+                      <td className="px-3 whitespace-nowrap">{DEAL_SOURCE_LABEL[d.source].split(" ")[0]}</td>
+                      <td className="px-3">
+                        <StatusPill status={d.stage} />
+                      </td>
+                      <td className={`px-3 whitespace-nowrap ${isDue ? "font-semibold text-danger" : ""}`}>
+                        {isDue && <BellRing className="me-1 inline size-3.5" />}
+                        {d.reminderDate ? formatAppDate(d.reminderDate) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {editing && <DealModal draft={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+function DealModal({ draft, onClose }: { draft: Draft; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [d, setD] = useState<Draft>(draft);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+
+  const save = async () => {
+    setError(null);
+    if (!d.company.trim() || !d.subject.trim()) return setError("Enter the company and the subject.");
+    setSaving(true);
+    try {
+      const { id, ...json } = d;
+      const res = id ? await api(`/deals/${id}`, { method: "PUT", json }) : await api<{ id: number }>("/deals", { method: "POST", json });
+      await qc.invalidateQueries({ queryKey: ["deals"] });
+      // A new deal stays open so files can be added straight away.
+      if (id) onClose();
+      else setD((x) => ({ ...x, id: (res as { id: number }).id }));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Saving failed.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={d.id ? d.company || "Deal" : "New request"}
+      footer={
+        <>
+          <Button onClick={onClose}>
+            Close
+          </Button>
+          <Button variant="brand" onClick={() => void save()} disabled={saving} data-testid="deal-save">
+            Save
+          </Button>
+        </>
+      }
+    >
+      <FormGrid>
+        <Field label="Company" htmlFor="deal-company" required>
+          <Input id="deal-company" value={d.company} onChange={(e) => set("company", e.target.value)} />
+        </Field>
+        <Field label="Contact (name, email, phone)" htmlFor="deal-contact">
+          <Input id="deal-contact" value={d.contact ?? ""} onChange={(e) => set("contact", e.target.value)} />
+        </Field>
+        <Field label="Subject" htmlFor="deal-subject" required wide>
+          <Input id="deal-subject" value={d.subject} onChange={(e) => set("subject", e.target.value)} />
+        </Field>
+        <Field label="Received" htmlFor="deal-received" required>
+          <Input id="deal-received" type="date" value={d.receivedDate} onChange={(e) => set("receivedDate", e.target.value)} />
+        </Field>
+        <Field label="Source" htmlFor="deal-source">
+          <Select id="deal-source" value={d.source} onChange={(e) => set("source", e.target.value as Draft["source"])}>
+            {DEAL_SOURCES.map((s) => (
+              <option key={s} value={s}>
+                {DEAL_SOURCE_LABEL[s]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Stage" htmlFor="deal-stage">
+          <Select id="deal-stage" value={d.stage} onChange={(e) => set("stage", e.target.value as Draft["stage"])}>
+            {DEAL_STAGES.map((s) => (
+              <option key={s} value={s}>
+                {DEAL_STAGE_LABEL[s]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Reminder" htmlFor="deal-reminder" hint="The list puts the earliest reminders on top and shows them in red when due.">
+          <Input id="deal-reminder" type="date" value={d.reminderDate ?? ""} onChange={(e) => set("reminderDate", e.target.value)} />
+        </Field>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" checked={d.urgent} onChange={(e) => set("urgent", e.target.checked)} data-testid="deal-urgent" /> Urgent
+        </label>
+        <Field label="Notes" htmlFor="deal-notes" wide>
+          <Textarea id="deal-notes" rows={6} value={d.notes ?? ""} onChange={(e) => set("notes", e.target.value)} placeholder="Paste the email, write what was agreed, next steps…" />
+        </Field>
+      </FormGrid>
+      <ErrorBox message={error} />
+      <div className="mt-4">{d.id ? <AttachmentsCard entityType="deal" entityId={d.id} title="Negotiation files" /> : <p className="text-xs text-muted">Save first, then add files (offers, drawings, emails as PDF).</p>}</div>
+    </Modal>
+  );
+}

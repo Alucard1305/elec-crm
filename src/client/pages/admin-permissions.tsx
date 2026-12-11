@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MODULES, type PermissionLevel } from "@shared/modules";
+import { MODULES, SUPER_ADMIN_ONLY, type PermissionLevel } from "@shared/modules";
 import type { UserAdminRow } from "@shared/types";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -10,7 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { Spinner } from "@/components/ui/states";
 import { ErrorBox } from "@/components/record/entity-form";
 
-const AREAS = MODULES.filter((m) => m.key !== "admin");
+const AREAS = MODULES.filter((m) => !SUPER_ADMIN_ONLY.has(m.key));
 const LEVELS: [PermissionLevel, string][] = [
   ["edit", "Can edit"],
   ["view", "View only"],

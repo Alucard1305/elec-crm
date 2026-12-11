@@ -24,6 +24,7 @@ import { amc } from "./routes/amc";
 import { profit } from "./routes/profit";
 import { people } from "./routes/people";
 import { letters } from "./routes/letters";
+import { deals } from "./routes/deals";
 import { DocError } from "./lib/documents";
 import { admin } from "./routes/admin";
 import { authPublic, account } from "./routes/auth";
@@ -75,6 +76,7 @@ app.route("/", amc);
 app.route("/", profit);
 app.route("/", people);
 app.route("/", letters);
+app.route("/", deals);
 app.route("/admin", admin);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { auditStatement, canEditModule, canViewModule } from "../lib/entity";
+import { SUPER_ADMIN_ONLY } from "../../shared/modules";
 
 /**
  * Uploaded files (scans, signed copies, cheque photos, …) on any record (SPEC §6 attachments).
@@ -9,7 +10,7 @@ import { auditStatement, canEditModule, canViewModule } from "../lib/entity";
 export const attachmentsApi = new Hono<AppEnv>();
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc", "employee", "salary_run", "letter"] as const;
+const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc", "employee", "salary_run", "letter", "deal"] as const;
 /** Record type → [permission module, table holding division_id or null for shared records]. */
 const ACCESS: Record<(typeof ENTITY_TYPES)[number], [string, string | null]> = {
   client: ["clients", null],
@@ -28,12 +29,14 @@ const ACCESS: Record<(typeof ENTITY_TYPES)[number], [string, string | null]> = {
   employee: ["employees", "employees"],
   salary_run: ["employees", "salary_runs"],
   letter: ["letters", "letters"],
+  deal: ["deals", null],
 };
 
 /** True when the user may see (or, with edit, change) files on this record. */
 async function allowed(db: D1Database, user: AppEnv["Variables"]["user"], type: string, id: number, edit: boolean): Promise<boolean> {
   const [module, table] = ACCESS[type as keyof typeof ACCESS] ?? [];
   if (!module) return false;
+  if (SUPER_ADMIN_ONLY.has(module)) return user.isSuperAdmin;
   let divisionId: number | null = null;
   if (table) {
     const row = await db.prepare(`SELECT division_id FROM ${table} WHERE id = ?1`).bind(id).first<{ division_id: number }>();

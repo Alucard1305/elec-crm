@@ -38,6 +38,9 @@ const TONES: Record<string, Tone> = {
   renewed: "neutral",
   on_leave: "warning",
   terminated: "neutral",
+  new: "warning",
+  offer_sent: "info",
+  won: "success",
 };
 
 const toneClass: Record<Tone, string> = {

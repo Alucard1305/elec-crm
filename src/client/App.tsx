@@ -22,6 +22,7 @@ import { AmcListPage, AmcRecordPage } from "@/pages/amc";
 import { ProfitReportPage } from "@/pages/reports";
 import { AttendancePage, EmployeeRecordPage, EmployeesListPage, SalaryRunRecordPage, SalaryRunsListPage } from "@/pages/people";
 import { LetterEditorPage, LetterRecordPage, LettersListPage, LetterTemplatesPage } from "@/pages/letters";
+import { DealsPage } from "@/pages/deals";
 import { AuditLogPage } from "@/pages/admin-settings";
 import { PublicDocPage } from "@/pages/public-doc";
 import { SALES_DOCS } from "@shared/documents";
@@ -47,6 +48,7 @@ const BUILT = new Set([
   "reports",
   "employees",
   "letters",
+  "deals",
 ]);
 
 export function App() {
@@ -111,6 +113,7 @@ function SignedInApp() {
             <Route path="banks" element={<BanksPage />} />
             <Route path="banks/:id" element={<BankRecordPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />
+            <Route path="deals" element={<DealsPage />} />
             <Route path="admin" element={<AdminPage />} />
             <Route path="admin/users" element={<UserAccessPage />} />
             <Route path="admin/import" element={<ImportPage />} />

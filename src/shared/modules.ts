@@ -32,8 +32,12 @@ export const MODULES: ModuleDef[] = [
   { key: "employees", label: "Employees", path: "/employees", phase: 4, perDivision: true },
   { key: "letters", label: "Letters", path: "/letters", phase: 4, perDivision: true },
   { key: "reports", label: "Reports", path: "/reports", phase: 3, perDivision: true },
+  { key: "deals", label: "Deals", path: "/deals", phase: 4, perDivision: false },
   { key: "admin", label: "Admin", path: "/admin", phase: 0, perDivision: false },
 ];
+
+/** Tabs only the Group Super Admin sees; never in the permissions matrix (#797). */
+export const SUPER_ADMIN_ONLY = new Set(["admin", "deals"]);
 
 /** A division shows in the switcher only if some per-division tab is not Hidden for the user (#779). */
 export function divisionVisible(user: { isSuperAdmin: boolean; isAdmin?: boolean; permissions: Record<string, Record<string, PermissionLevel>> }, divisionId: number): boolean {

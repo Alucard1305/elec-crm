@@ -4,7 +4,7 @@ import type { AppEnv } from "../env";
 import { hashPassword, passwordProblem } from "../lib/password";
 import { destroyAllSessions } from "../lib/sessions";
 import type { UserAdminRow } from "../../shared/types";
-import { MODULES } from "../../shared/modules";
+import { MODULES, SUPER_ADMIN_ONLY } from "../../shared/modules";
 
 /** Admin › Users: the office creates accounts and sets passwords (like the Workforce Tracker). */
 export const usersAdmin = new Hono<AppEnv>();
@@ -125,7 +125,7 @@ usersAdmin.get("/:id{[0-9]+}/permissions", async (c) => {
 
 const permBody = z.object({
   rows: z
-    .array(z.object({ module: z.enum(MODULES.filter((m) => m.key !== "admin").map((m) => m.key) as [string, ...string[]]), divisionId: z.number().int().positive(), level: z.enum(["none", "view", "edit"]) }))
+    .array(z.object({ module: z.enum(MODULES.filter((m) => !SUPER_ADMIN_ONLY.has(m.key)).map((m) => m.key) as [string, ...string[]]), divisionId: z.number().int().positive(), level: z.enum(["none", "view", "edit"]) }))
     .max(1000),
 });
 
