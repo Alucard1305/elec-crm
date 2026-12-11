@@ -75,7 +75,8 @@ const INK = "#1a1a1a";
 const LINE = "#555555";
 
 const s = StyleSheet.create({
-  page: { paddingTop: 28, paddingHorizontal: 30, paddingBottom: 92, fontSize: 9.5, fontFamily: "Helvetica", color: INK },
+  // paddingBottom: content runs down to just above the footer band; PageBreakRule sits at the same height (Dad #766).
+  page: { paddingTop: 28, paddingHorizontal: 30, paddingBottom: 66, fontSize: 9.5, fontFamily: "Helvetica", color: INK },
   row: { flexDirection: "row" },
   titleBox: {
     borderWidth: 1,
@@ -388,7 +389,7 @@ function PageBreakRule() {
   return (
     <View
       fixed
-      style={{ position: "absolute", left: 30, right: 30, bottom: 92 }}
+      style={{ position: "absolute", left: 30, right: 30, bottom: 66 }}
       render={(p) => {
         const { pageNumber, totalPages } = p as typeof p & { totalPages: number };
         return pageNumber < totalPages ? <View style={{ borderTopWidth: 0.75, borderTopColor: LINE }} /> : null;
