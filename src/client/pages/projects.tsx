@@ -85,8 +85,8 @@ const columns: ListColumn<ProjectListRow>[] = [
   { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => formatAppDate(getValue<string>()), exportValue: (r) => r.startDate ?? "" },
 ];
 
-/** "COOLING DIVISION" → "Cooling" */
-const subLabel = (v: string) => v.replace(/ DIVISION$/, "").replace(/\B\w+/g, (w) => w.toLowerCase());
+/** "COOLING DIVISION" → "Cooling"; MEP stays an acronym. */
+const subLabel = (v: string) => (v === "MEP DIVISION" ? "MEP" : v.replace(/ DIVISION$/, "").replace(/\B\w+/g, (w) => w.toLowerCase()));
 
 /** Elec Qatar sub-division (Cooling, MEP...) changed straight from the list (Dad #781, #783); other companies show their name. */
 function ProjectDivisionCell({ row }: { row: ProjectListRow }) {
