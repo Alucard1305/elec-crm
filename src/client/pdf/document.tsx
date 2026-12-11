@@ -4,7 +4,7 @@
  * full-height lines table, totals box, stamp only when approved, DRAFT watermark otherwise,
  * division activity line and footer band.
  */
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatDocDate, formatMoney, formatPercent, formatQty } from "@shared/format";
 
 export interface PdfLine {
@@ -67,6 +67,9 @@ export interface PdfData {
   signatureBoxes: boolean;
   division: PdfDivision;
 }
+
+// Words are not hyphenated ("WA-TER"); a very long run without spaces breaks anywhere so it cannot run out of its column (#739).
+Font.registerHyphenationCallback((word) => (word.length > 24 ? Array.from(word) : [word]));
 
 const INK = "#1a1a1a";
 const LINE = "#555555";
@@ -379,6 +382,20 @@ function BankDetails({ banks }: { banks: PdfData["banks"] }) {
   );
 }
 
+/** Closes the lines table with a bottom rule on every page but the last (#735): the table runs to the page bottom there. */
+function PageBreakRule() {
+  return (
+    <View
+      fixed
+      style={{ position: "absolute", left: 30, right: 30, bottom: 92 }}
+      render={(p) => {
+        const { pageNumber, totalPages } = p as typeof p & { totalPages: number };
+        return pageNumber < totalPages ? <View style={{ borderTopWidth: 0.75, borderTopColor: LINE }} /> : null;
+      }}
+    />
+  );
+}
+
 function Footer({ d }: { d: PdfData }) {
   return <DivisionFooter div={d.division} />;
 }
@@ -437,6 +454,7 @@ export function DocumentPdf({ d }: { d: PdfData }) {
         <Header d={d} />
         <LinesTable d={d} />
         <Bottom d={d} />
+        <PageBreakRule />
         <Footer d={d} />
       </Page>
     </Document>
