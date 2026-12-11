@@ -112,7 +112,7 @@ function UserMenu() {
             <p className="text-xs text-muted">{t("user.signedInAs")}</p>
             <p className="truncate font-semibold">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
-            {user.isSuperAdmin && <p className="mt-1 text-xs font-medium text-success">{t("user.superAdmin")}</p>}
+            {user.isSuperAdmin ? <p className="mt-1 text-xs font-medium text-success">{t("user.superAdmin")}</p> : user.isAdmin && <p className="mt-1 text-xs font-medium text-success">Admin</p>}
           </div>
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item onSelect={() => setPwOpen(true)} className="block cursor-pointer px-3 py-1.5 outline-none data-[highlighted]:bg-hover" data-testid="menu-password">

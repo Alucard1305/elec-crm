@@ -31,6 +31,8 @@ export interface CurrentUser {
   email: string;
   name: string | null;
   isSuperAdmin: boolean;
+  /** Admin role (#776): permissions ignored, everything editable; not Super Admin. */
+  isAdmin: boolean;
   defaultDivisionId: number | null;
   /** Has a password for the email + password login. */
   hasPassword: boolean;
@@ -88,6 +90,7 @@ export interface UserAdminRow {
   name: string | null;
   jobTitle: string | null;
   isSuperAdmin: boolean;
+  isAdmin: boolean;
   status: string;
   hasPassword: boolean;
   mustChangePassword: boolean;

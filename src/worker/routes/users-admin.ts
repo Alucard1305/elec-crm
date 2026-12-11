@@ -11,11 +11,11 @@ export const usersAdmin = new Hono<AppEnv>();
 
 usersAdmin.get("/", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT id, email, employee_code AS employeeCode, name, job_title AS jobTitle, is_super_admin AS isSuperAdmin, status,
+    `SELECT id, email, employee_code AS employeeCode, name, job_title AS jobTitle, is_super_admin AS isSuperAdmin, is_admin AS isAdmin, status,
             password_hash IS NOT NULL AS hasPassword, must_change_password AS mustChangePassword, last_login_at AS lastLoginAt
      FROM users ORDER BY status, name LIMIT 500`,
-  ).all<Omit<UserAdminRow, "isSuperAdmin" | "hasPassword" | "mustChangePassword"> & { isSuperAdmin: number; hasPassword: number; mustChangePassword: number }>();
-  return c.json(results.map((u) => ({ ...u, isSuperAdmin: !!u.isSuperAdmin, hasPassword: !!u.hasPassword, mustChangePassword: !!u.mustChangePassword })));
+  ).all<Omit<UserAdminRow, "isSuperAdmin" | "isAdmin" | "hasPassword" | "mustChangePassword"> & { isSuperAdmin: number; isAdmin: number; hasPassword: number; mustChangePassword: number }>();
+  return c.json(results.map((u) => ({ ...u, isSuperAdmin: !!u.isSuperAdmin, isAdmin: !!u.isAdmin, hasPassword: !!u.hasPassword, mustChangePassword: !!u.mustChangePassword })));
 });
 
 const createBody = z.object({
@@ -59,6 +59,7 @@ const updateBody = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   jobTitle: z.string().trim().max(120).nullable().optional(),
   isSuperAdmin: z.boolean().optional(),
+  isAdmin: z.boolean().optional(),
   status: z.enum(["active", "disabled"]).optional(),
   employeeCode: z.string().trim().max(40).regex(/^[A-Za-z0-9._-]*$/).nullable().optional(),
 });
@@ -83,9 +84,10 @@ usersAdmin.put("/:id{[0-9]+}", async (c) => {
   await db
     .prepare(
       `UPDATE users SET name = COALESCE(?1, name), job_title = CASE WHEN ?2 = 1 THEN ?3 ELSE job_title END,
-         is_super_admin = COALESCE(?4, is_super_admin), status = COALESCE(?5, status), updated_at = ?6, updated_by = ?7 WHERE id = ?8`,
+         is_super_admin = COALESCE(?4, is_super_admin), status = COALESCE(?5, status), updated_at = ?6, updated_by = ?7,
+         is_admin = COALESCE(?9, is_admin) WHERE id = ?8`,
     )
-    .bind(b.name ?? null, b.jobTitle !== undefined ? 1 : 0, b.jobTitle ?? null, b.isSuperAdmin === undefined ? null : b.isSuperAdmin ? 1 : 0, b.status ?? null, Date.now(), me, id)
+    .bind(b.name ?? null, b.jobTitle !== undefined ? 1 : 0, b.jobTitle ?? null, b.isSuperAdmin === undefined ? null : b.isSuperAdmin ? 1 : 0, b.status ?? null, Date.now(), me, id, b.isAdmin === undefined ? null : b.isAdmin ? 1 : 0)
     .run();
   if (b.status === "disabled") await destroyAllSessions(db, id);
   await db

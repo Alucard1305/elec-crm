@@ -33,7 +33,7 @@ describe("project status from the list (#715)", () => {
     `);
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
       await next();
     });
     app.route("/projects", projects as never);

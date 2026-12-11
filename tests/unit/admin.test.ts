@@ -5,8 +5,9 @@ import type { CurrentUser } from "../../src/shared/types";
 import { admin } from "../../src/worker/routes/admin";
 import { attachmentsApi } from "../../src/worker/routes/attachments";
 import { createD1 } from "./sqlite-adapter";
+import { loadCurrentUser } from "../../src/worker/lib/users";
 
-const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
+const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
 
 function setup() {
   const { d1, raw } = createD1();
@@ -30,10 +31,23 @@ function setup() {
     const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) }, { DB: d1 } as never);
     return { status: res.status, body: (await res.json()) as Record<string, unknown> & { error?: string } };
   };
-  return { raw, call, as: (u: CurrentUser) => (user = u) };
+  return { raw, d1, call, as: (u: CurrentUser) => (user = u) };
 }
 
 describe("admin", () => {
+  it("Admin role (#776): permission rows ignored, Admin area still closed", async () => {
+    const { call, raw, as, d1 } = setup();
+    raw.exec("INSERT INTO user_permissions (user_id, division_id, module, level) VALUES (2, 1, 'projects', 'none')");
+    expect((await call("PUT", "/admin/users/2", { isSuperAdmin: false, isAdmin: true })).status).toBe(200);
+    const loaded = await loadCurrentUser(d1, 2);
+    expect(loaded.isAdmin).toBe(true);
+    expect(loaded.permissions).toEqual({});
+    as({ ...owner, id: 2, isSuperAdmin: false, isAdmin: true });
+    expect((await call("GET", "/admin/users")).status).toBe(403);
+    expect((raw.prepare("SELECT is_admin FROM users WHERE id = 2").get() as { is_admin: number }).is_admin).toBe(1);
+  });
+
+
   it("saves a permissions matrix that then limits files on records", async () => {
     const { call, raw, as } = setup();
     const rows = [

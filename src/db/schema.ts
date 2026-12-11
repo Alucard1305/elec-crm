@@ -151,6 +151,8 @@ export const users = sqliteTable(
     jobTitle: text("job_title"),
     phone: text("phone"),
     isSuperAdmin: integer("is_super_admin", { mode: "boolean" }).notNull().default(false),
+    /** Admin (#776): edits everything in every division, but no user access, Admin area or approvals. */
+    isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
     /** active | disabled */
     status: text("status").notNull().default("active"),
     defaultDivisionId: integer("default_division_id").references(() => divisions.id),

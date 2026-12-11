@@ -6,7 +6,7 @@ import { clients } from "../../src/worker/routes/clients";
 import { trackerProjects } from "../../src/worker/lib/tracker-sync";
 import { createD1 } from "./sqlite-adapter";
 
-const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
+const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
 
 function setup() {
   const { d1, raw } = createD1();

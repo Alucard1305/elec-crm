@@ -209,21 +209,22 @@ export function UserAccessPage() {
         {u.status === "active" ? (
           <Select
             aria-label={`Role of ${u.email}`}
-            value={u.isSuperAdmin ? "super" : "user"}
+            value={u.isSuperAdmin ? "super" : u.isAdmin ? "admin" : "user"}
             disabled={u.id === me.id || update.isPending}
-            onChange={(e) => update.mutate({ id: u.id, body: { isSuperAdmin: e.target.value === "super" } })}
+            onChange={(e) => update.mutate({ id: u.id, body: { isSuperAdmin: e.target.value === "super", isAdmin: e.target.value === "admin" } })}
             className="w-36"
           >
             <option value="super">Super Admin</option>
+            <option value="admin">Admin</option>
             <option value="user">User</option>
           </Select>
         ) : (
-          <span className="text-muted">{u.isSuperAdmin ? "Super Admin" : "User"}</span>
+          <span className="text-muted">{u.isSuperAdmin ? "Super Admin" : u.isAdmin ? "Admin" : "User"}</span>
         )}
       </td>
       <td className={cell}>
         {/* Its own column so it is easy to find (#638); Super Admins always have everything. */}
-        {u.isSuperAdmin ? (
+        {u.isSuperAdmin || u.isAdmin ? (
           <span className="text-xs text-muted">Everything</span>
         ) : (
           <Button size="sm" onClick={() => setPerms(u)} data-testid={`perms-${u.id}`}>

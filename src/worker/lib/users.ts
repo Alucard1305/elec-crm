@@ -6,6 +6,7 @@ interface UserRow {
   email: string;
   name: string | null;
   is_super_admin: number;
+  is_admin: number;
   status: string;
   default_division_id: number | null;
   last_login_at: number | null;
@@ -50,7 +51,8 @@ export async function loadCurrentUser(db: D1Database, userId: number): Promise<C
     db.prepare("SELECT division_id FROM division_approvers WHERE user_id = ?1").bind(user.id),
   ]);
   const permissions: CurrentUser["permissions"] = {};
-  for (const p of (perms?.results ?? []) as { module: string; division_id: number; level: "none" | "view" | "edit" }[]) {
+  // Admins (#776) edit everything: their permission rows are ignored (missing = edit).
+  if (!user.is_admin) for (const p of (perms?.results ?? []) as { module: string; division_id: number; level: "none" | "view" | "edit" }[]) {
     (permissions[p.module] ??= {})[String(p.division_id)] = p.level;
   }
   return {
@@ -58,6 +60,7 @@ export async function loadCurrentUser(db: D1Database, userId: number): Promise<C
     email: user.email,
     name: user.name,
     isSuperAdmin: !!user.is_super_admin,
+    isAdmin: !!user.is_admin,
     defaultDivisionId: user.default_division_id,
     hasPassword: !!user.password_hash,
     mustChangePassword: !!user.must_change_password,

@@ -5,7 +5,7 @@ import type { CurrentUser } from "../../src/shared/types";
 import { email } from "../../src/worker/routes/email";
 import { createD1 } from "./sqlite-adapter";
 
-const owner = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as CurrentUser;
+const owner = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as CurrentUser;
 
 function setup(env: Record<string, unknown>) {
   const { d1, raw } = createD1();

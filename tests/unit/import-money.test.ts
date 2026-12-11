@@ -9,7 +9,7 @@ const owner: CurrentUser = {
   id: 1,
   email: "owner@example.com",
   name: "Owner",
-  isSuperAdmin: true,
+  isSuperAdmin: true, isAdmin: false,
   defaultDivisionId: null,
   hasPassword: true,
   mustChangePassword: false,
