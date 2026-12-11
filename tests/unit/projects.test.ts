@@ -18,3 +18,30 @@ describe("project codes", () => {
     await expect(add(1, "DUPLICATE", 7)).rejects.toThrow(/UNIQUE/);
   });
 });
+
+describe("project status from the list (#715)", () => {
+  it("changes only the status, rejects unknown values and logs the change", async () => {
+    const { Hono } = await import("hono");
+    const { projects } = await import("../../src/worker/routes/projects");
+    const { createD1 } = await import("./sqlite-adapter");
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+      INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'eq-technical', 'EQ Technical', 'EQ Technical W.L.L.');
+      INSERT INTO clients (id, code, name) VALUES (1, '10357', 'Vendome');
+      INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 1, 1, 1, '10357-1', 'AMC');
+    `);
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    const put = (status: string) => app.request("/projects/1/status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) }, { DB: d1 } as never);
+    expect((await put("bogus")).status).toBe(400);
+    expect((await put("completed")).status).toBe(200);
+    const row = raw.prepare("SELECT status, description FROM projects WHERE id = 1").get() as { status: string; description: string };
+    expect(row).toEqual({ status: "completed", description: "AMC" });
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity_type = 'project' AND entity_id = 1").get()).toEqual({ n: 1 });
+  });
+});

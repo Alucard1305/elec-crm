@@ -247,7 +247,7 @@ export function DataTable<T extends { id: number }>({
                     key={r.id}
                     className={cn("border-b border-line-soft hover:bg-hover", rowHref && "cursor-pointer")}
                     onClick={(e) => {
-                      if (rowHref && !(e.target as HTMLElement).closest("a,button")) navigate(rowHref(r.original));
+                      if (rowHref && !(e.target as HTMLElement).closest("a,button,select")) navigate(rowHref(r.original));
                     }}
                   >
                     {r.getVisibleCells().map((c) => (

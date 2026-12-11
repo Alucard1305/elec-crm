@@ -67,7 +67,7 @@ const columns: ListColumn<ProjectListRow>[] = [
   },
   { id: "division", accessorKey: "divisionName", header: "Division" },
   { accessorKey: "type", header: "Type", cell: ({ getValue }) => projectTypeLabel(getValue<string>()), exportValue: (r) => projectTypeLabel(r.type) },
-  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  { accessorKey: "status", header: "Status", cell: ({ row }) => <ProjectStatusCell row={row.original} />, exportValue: (r) => PROJECT_STATUSES.find((s) => s.value === r.status)?.label ?? r.status },
   {
     accessorKey: "amount",
     header: "Amount",
@@ -76,6 +76,40 @@ const columns: ListColumn<ProjectListRow>[] = [
   },
   { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => formatAppDate(getValue<string>()), exportValue: (r) => r.startDate ?? "" },
 ];
+
+/** Status changed straight from the list (Dad #715); a pill for people who cannot edit. */
+function ProjectStatusCell({ row }: { row: ProjectListRow }) {
+  const canEdit = usePermission("projects") === "edit";
+  const qc = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  if (!canEdit) return <StatusPill status={row.status} />;
+  return (
+    <select
+      aria-label={`Status of ${row.code}`}
+      className="h-6 rounded border border-line bg-white px-1 text-xs disabled:opacity-50"
+      value={row.status}
+      disabled={saving}
+      onClick={(e) => e.stopPropagation()}
+      onChange={async (e) => {
+        setSaving(true);
+        try {
+          await api(`/projects/${row.id}/status`, { method: "PUT", json: { status: e.target.value } });
+          await Promise.all([qc.invalidateQueries({ queryKey: ["projects"] }), qc.invalidateQueries({ queryKey: ["project", String(row.id)] })]);
+        } catch (err) {
+          alert(err instanceof Error ? err.message : "The status could not be saved.");
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      {PROJECT_STATUSES.map((s) => (
+        <option key={s.value} value={s.value}>
+          {s.label}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** New or edit project. With `clientId` preset (from a client page) the client box is fixed. */
 export function ProjectFormDialog({

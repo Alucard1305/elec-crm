@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { PROJECT_FIELDS } from "../../shared/entities";
+import { PROJECT_FIELDS, PROJECT_STATUSES } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
 import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
 
@@ -167,6 +167,31 @@ projects.put("/:id{[0-9]+}", async (c) => {
     data,
     userId: user.id,
     divisionId: Number(data.divisionId),
+  });
+  syncProjectLater(c, id);
+  return c.json({ ok: true, changed });
+});
+
+/** Status only, changed straight from the projects list (Dad #715). */
+projects.put("/:id{[0-9]+}/status", async (c) => {
+  const user = c.get("user");
+  const id = Number(c.req.param("id"));
+  const body = (await c.req.json().catch(() => null)) as { status?: unknown } | null;
+  const status = String(body?.status ?? "");
+  if (!PROJECT_STATUSES.some((s) => s.value === status)) return c.json({ error: "Unknown status." }, 400);
+  const db = c.env.DB;
+  const old = await db.prepare("SELECT * FROM projects WHERE id = ?1").bind(id).first<Record<string, unknown>>();
+  if (!old) return c.json({ error: "Project not found" }, 404);
+  if (!canEditModule(user, "projects", Number(old.division_id))) return c.json({ error: "You cannot change projects in this division." }, 403);
+  const changed = await updateWithAudit(db, {
+    table: "projects",
+    entityType: "project",
+    id,
+    fields: PROJECT_FIELDS.filter((f) => f.key === "status"),
+    old,
+    data: { status },
+    userId: user.id,
+    divisionId: Number(old.division_id),
   });
   syncProjectLater(c, id);
   return c.json({ ok: true, changed });
