@@ -277,8 +277,9 @@ function Bottom({ d }: { d: PdfData }) {
     ...(d.bottomNote ? [`Note: ${d.bottomNote}`] : []), // right under "VAT IS NOT…" (#613)
     ...(d.approved ? ["This document is electronically signed."] : []),
   ].map((n) => `- ${n}`);
+  // Pinned to the bottom of the last page, close to the footer band, even when it moves to page 2 (Dad #766).
   return (
-    <View wrap={false} style={{ marginTop: 6 }}>
+    <View wrap={false} style={{ marginTop: "auto", paddingTop: 6 }}>
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
         <View style={{ flex: 1, paddingRight: 10 }}>
           {statements.map((n, i) => (
