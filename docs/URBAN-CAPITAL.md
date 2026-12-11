@@ -4,8 +4,11 @@ Status: **phase 1 built 2026-12-11 (branch dad-2026-12-11, migration 0019): Rent
 Units (`uc_units`), tenancy contracts with the tenant on the contract (`uc_leases`), rent received per contract and
 month (`uc_rent_receipts`), occupancy year grid, net profit and margin per unit. Dad confirmed (#561) there is no
 further data export, so nothing is imported: units and contracts are typed in.
-Still to build (later phases): costs per unit and month with ordinary/extraordinary maintenance (#490, #492),
-charges to tenants (#496), furniture (#494), photos (#498), Kahramaa meter readings.
+**Phase 2 (2026-12-11, migration 0020):** unit costs are ordinary Expenses (bank, cheque, approval) with an optional
+`uc_unit_id` and UC categories (maintenance ordinary/extraordinary, Kahramaa, Wifi, Furniture). Rentals shows rent
+received, approved costs and net per month, a month detail grouped by category (#490, #492), and a list of charges
+to tenants, due until paid (`uc_charges`, #496).
+Still to build (phase 3): furniture (#494), photos (#498), Kahramaa meter readings, deposit list (#492).
 Sources: Dad's Telegram requests #484-#498 (screenshots of his FileMaker layouts) and #523-#531
 (the field list of his FileMaker table "Urban Capital", 211 fields), all 2026-12-09.
 

@@ -164,6 +164,13 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
   const [saving, setSaving] = useState(false);
   const banks = useQuery({ queryKey: ["banks", "all"], queryFn: () => api<{ rows: BankRow[] }>("/banks") });
   const suppliers = useQuery({ queryKey: ["supplier-options"], queryFn: () => api<RefOption[]>("/suppliers/options") });
+  // Urban Capital (#490): a cost can name a unit of the property.
+  const isUc = useSession().divisions.find((d) => d.id === divisionId)?.slug === "urban-capital";
+  const units = useQuery({
+    queryKey: ["rental-units", values.projectId],
+    queryFn: () => api<{ id: number; code: string }[]>(`/rentals/units?projectId=${String(values.projectId)}`),
+    enabled: isUc && !!values.projectId,
+  });
   const supplierPoId = (initial.supplierPoId as number | null | undefined) ?? null;
   const method = String(values.method);
   const accounts = (banks.data?.rows ?? []).filter((b) => b.status === "active" && (!divisionId || b.divisionId === divisionId) && (method === "cash" ? b.kind === "cash" : b.kind !== "cash"));
@@ -209,7 +216,7 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
     }
   };
 
-  const fields = EXPENSE_FIELDS.filter((f) => method === "cheque" || (f.key !== "chequeNumber" && f.key !== "chequeDate"));
+  const fields = EXPENSE_FIELDS.filter((f) => (method === "cheque" || (f.key !== "chequeNumber" && f.key !== "chequeDate")) && (isUc || f.key !== "ucUnitId"));
   return (
     <div className="mx-auto max-w-4xl space-y-3 pb-20">
       <Card>
@@ -223,6 +230,7 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
             idPrefix="exp"
             refOptions={{
               supplierId: suppliers.data ?? [],
+              ucUnitId: (units.data ?? []).map((u) => ({ value: u.id, label: u.code })),
               bankAccountId: accounts.map((b) => ({ value: b.id, label: `${b.bankName} · ${b.accountName} (${b.currency})` })),
             }}
             hints={divisionId ? {} : { bankAccountId: "Choose the project first: the account must be of the project's division." }}
@@ -234,6 +242,7 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
                   initialLabel={initial.projectLabel as string | undefined}
                   onChange={(v, row) => {
                     set(v);
+                    change("ucUnitId", "");
                     setDivisionId(row?.divisionId ?? null);
                   }}
                 />
@@ -324,6 +333,7 @@ export function ExpenseRecordPage() {
           actions={<>{actions}</>}
           fields={[
             { label: "Project", value: <Link to={`/projects/${String(e.project_id)}`} className="text-info hover:underline">{`${String(e.project_code)} - ${String(e.project_name)}`}</Link> },
+            ...(e.uc_unit_code ? [{ label: "Unit", value: String(e.uc_unit_code) }] : []),
             { label: "Date", value: formatAppDate(String(e.expense_date)) },
             { label: "Amount", value: <span className="font-semibold">{money}</span> },
             { label: "Status", value: <StatusPill status={e.status} /> },

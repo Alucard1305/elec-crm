@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import type { CurrentUser } from "../../shared/types";
 import { auditStatement, canEditModule, canViewModule, notPrivateClientOf } from "../lib/entity";
-import { covers, DEPOSIT_TYPES, RENT_MODES } from "../../shared/rentals";
+import { CHARGE_TYPES, covers, DEPOSIT_TYPES, RENT_MODES } from "../../shared/rentals";
 
 /** Urban Capital rentals, phase 1 (Dad #484/#488/#490): units of UC projects, tenancy contracts, rent received per month. */
 type Vars = { Bindings: Env; Variables: AppVariables & { ucId: number } };
@@ -89,7 +89,7 @@ r.get("/rentals", async (c) => {
   const user = c.get("user");
   const seen = `p.division_id = ?1 AND ${notPrivateClientOf(user, "p")}`;
   const db = c.env.DB;
-  const [properties, units, leases, receipts] = await db.batch([
+  const [properties, units, leases, receipts, costs, charges] = await db.batch([
     db.prepare(`SELECT p.id, p.code, p.description FROM projects p WHERE ${seen} ORDER BY p.code`).bind(ucId),
     db
       .prepare(
@@ -113,6 +113,23 @@ r.get("/rentals", async (c) => {
          WHERE ${seen} AND x.month LIKE ?2`,
       )
       .bind(ucId, `${year}-%`),
+    // Unit costs = Urban Capital expenses (#490/#492), in QAR; only approved ones count, the others show as pending.
+    db
+      .prepare(
+        `SELECT e.id, e.number, e.project_id AS projectId, e.uc_unit_id AS unitId, e.expense_date AS expenseDate, e.category, e.description, e.status,
+                CAST(ROUND(e.amount * 1.0 * e.exchange_rate_micros / 1000000) AS INTEGER) AS amount
+         FROM expenses e JOIN projects p ON p.id = e.project_id
+         WHERE ${seen} AND e.expense_date LIKE ?2 AND e.status NOT IN ('cancelled', 'rejected') ORDER BY e.expense_date, e.id`,
+      )
+      .bind(ucId, `${year}-%`),
+    // Charges to tenants (#496): this year's, plus older ones still due.
+    db
+      .prepare(
+        `SELECT ch.id, ch.lease_id AS leaseId, ch.charge_date AS chargeDate, ch.month, ch.type, ch.description, ch.amount, ch.paid_date AS paidDate
+         FROM uc_charges ch JOIN uc_leases l ON l.id = ch.lease_id JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id
+         WHERE ${seen} AND (ch.month LIKE ?2 OR ch.paid_date IS NULL) ORDER BY ch.month DESC, ch.id DESC`,
+      )
+      .bind(ucId, `${year}-%`),
   ]);
   return c.json({
     year,
@@ -121,7 +138,21 @@ r.get("/rentals", async (c) => {
     units: units!.results,
     leases: leases!.results,
     receipts: (receipts!.results as Record<string, unknown>[]).map((x) => ({ ...x, bounced: !!x.bounced })),
+    costs: costs!.results,
+    charges: charges!.results,
   });
+});
+
+/** Units of one property, for the unit picker on Urban Capital expenses. */
+r.get("/rentals/units", async (c) => {
+  const projectId = Number(c.req.query("projectId"));
+  if (!Number.isInteger(projectId) || projectId <= 0) return c.json([]);
+  const { results } = await c.env.DB.prepare(
+    `SELECT u.id, u.code FROM uc_units u JOIN projects p ON p.id = u.project_id WHERE u.project_id = ?1 AND p.division_id = ?2 AND ${notPrivateClientOf(c.get("user"), "p")} ORDER BY u.code`,
+  )
+    .bind(projectId, c.get("ucId"))
+    .all();
+  return c.json(results);
 });
 
 const unitValues = (b: z.infer<typeof unitBody>) => [b.projectId, b.code, b.description, b.unitType, b.areaSqm ?? null, b.ownerRent ?? null, b.monthlyCosts ?? null, b.proposedRent ?? null, b.notes];
@@ -240,5 +271,61 @@ r.delete("/rentals/receipts", async (c) => {
   if (!lease || !(await ucUnit(c.env.DB, c.get("user"), ucId, lease.unit_id))) return c.json({ error: "Contract not found." }, 404);
   await db.prepare("DELETE FROM uc_rent_receipts WHERE lease_id = ?1 AND month = ?2").bind(leaseId, m.data).run();
   await auditStatement(db, { userId: c.get("user").id, divisionId: ucId, entityType: "uc_lease", entityId: leaseId, action: "update", summary: `Rent ${m.data} cleared` }).run();
+  return c.json({ ok: true });
+});
+
+const chargeBody = z.object({
+  leaseId: z.number().int().positive(),
+  chargeDate: date,
+  month,
+  type: z.enum(CHARGE_TYPES),
+  description: text(300),
+  amount: money.refine((v) => v > 0, "Enter the amount."),
+  paidDate: date.nullish().or(z.literal("")).transform((v) => v || null),
+});
+
+/** Charges to a tenant (#496): add, edit, mark paid (paidDate), or delete a wrong one. */
+async function saveCharge(c: Context<Vars>, id: number | null) {
+  const parsed = chargeBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(bad(parsed.error.issues), 400);
+  const b = parsed.data;
+  const ucId = c.get("ucId");
+  const db = c.env.DB;
+  const lease = await db.prepare("SELECT unit_id, tenant_name FROM uc_leases WHERE id = ?1").bind(b.leaseId).first<{ unit_id: number; tenant_name: string }>();
+  if (!lease || !(await ucUnit(db, c.get("user"), ucId, lease.unit_id))) return c.json({ error: "Contract not found." }, 404);
+  if (id !== null) {
+    const old = await db.prepare("SELECT l.unit_id FROM uc_charges ch JOIN uc_leases l ON l.id = ch.lease_id WHERE ch.id = ?1").bind(id).first<{ unit_id: number }>();
+    if (!old || !(await ucUnit(db, c.get("user"), ucId, old.unit_id))) return c.json({ error: "Charge not found." }, 404);
+  }
+  const user = c.get("user");
+  const vals = [b.leaseId, b.chargeDate, b.month, b.type, b.description, b.amount, b.paidDate];
+  const row =
+    id === null
+      ? await db
+          .prepare("INSERT INTO uc_charges (lease_id, charge_date, month, type, description, amount, paid_date, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8) RETURNING id")
+          .bind(...vals, user.id)
+          .first<{ id: number }>()
+      : await db
+          .prepare("UPDATE uc_charges SET lease_id = ?1, charge_date = ?2, month = ?3, type = ?4, description = ?5, amount = ?6, paid_date = ?7, updated_by = ?8, updated_at = ?9 WHERE id = ?10 RETURNING id")
+          .bind(...vals, user.id, Date.now(), id)
+          .first<{ id: number }>();
+  await auditStatement(db, {
+    userId: user.id, divisionId: ucId, entityType: "uc_lease", entityId: b.leaseId, action: id === null ? "create" : "update",
+    summary: `Charge ${b.type} ${b.month} to ${lease.tenant_name}: ${b.amount / 100} QAR${b.paidDate ? " (paid)" : ""}`,
+  }).run();
+  return c.json({ id: row!.id }, id === null ? 201 : 200);
+}
+
+r.post("/rentals/charges", (c) => saveCharge(c, null));
+r.put("/rentals/charges/:id{[0-9]+}", (c) => saveCharge(c, Number(c.req.param("id"))));
+r.delete("/rentals/charges/:id{[0-9]+}", async (c) => {
+  const id = Number(c.req.param("id"));
+  const db = c.env.DB;
+  const old = await db.prepare("SELECT ch.lease_id, l.unit_id FROM uc_charges ch JOIN uc_leases l ON l.id = ch.lease_id WHERE ch.id = ?1").bind(id).first<{ lease_id: number; unit_id: number }>();
+  if (!old || !(await ucUnit(db, c.get("user"), c.get("ucId"), old.unit_id))) return c.json({ error: "Charge not found." }, 404);
+  await db.batch([
+    db.prepare("DELETE FROM uc_charges WHERE id = ?1").bind(id),
+    auditStatement(db, { userId: c.get("user").id, divisionId: c.get("ucId"), entityType: "uc_lease", entityId: old.lease_id, action: "update", summary: `Charge #${id} deleted` }),
+  ]);
   return c.json({ ok: true });
 });

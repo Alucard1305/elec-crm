@@ -2,6 +2,13 @@
 export const RENT_MODES = ["cash", "cheque", "transfer", "card"] as const;
 export const RENT_MODE_LABEL: Record<(typeof RENT_MODES)[number], string> = { cash: "Cash", cheque: "Cheque", transfer: "Bank transfer", card: "Card" };
 export const DEPOSIT_TYPES = ["cash", "cheque"] as const;
+/** Charges to tenants (#496), as in Dad's FileMaker "List of Charges". */
+export const CHARGE_TYPES = ["kahramaa", "wifi", "contract_fee", "damage", "paint", "cleaning", "rent", "other"] as const;
+export const CHARGE_TYPE_LABEL: Record<(typeof CHARGE_TYPES)[number], string> = {
+  kahramaa: "Kahramaa", wifi: "Wifi", contract_fee: "Contract fee", damage: "Damage", paint: "Paint", cleaning: "Cleaning", rent: "Rent not paid", other: "Other",
+};
+/** Expense categories that are maintenance, ordinary vs extraordinary (#490). */
+export const MAINTENANCE_CATEGORIES = ["Maintenance (ordinary)", "Maintenance (extraordinary)"];
 
 export interface RentalLease {
   id: number;

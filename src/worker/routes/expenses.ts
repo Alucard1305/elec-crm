@@ -17,7 +17,7 @@ const expenseSchema = schemaFor(EXPENSE_FIELDS).extend({
   method: z.enum(["cash", "transfer", "cheque"]),
   amount: z.number().int().positive("The amount must be more than zero").max(1e13),
 });
-type ExpenseInput = Record<string, string | number | boolean | null> & { amount: number; projectId: number; bankAccountId: number; supplierId?: number | null; supplierPoId?: number | null; method: string; currency?: string | null; chequeNumber?: string | null; chequeDate?: string | null };
+type ExpenseInput = Record<string, string | number | boolean | null> & { amount: number; projectId: number; bankAccountId: number; supplierId?: number | null; supplierPoId?: number | null; ucUnitId?: number | null; method: string; currency?: string | null; chequeNumber?: string | null; chequeDate?: string | null };
 
 interface ExpenseRow {
   id: number;
@@ -43,14 +43,16 @@ const FX = `COALESCE((SELECT rate_micros FROM exchange_rates r WHERE r.currency 
 /** Checks project, account and supplier PO; returns the division (the project's) and the QAR exchange rate. */
 async function checkExpense(db: D1Database, v: ExpenseInput) {
   if (v.method === "cheque" && (!v.chequeNumber || !v.chequeDate)) throw new DocError(400, "Enter the cheque number and the cheque date.");
-  const [proj, acc, po, fx] = await db.batch([
+  const [proj, acc, po, fx, unit] = await db.batch([
     db.prepare("SELECT division_id FROM projects WHERE id = ?1").bind(v.projectId),
     db.prepare("SELECT division_id, currency, kind, status FROM bank_accounts WHERE id = ?1").bind(v.bankAccountId),
     db.prepare("SELECT division_id, supplier_id, project_id, status, currency, number FROM supplier_purchase_orders WHERE id = ?1").bind(v.supplierPoId ?? 0),
     db.prepare(`SELECT ${FX} AS rate`).bind(v.currency ?? "QAR"),
+    db.prepare("SELECT project_id FROM uc_units WHERE id = ?1").bind(v.ucUnitId ?? 0),
   ]);
   const p = proj?.results?.[0] as { division_id: number } | undefined;
   if (!p) throw new DocError(400, "Choose the project code.");
+  if (v.ucUnitId && (unit?.results?.[0] as { project_id: number } | undefined)?.project_id !== v.projectId) throw new DocError(400, "The unit belongs to another property (project).");
   const a = acc?.results?.[0] as { division_id: number; currency: string; kind: string; status: string } | undefined;
   if (!a || a.status !== "active") throw new DocError(400, "Choose an active bank or cash account.");
   if (a.division_id !== p.division_id) throw new DocError(400, "The account belongs to another division than the project.");
@@ -181,10 +183,10 @@ expenses.get("/expenses/:id{[0-9]+}", async (c) => {
     db
       .prepare(
         `SELECT e.*, ${privateExpr("s", "pr")} AS is_private, pr.code AS project_code, pr.description AS project_name, d.name AS division_name, s.name AS supplier_name, s.code AS supplier_code,
-                b.bank_name, b.account_name, b.kind AS account_kind, o.number AS supplier_po_number, us.name AS submitted_by_name, ua.name AS approved_by_name
+                b.bank_name, b.account_name, b.kind AS account_kind, o.number AS supplier_po_number, uu.code AS uc_unit_code, us.name AS submitted_by_name, ua.name AS approved_by_name
          FROM expenses e JOIN projects pr ON pr.id = e.project_id JOIN divisions d ON d.id = e.division_id LEFT JOIN suppliers s ON s.id = e.supplier_id
          LEFT JOIN bank_accounts b ON b.id = e.bank_account_id LEFT JOIN supplier_purchase_orders o ON o.id = e.supplier_po_id
-         LEFT JOIN users us ON us.id = e.submitted_by LEFT JOIN users ua ON ua.id = e.approved_by WHERE e.id = ?1`,
+         LEFT JOIN uc_units uu ON uu.id = e.uc_unit_id LEFT JOIN users us ON us.id = e.submitted_by LEFT JOIN users ua ON ua.id = e.approved_by WHERE e.id = ?1`,
       )
       .bind(id),
     db.prepare("SELECT a.id, a.action, a.comment, a.created_at AS at, u.name AS userName FROM approval_actions a LEFT JOIN users u ON u.id = a.user_id WHERE a.doc_type = 'expense' AND a.doc_id = ?1 ORDER BY a.id DESC").bind(id),

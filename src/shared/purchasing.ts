@@ -21,6 +21,12 @@ export const EXPENSE_CATEGORIES = [
   "Rent",
   "Utilities",
   "Office",
+  // Urban Capital unit costs (Dad #490/#492)
+  "Maintenance (ordinary)",
+  "Maintenance (extraordinary)",
+  "Kahramaa",
+  "Wifi",
+  "Furniture",
   "Other",
 ].map((c) => ({ value: c, label: c }));
 
@@ -29,6 +35,7 @@ export const EXPENSE_FIELDS: FieldDef[] = [
   { key: "projectId", col: "project_id", label: "Project", kind: "ref", required: true },
   { key: "expenseDate", col: "expense_date", label: "Date", kind: "date", required: true },
   { key: "category", col: "category", label: "Category", kind: "select", options: EXPENSE_CATEGORIES, required: true, default: "Materials" },
+  { key: "ucUnitId", col: "uc_unit_id", label: "Unit (Urban Capital)", kind: "ref" },
   { key: "supplierId", col: "supplier_id", label: "Supplier (paid to)", kind: "ref", ref: "supplier" },
   { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 300, wide: true },
   { key: "amount", col: "amount", label: "Amount", kind: "money", required: true },

@@ -927,6 +927,8 @@ export const expenses = sqliteTable(
     /** Cheques only: pending until cleared (then the bank transaction is posted). */
     chequeStatus: text("cheque_status"),
     bankAccountId: integer("bank_account_id").references(() => bankAccounts.id),
+    /** Urban Capital: the unit of the property (project) the cost is for (Dad #490, migration 0020). */
+    ucUnitId: integer("uc_unit_id").references((): AnySQLiteColumn => ucUnits.id),
     receiptKey: text("receipt_key"),
     status: text("status").notNull().default("draft"),
     submittedAt: integer("submitted_at"),
@@ -943,6 +945,7 @@ export const expenses = sqliteTable(
     index("expenses_spo_idx").on(t.supplierPoId),
     index("expenses_bank_idx").on(t.bankAccountId),
     index("expenses_date_idx").on(t.expenseDate),
+    index("expenses_uc_unit_idx").on(t.ucUnitId),
     index("expenses_status_idx").on(t.status),
     index("expenses_category_idx").on(t.category),
     index("expenses_cheque_idx").on(t.chequeStatus),
@@ -1365,4 +1368,21 @@ export const ucRentReceipts = sqliteTable(
     ...audit(),
   },
   (t) => [uniqueIndex("uc_rent_receipts_lease_month_idx").on(t.leaseId, t.month)],
+);
+
+/** Charges to a tenant (Dad #496): Kahramaa, contract fee, damage... Due until paid_date is set. */
+export const ucCharges = sqliteTable(
+  "uc_charges",
+  {
+    id: id(),
+    leaseId: integer("lease_id").notNull().references(() => ucLeases.id),
+    chargeDate: text("charge_date").notNull(),
+    month: text("month").notNull(),
+    type: text("type").notNull(),
+    description: text("description"),
+    amount: integer("amount").notNull(),
+    paidDate: text("paid_date"),
+    ...audit(),
+  },
+  (t) => [index("uc_charges_lease_idx").on(t.leaseId)],
 );

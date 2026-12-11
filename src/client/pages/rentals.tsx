@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Plus, ShieldCheck } from "lucide-react";
-import { DEPOSIT_TYPES, monthCell, RENT_MODES, RENT_MODE_LABEL, yearMonths, type MonthCell } from "@shared/rentals";
+import { Link } from "react-router-dom";
+import { Building2, Plus, Receipt as ReceiptIcon, ShieldCheck } from "lucide-react";
+import { CHARGE_TYPES, CHARGE_TYPE_LABEL, DEPOSIT_TYPES, MAINTENANCE_CATEGORIES, monthCell, RENT_MODES, RENT_MODE_LABEL, yearMonths, type MonthCell } from "@shared/rentals";
 import { formatAppDate, formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormGrid, Input, Select, Textarea } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
+import { StatusPill } from "@/components/ui/status-pill";
 import { ErrorBox } from "@/components/record/entity-form";
 
 interface Property { id: number; code: string; description: string }
@@ -19,11 +21,15 @@ interface Lease {
   startDate: string; endDate: string | null; monthlyRent: number; deposit: number | null; depositType: string | null; paymentMode: string | null; notes: string | null;
 }
 interface Receipt { leaseId: number; month: string; amount: number; paidDate: string | null; mode: string | null; reference: string | null; bounced: boolean }
-interface Data { year: number; canEdit: boolean; properties: Property[]; units: Unit[]; leases: Lease[]; receipts: Receipt[] }
+interface Cost { id: number; number: string | null; projectId: number; unitId: number | null; expenseDate: string; category: string; description: string; status: string; amount: number }
+interface Charge { id: number; leaseId: number; chargeDate: string; month: string; type: (typeof CHARGE_TYPES)[number]; description: string | null; amount: number; paidDate: string | null }
+interface Data { year: number; canEdit: boolean; properties: Property[]; units: Unit[]; leases: Lease[]; receipts: Receipt[]; costs: Cost[]; charges: Charge[] }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const qar = (n: number | null | undefined) => (n == null ? "" : formatMoney(n));
 const money = (s: string) => (s.trim() ? parseMoney(s) : null);
+/** Compact QAR for the grid: 12,500.00 → "12.5k"; zero → "—". */
+const fmtK = (n: number) => (n === 0 ? "—" : Math.abs(n) >= 100_000 ? `${(n / 100_000).toFixed(1).replace(/\.0$/, "")}k` : String(Math.round(n / 100)));
 
 /** Urban Capital rentals (Dad #484/#488/#490): occupancy and rent received per unit and month, with units, contracts and tenants. */
 export function RentalsPage() {
@@ -34,6 +40,8 @@ export function RentalsPage() {
   const [unit, setUnit] = useState<Partial<Unit> | null>(null);
   const [lease, setLease] = useState<Partial<Lease> | null>(null);
   const [rent, setRent] = useState<{ lease: Lease; month: string } | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [charge, setCharge] = useState<Partial<Charge> | null>(null);
   const isUc = division?.slug === "urban-capital";
   const q = useQuery({ queryKey: ["rentals", year], queryFn: () => api<Data>(`/rentals?year=${year}`), enabled: isUc });
 
@@ -44,6 +52,8 @@ export function RentalsPage() {
   const cells = new Map(d?.units.map((u) => [u.id, months.map((m) => monthCell(leasesOf(u.id), d.receipts, m))]) ?? []);
   const nUnits = d?.units.length ?? 0;
   const letIn = (i: number) => [...cells.values()].filter((c) => c[i]!.status !== "empty").length;
+  const costIn = (m: string) => (d?.costs ?? []).filter((x) => x.status === "approved" && x.expenseDate.startsWith(m)).reduce((t, x) => t + x.amount, 0);
+  const receivedIn = (i: number) => [...cells.values()].reduce((t, c) => t + (c[i]!.status === "empty" ? 0 : (c[i] as { received: number }).received), 0);
   const totals = [...cells.values()].flat().reduce((t, c) => (c.status === "empty" ? t : { due: t.due + c.due, received: t.received + c.received }), { due: 0, received: 0 });
 
   return (
@@ -87,7 +97,11 @@ export function RentalsPage() {
                   <th className="h-8 px-4 text-start font-semibold">Unit</th>
                   <th className="px-3 text-start font-semibold">Tenant now</th>
                   <th className="px-3 text-end font-semibold">Rent</th>
-                  {MONTHS.map((m) => <th key={m} className="px-1 text-center font-semibold">{m}</th>)}
+                  {months.map((m, i) => (
+                    <th key={m} className="px-1 text-center font-semibold">
+                      <button className="hover:text-brand hover:underline" onClick={() => setDetail(m)} title="Month detail: rent and costs" data-testid={`month-${m}`}>{MONTHS[i]}</button>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -102,13 +116,31 @@ export function RentalsPage() {
                   <td className="h-9 px-4 font-semibold" colSpan={3}>Occupancy</td>
                   {months.map((m, i) => <td key={m} className="px-1 text-center font-semibold" data-testid={`occ-${m}`}>{Math.round((letIn(i) / nUnits) * 100)}%</td>)}
                 </tr>
+                <tr className="text-xs text-ink-2">
+                  <td className="h-8 px-4" colSpan={3}>Rent received</td>
+                  {months.map((m, i) => <td key={m} className="px-1 text-center">{fmtK(receivedIn(i))}</td>)}
+                </tr>
+                <tr className="text-xs text-ink-2">
+                  <td className="h-8 px-4" colSpan={3}>Costs (approved expenses)</td>
+                  {months.map((m) => <td key={m} className="px-1 text-center">{fmtK(costIn(m))}</td>)}
+                </tr>
+                <tr className="border-t border-line-soft text-xs">
+                  <td className="h-8 px-4 font-semibold" colSpan={3}>Net</td>
+                  {months.map((m, i) => {
+                    const net = receivedIn(i) - costIn(m);
+                    return <td key={m} className={`px-1 text-center font-semibold ${net < 0 ? "text-danger" : ""}`} data-testid={`net-${m}`}>{fmtK(net)}</td>;
+                  })}
+                </tr>
               </tfoot>
             </table>
           </div>
         )}
       </Card>
+      {d && nUnits > 0 && <ChargesCard data={d} onOpen={setCharge} />}
       {unit && d && <UnitModal unit={unit} data={d} onClose={() => setUnit(null)} onLease={(l) => { setUnit(null); setLease(l); }} />}
       {lease && d && <LeaseModal lease={lease} data={d} onClose={() => setLease(null)} />}
+      {detail && d && <MonthModal month={detail} data={d} cells={cells} months={months} onClose={() => setDetail(null)} />}
+      {charge && d && <ChargeModal charge={charge} data={d} onClose={() => setCharge(null)} />}
       {rent && d && <RentModal lease={rent.lease} month={rent.month} receipt={d.receipts.find((r) => r.leaseId === rent.lease.id && r.month === rent.month)} onClose={() => setRent(null)} />}
     </div>
   );
@@ -339,6 +371,170 @@ function RentModal({ lease, month, receipt, onClose }: { lease: Lease; month: st
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" checked={r.bounced} onChange={(e) => setR({ ...r, bounced: e.target.checked })} data-testid="rent-bounced" /> Cheque bounced
         </label>
+      </FormGrid>
+      <ErrorBox message={error} />
+    </Modal>
+  );
+}
+
+/** Month detail (#490): rent per unit, then that month's costs by group (#492), with ordinary and extraordinary maintenance. */
+function MonthModal({ month, data, cells, months, onClose }: { month: string; data: Data; cells: Map<number, MonthCell[]>; months: string[]; onClose: () => void }) {
+  const i = months.indexOf(month);
+  const unitCode = (id: number | null) => data.units.find((u) => u.id === id)?.code ?? "Whole property";
+  const let_ = data.units.map((u) => ({ u, c: cells.get(u.id)![i]! })).filter((x) => x.c.status !== "empty");
+  const received = let_.reduce((t, x) => t + (x.c as { received: number }).received, 0);
+  const due = let_.reduce((t, x) => t + (x.c as { due: number }).due, 0);
+  const costs = data.costs.filter((x) => x.expenseDate.startsWith(month));
+  const approved = costs.filter((x) => x.status === "approved");
+  const groups = [...new Set(costs.map((x) => x.category))].sort((a, b) => Number(MAINTENANCE_CATEGORIES.includes(b)) - Number(MAINTENANCE_CATEGORIES.includes(a)) || a.localeCompare(b));
+  const spent = approved.reduce((t, x) => t + x.amount, 0);
+  const [y, m] = month.split("-");
+
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title={`${MONTHS[Number(m) - 1]} ${y}`} footer={<Button onClick={onClose}>Close</Button>}>
+      <h3 className="mb-1 text-sm font-semibold">Rent · {let_.length} of {data.units.length} units let</h3>
+      {let_.length === 0 ? <p className="text-xs text-muted">No unit let this month.</p> : (
+        <table className="mb-1 w-full text-sm">
+          <tbody>
+            {let_.map(({ u, c }) => c.status !== "empty" && (
+              <tr key={u.id} className="border-b border-line-soft">
+                <td className="py-1.5">{u.code}</td>
+                <td>{c.tenantName}</td>
+                <td className="text-end">{qar(c.received)} / {qar(c.due)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="mb-4 text-end text-sm">Received <b>QAR {qar(received)}</b> of {qar(due)}</p>
+
+      <h3 className="mb-1 text-sm font-semibold">Costs</h3>
+      {costs.length === 0 ? <p className="text-xs text-muted">No expenses this month. Record them in Expenses on the property's project code, choosing the unit.</p> : groups.map((g) => {
+        const rows = costs.filter((x) => x.category === g);
+        return (
+          <div key={g} className="mb-3" data-testid={`cost-group-${g}`}>
+            <div className={`flex justify-between text-xs font-semibold ${MAINTENANCE_CATEGORIES.includes(g) ? "text-brand" : "text-ink-2"}`}>
+              <span>{g}</span><span>QAR {qar(rows.filter((x) => x.status === "approved").reduce((t, x) => t + x.amount, 0))}</span>
+            </div>
+            <ul className="text-sm">
+              {rows.map((x) => (
+                <li key={x.id} className="flex items-center gap-2 border-b border-line-soft py-1.5">
+                  <span className="w-24 shrink-0 text-xs text-muted">{formatAppDate(x.expenseDate)}</span>
+                  <span className="w-24 shrink-0 text-xs">{unitCode(x.unitId)}</span>
+                  <Link to={`/expenses/${x.id}`} className="min-w-0 flex-1 truncate text-info hover:underline">{x.description}</Link>
+                  {x.status !== "approved" && <StatusPill status={x.status} />}
+                  <span className="shrink-0 text-end">{qar(x.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {costs.some((x) => x.status !== "approved") && <p className="text-xs text-muted">Expenses not approved yet are listed but not counted.</p>}
+      <p className="mt-3 border-t border-line pt-2 text-end text-sm" data-testid="month-net">
+        Costs QAR {qar(spent)} · Net <b className={received - spent < 0 ? "text-danger" : ""}>QAR {qar(received - spent)}</b>
+      </p>
+    </Modal>
+  );
+}
+
+/** List of charges to tenants (#496): what each tenant owes besides rent, due until paid. */
+function ChargesCard({ data, onOpen }: { data: Data; onOpen: (c: Partial<Charge>) => void }) {
+  const [openOnly, setOpenOnly] = useState(true);
+  const leaseOf = (id: number) => data.leases.find((l) => l.id === id);
+  const unitOf = (l?: Lease) => data.units.find((u) => u.id === l?.unitId);
+  const rows = data.charges.filter((c) => !openOnly || !c.paidDate);
+  const due = data.charges.filter((c) => !c.paidDate).reduce((t, c) => t + c.amount, 0);
+
+  return (
+    <Card>
+      <CardHeader icon={<ReceiptIcon />} title="Charges to tenants" count={rows.length}
+        actions={
+          <>
+            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} /> Due only</label>
+            {data.canEdit && <Button onClick={() => onOpen({})} disabled={!data.leases.length} data-testid="charge-new"><Plus className="size-4" /> New charge</Button>}
+          </>
+        } />
+      <p className="px-4 pb-3 text-muted">
+        Kahramaa, wifi, contract fees, damage, paint… charged to a tenant. <span className="font-medium text-ink" data-testid="charges-due">Total due: QAR {qar(due)}</span>
+      </p>
+      {rows.length === 0 ? <EmptyState title={openOnly ? "Nothing due" : "No charges"} /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead>
+              <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
+                <th className="h-8 px-4 text-start font-semibold">Type</th>
+                <th className="px-3 text-start font-semibold">Unit</th>
+                <th className="px-3 text-start font-semibold">Tenant</th>
+                <th className="px-3 text-start font-semibold">Month</th>
+                <th className="px-3 text-start font-semibold">Description</th>
+                <th className="px-3 text-end font-semibold">Amount</th>
+                <th className="px-3 text-start font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => {
+                const l = leaseOf(c.leaseId);
+                return (
+                  <tr key={c.id} className="cursor-pointer border-b border-line-soft hover:bg-hover" onClick={() => onOpen(c)} data-testid={`charge-${c.id}`}>
+                    <td className="h-10 px-4">{CHARGE_TYPE_LABEL[c.type]}</td>
+                    <td className="px-3">{unitOf(l)?.code}</td>
+                    <td className="px-3">{l?.tenantName}</td>
+                    <td className="px-3 whitespace-nowrap">{MONTHS[Number(c.month.slice(5)) - 1]} {c.month.slice(0, 4)}</td>
+                    <td className="px-3">{c.description}</td>
+                    <td className="px-3 text-end">{qar(c.amount)}</td>
+                    <td className="px-3">{c.paidDate ? <StatusPill status="paid" /> : <StatusPill status="unpaid" />}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ChargeModal({ charge, data, onClose }: { charge: Partial<Charge>; data: Data; onClose: () => void }) {
+  const today = todayInQatar();
+  const [c, setC] = useState({
+    leaseId: charge.leaseId ?? data.leases[0]?.id ?? 0, chargeDate: charge.chargeDate ?? today, month: charge.month ?? today.slice(0, 7),
+    type: charge.type ?? "kahramaa", description: charge.description ?? "", amount: qar(charge.amount), paidDate: charge.paidDate ?? "",
+  });
+  const { error, setError, saving, save } = useSave(onClose);
+  const set = (k: keyof typeof c, v: string | number) => setC((x) => ({ ...x, [k]: v }));
+  const unitCode = (l: Lease) => data.units.find((u) => u.id === l.unitId)?.code ?? "";
+  const submit = () => {
+    const amount = money(c.amount);
+    if (!amount) return setError("Enter the amount.");
+    void save(charge.id ? `/rentals/charges/${charge.id}` : "/rentals/charges", charge.id ? "PUT" : "POST", { ...c, amount });
+  };
+
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title={charge.id ? "Charge" : "New charge"}
+      footer={
+        <>
+          {charge.id && data.canEdit && <Button onClick={() => window.confirm("Delete this charge?") && void save(`/rentals/charges/${charge.id}`, "DELETE")} disabled={saving}>Delete</Button>}
+          <Button onClick={onClose}>Close</Button>
+          {data.canEdit && <Button variant="brand" onClick={submit} disabled={saving} data-testid="charge-save">Save</Button>}
+        </>
+      }>
+      <FormGrid>
+        <Field label="Tenant (contract)" htmlFor="c-lease" required wide>
+          <Select id="c-lease" value={c.leaseId} onChange={(e) => set("leaseId", Number(e.target.value))}>
+            {data.leases.map((l) => <option key={l.id} value={l.id}>{unitCode(l)} · {l.tenantName}</option>)}
+          </Select>
+        </Field>
+        <Field label="Type" htmlFor="c-type" required>
+          <Select id="c-type" value={c.type} onChange={(e) => set("type", e.target.value)}>
+            {CHARGE_TYPES.map((t) => <option key={t} value={t}>{CHARGE_TYPE_LABEL[t]}</option>)}
+          </Select>
+        </Field>
+        <Field label="Amount (QAR)" htmlFor="c-amount" required><Input id="c-amount" inputMode="decimal" value={c.amount} onChange={(e) => set("amount", e.target.value)} onBlur={(e) => set("amount", tidyMoney(e.target.value))} /></Field>
+        <Field label="Date" htmlFor="c-date" required><Input id="c-date" type="date" value={c.chargeDate} onChange={(e) => set("chargeDate", e.target.value)} /></Field>
+        <Field label="For month" htmlFor="c-month" required><Input id="c-month" type="month" value={c.month} onChange={(e) => set("month", e.target.value)} /></Field>
+        <Field label="Description" htmlFor="c-desc" wide><Input id="c-desc" value={c.description} onChange={(e) => set("description", e.target.value)} placeholder="Kahramaa bill July, broken door…" /></Field>
+        <Field label="Paid on" htmlFor="c-paid" hint="Empty = still due."><Input id="c-paid" type="date" value={c.paidDate} onChange={(e) => set("paidDate", e.target.value)} /></Field>
       </FormGrid>
       <ErrorBox message={error} />
     </Modal>

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type { CurrentUser } from "../../src/shared/types";
 import { rentals } from "../../src/worker/routes/rentals";
+import { expenses } from "../../src/worker/routes/expenses";
 import { monthCell } from "../../src/shared/rentals";
+import { DocError } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
 
 const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
@@ -14,7 +16,8 @@ function setup() {
     INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1), (2, 'uc@example.com', 'UC', 0);
     INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'elec-qatar', 'Elec Qatar', 'Elec Qatar W.L.L.'), (4, 'urban-capital', 'Urban Capital', 'Urban Capital Real Estate W.L.L.');
     INSERT INTO clients (id, code, name) VALUES (1, '1174', 'Wakrah owner'), (2, '10357', 'Vendome');
-    INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 4, 1, 1, '1174-1', 'Wakrah Building 10 units'), (2, 1, 2, 4, '10357-4', 'AMC VENDOME');
+    INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 4, 1, 1, '1174-1', 'Wakrah Building 10 units'), (2, 1, 2, 4, '10357-4', 'AMC VENDOME'), (3, 4, 1, 2, '1174-2', 'Second building');
+    INSERT INTO bank_accounts (id, division_id, kind, bank_name, account_name, currency, opening_balance) VALUES (1, 4, 'cash', 'Cash', 'Petty Cash', 'QAR', 0);
   `);
   let user = owner;
   const app = new Hono();
@@ -23,6 +26,8 @@ function setup() {
     await next();
   });
   app.route("/", rentals as never);
+  app.route("/", expenses as never);
+  app.onError((e, c) => (e instanceof DocError ? c.json({ error: e.message }, e.status) : c.json({ error: String(e) }, 500)));
   const call = async (method: string, path: string, json?: unknown) => {
     const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) }, { DB: d1 } as never);
     return { status: res.status, body: (await res.json()) as never };
@@ -60,7 +65,7 @@ describe("rentals API (#484/#488/#490)", () => {
     expect((await call("PUT", "/rentals/receipts", { leaseId: 1, month: "2026-03", amount: 250_000, paidDate: "", mode: null, reference: "", bounced: false })).status).toBe(200);
     const y = (await call("GET", "/rentals?year=2026")).body as { canEdit: boolean; properties: { code: string }[]; units: { code: string }[]; leases: { tenantName: string }[]; receipts: { amount: number; bounced: boolean }[] };
     expect(y.canEdit).toBe(true);
-    expect(y.properties.map((p) => p.code)).toEqual(["1174-1"]);
+    expect(y.properties.map((p) => p.code)).toEqual(["1174-1", "1174-2"]);
     expect(y.units.map((u) => u.code)).toEqual(["1174-1-10"]);
     expect(y.leases[0]!.tenantName).toBe("Ali Hassan");
     expect(y.receipts).toEqual([expect.objectContaining({ amount: 250_000, bounced: false })]);
@@ -91,5 +96,46 @@ describe("rentals API (#484/#488/#490)", () => {
     expect((await call("POST", "/rentals/units", { ...unit, code: "x" })).status).toBe(403);
     as(staff("edit"));
     expect((await call("PUT", "/rentals/units/1", { ...unit, description: "renovated" })).status).toBe(200);
+  });
+});
+
+describe("rentals phase 2: costs and charges (#490/#492/#496)", () => {
+  const cost = { projectId: 1, ucUnitId: 1, expenseDate: "2026-07-05", category: "Maintenance (extraordinary)", supplierId: null, description: "AC compressor", amount: 120_000, currency: "QAR", method: "cash", bankAccountId: 1, chequeNumber: null, chequeDate: null };
+
+  it("an expense may name a unit of its own property only; the year view lists UC costs", async () => {
+    const { call, raw } = setup();
+    await call("POST", "/rentals/units", unit);
+    expect((await call("POST", "/expenses", { ...cost, projectId: 3 })).status).toBe(400);
+    const e = await call("POST", "/expenses", cost);
+    expect(e.status).toBe(201);
+    raw.exec("UPDATE expenses SET status = 'approved'");
+    await call("POST", "/expenses", { ...cost, ucUnitId: null, category: "Kahramaa", description: "building meter" }); // draft: listed, not approved
+    const y = (await call("GET", "/rentals?year=2026")).body as { costs: { unitId: number | null; category: string; status: string; amount: number }[] };
+    expect(y.costs).toEqual([
+      expect.objectContaining({ unitId: 1, category: "Maintenance (extraordinary)", status: "approved", amount: 120_000 }),
+      expect.objectContaining({ unitId: null, category: "Kahramaa", status: "draft" }),
+    ]);
+    expect(((await call("GET", "/rentals/units?projectId=1")).body as { code: string }[]).map((u) => u.code)).toEqual(["1174-1-10"]);
+  });
+
+  it("charges: add, mark paid, delete; due ones from past years stay listed", async () => {
+    const { call, as } = setup();
+    await call("POST", "/rentals/units", unit);
+    await call("POST", "/rentals/leases", { ...lease, startDate: "2025-03-01" });
+    const charge = { leaseId: 1, chargeDate: "2025-08-24", month: "2025-07", type: "kahramaa", description: "Need to pay", amount: 22_600, paidDate: "" };
+    expect((await call("POST", "/rentals/charges", charge)).status).toBe(201);
+    expect((await call("POST", "/rentals/charges", { ...charge, month: "2026-09", type: "contract_fee", amount: 10_000 })).status).toBe(201);
+    expect((await call("POST", "/rentals/charges", { ...charge, amount: 0 })).status).toBe(400);
+    expect((await call("POST", "/rentals/charges", { ...charge, type: "bogus" })).status).toBe(400);
+    let y = (await call("GET", "/rentals?year=2026")).body as { charges: { id: number; type: string; paidDate: string | null }[] };
+    expect(y.charges.map((c) => c.type)).toEqual(["contract_fee", "kahramaa"]); // 2025 one is still due
+    expect((await call("PUT", "/rentals/charges/1", { ...charge, paidDate: "2026-12-01" })).status).toBe(200);
+    y = (await call("GET", "/rentals?year=2026")).body as never;
+    expect(y.charges.map((c) => c.type)).toEqual(["contract_fee"]);
+    as(staff("view"));
+    expect((await call("DELETE", "/rentals/charges/2")).status).toBe(403);
+    as(owner);
+    expect((await call("DELETE", "/rentals/charges/2")).status).toBe(200);
+    expect((await call("DELETE", "/rentals/charges/2")).status).toBe(404);
   });
 });
