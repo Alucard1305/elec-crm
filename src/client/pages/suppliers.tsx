@@ -48,7 +48,7 @@ const columns: ListColumn<SupplierListRow>[] = [
   { accessorKey: "city", header: "City" },
   { accessorKey: "country", header: "Country" },
   { accessorKey: "currency", header: "Currency" },
-  { accessorKey: "phone", header: "Phone", enableSorting: false },
+  { accessorKey: "phone", header: "Phone" },
   { accessorKey: "productCount", header: "Products", numeric: true },
   { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
   { accessorKey: "updatedAt", header: "Last modified", cell: ({ getValue }) => formatAppDate(getValue<number>()), exportValue: (r) => formatAppDate(r.updatedAt) },

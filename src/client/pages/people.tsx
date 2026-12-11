@@ -64,13 +64,13 @@ const employeeColumns: ListColumn<EmployeeListRow>[] = [
   { accessorKey: "name", header: "Name" },
   { accessorKey: "jobTitle", header: "Job title" },
   { accessorKey: "divisionName", header: "Division" },
-  { accessorKey: "nationality", header: "Nationality", enableSorting: false },
+  { accessorKey: "nationality", header: "Nationality" },
   { accessorKey: "joiningDate", header: "Joined", cell: ({ getValue }) => formatAppDate(getValue<string | null>()) },
   { accessorKey: "qidExpiry", header: "QID expiry", cell: ({ row }) => expiry(row.original.qidExpiry), exportValue: (r) => r.qidExpiry },
   { accessorKey: "basicSalary", header: "Basic", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => r.basicSalary / 100 },
-  { accessorKey: "allowances", header: "Allowances", numeric: true, enableSorting: false, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => r.allowances / 100 },
-  { accessorKey: "iban", header: "IBAN", enableSorting: false, cell: ({ getValue }) => getValue<string | null>() || <span className="text-danger">Missing</span> },
-  { accessorKey: "status", header: "Status", enableSorting: false, cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  { accessorKey: "allowances", header: "Allowances", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => r.allowances / 100 },
+  { accessorKey: "iban", header: "IBAN", cell: ({ getValue }) => getValue<string | null>() || <span className="text-danger">Missing</span> },
+  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];
 
 function EmployeeFormDialog({ employee, onClose }: { employee?: Record<string, unknown> & { id: number }; onClose: () => void }) {
@@ -543,13 +543,13 @@ const runColumns: ListColumn<RunListRow>[] = [
     exportValue: (r) => r.month,
   },
   { accessorKey: "number", header: "Number", cell: ({ row }) => runLabel(row.original), exportValue: (r) => runLabel(r) },
-  { accessorKey: "divisionName", header: "Division", enableSorting: false },
-  { accessorKey: "employees", header: "Employees", numeric: true, enableSorting: false },
-  { accessorKey: "totalGross", header: "Gross", numeric: true, enableSorting: false, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => r.totalGross / 100 },
-  { accessorKey: "totalDeductions", header: "Deductions", numeric: true, enableSorting: false, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => r.totalDeductions / 100 },
+  { accessorKey: "divisionName", header: "Division" },
+  { accessorKey: "employees", header: "Employees", numeric: true },
+  { accessorKey: "totalGross", header: "Gross", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => r.totalGross / 100 },
+  { accessorKey: "totalDeductions", header: "Deductions", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => r.totalDeductions / 100 },
   { accessorKey: "totalNet", header: "Net to pay", numeric: true, cell: ({ getValue }) => <strong>{formatMoney(getValue<number>())}</strong>, exportValue: (r) => r.totalNet / 100 },
-  { accessorKey: "paymentDate", header: "Paid on", enableSorting: false, cell: ({ getValue }) => formatAppDate(getValue<string | null>()) },
-  { accessorKey: "status", header: "Status", enableSorting: false, cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  { accessorKey: "paymentDate", header: "Paid on", cell: ({ getValue }) => formatAppDate(getValue<string | null>()) },
+  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];
 
 export function SalaryRunsListPage() {

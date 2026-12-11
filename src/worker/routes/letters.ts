@@ -121,7 +121,7 @@ letters.get("/letters", async (c) => {
   else if (p.view === "pending") w.raw("l.status = 'submitted'");
   else if (p.view === "approved") w.raw("l.status = 'approved'");
   else w.raw("l.status <> 'cancelled'");
-  const SORT: Record<string, string> = { docDate: "l.doc_date", number: "l.number_year DESC, l.number_seq", subject: "l.subject" };
+  const SORT: Record<string, string> = { docDate: "l.doc_date", number: "l.number_year DESC, l.number_seq", subject: "l.subject", partyName: "partyName", projectCode: "p.code", divisionName: "d.name", status: "l.status" };
   return c.json(
     await pagedList(c.env.DB, {
       select: `l.id, l.number, l.revision, l.status, l.doc_date AS docDate, l.subject, d.name AS divisionName,

@@ -68,7 +68,7 @@ export function ProfitReportPage() {
         );
       },
     },
-    ...(group === "project" ? [{ accessorKey: "clientName", header: "Client", enableSorting: false } as ListColumn<ProfitRow>] : []),
+    ...(group === "project" ? [{ accessorKey: "clientName", header: "Client" } as ListColumn<ProfitRow>] : []),
     moneyCol("revenue", "Revenue"),
     moneyCol("purchases", "Supplier POs"),
     moneyCol("expenses", "Expenses"),

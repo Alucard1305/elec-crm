@@ -50,8 +50,8 @@ const money = (currency: string, v: number) => `${currency === "QAR" ? "" : curr
 const columns: ListColumn<AmcListRow>[] = [
   {
     id: "project",
+    accessorKey: "projectCode",
     header: "Project",
-    enableSorting: false,
     cell: ({ row }) => (
       <Link to={`/amc/${row.original.id}`} className="font-medium text-info hover:underline">
         {row.original.projectCode} - {row.original.projectName}
@@ -59,13 +59,13 @@ const columns: ListColumn<AmcListRow>[] = [
     ),
     exportValue: (r) => `${r.projectCode} - ${r.projectName}`,
   },
-  { accessorKey: "clientName", header: "Client", enableSorting: false },
-  { id: "term", header: "Term", enableSorting: false, cell: ({ row }) => `${formatAppDate(row.original.startDate)} to ${formatAppDate(row.original.endDate)}`, exportValue: (r) => `${r.startDate} to ${r.endDate}` },
-  { accessorKey: "visitFrequency", header: "Visits", enableSorting: false, cell: ({ row }) => `${row.original.visitsPerPeriod > 1 ? `${row.original.visitsPerPeriod} × ` : ""}${freqLabel(row.original.visitFrequency)}` },
-  { accessorKey: "nextVisit", header: "Next visit", enableSorting: false, cell: ({ getValue }) => formatAppDate(getValue<string | null>()) || "—" },
-  { id: "done", header: "Done", enableSorting: false, cell: ({ row }) => `${row.original.visitsDone} of ${row.original.visitsTotal}` },
+  { accessorKey: "clientName", header: "Client" },
+  { id: "term", accessorKey: "startDate", header: "Term", cell: ({ row }) => `${formatAppDate(row.original.startDate)} to ${formatAppDate(row.original.endDate)}`, exportValue: (r) => `${r.startDate} to ${r.endDate}` },
+  { accessorKey: "visitFrequency", header: "Visits", cell: ({ row }) => `${row.original.visitsPerPeriod > 1 ? `${row.original.visitsPerPeriod} × ` : ""}${freqLabel(row.original.visitFrequency)}` },
+  { accessorKey: "nextVisit", header: "Next visit", cell: ({ getValue }) => formatAppDate(getValue<string | null>()) || "—" },
+  { id: "done", accessorKey: "visitsDone", header: "Done", cell: ({ row }) => `${row.original.visitsDone} of ${row.original.visitsTotal}` },
   { accessorKey: "valuePerUnit", header: "Value", numeric: true, cell: ({ row }) => `${money(row.original.currency, row.original.valuePerUnit)} / ${row.original.billingBasis === "per_visit" ? "visit" : "period"}`, exportValue: (r) => r.valuePerUnit / 100 },
-  { accessorKey: "status", header: "Status", enableSorting: false, cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];
 
 export function AmcListPage() {

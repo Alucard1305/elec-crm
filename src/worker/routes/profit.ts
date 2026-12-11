@@ -45,7 +45,7 @@ const query = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().trim().max(100).optional(),
-  sort: z.enum(["label", "revenue", "purchases", "expenses", "goods", "cost", "profit", "marginBp"]).optional(),
+  sort: z.enum(["label", "clientName", "revenue", "purchases", "expenses", "goods", "cost", "profit", "marginBp"]).optional(),
   dir: z.enum(["asc", "desc"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(2000).default(2000),
@@ -93,7 +93,7 @@ profit.get("/reports/profit", async (c) => {
   const rows = results
     .filter((r) => !needle || `${r.label} ${r.clientName ?? ""}`.toLowerCase().includes(needle))
     .map((r) => ({ ...r, ...profitOf(r) }))
-    .sort((a, b) => sign * (key === "label" ? a.label.localeCompare(b.label) : (a[key] ?? -Infinity) - (b[key] ?? -Infinity)));
+    .sort((a, b) => sign * (key === "label" || key === "clientName" ? (a[key] ?? "").localeCompare(b[key] ?? "") : (a[key] ?? -Infinity) - (b[key] ?? -Infinity)));
   const sum = (k: "revenue" | "purchases" | "expenses" | "goods") => rows.reduce((s, r) => s + r[k], 0);
   const totals = { revenue: sum("revenue"), purchases: sum("purchases"), expenses: sum("expenses"), goods: sum("goods") };
   return c.json({ rows: rows.slice((p.page - 1) * p.pageSize, p.page * p.pageSize), total: rows.length, totals: { ...totals, ...profitOf(totals) } });

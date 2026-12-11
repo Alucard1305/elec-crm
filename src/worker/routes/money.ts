@@ -349,7 +349,7 @@ money.get("/payments", async (c) => {
   else if (p.view === "pending") w.raw("p.status = 'submitted'");
   else if (p.view === "unallocated") w.raw("p.status = 'approved' AND p.amount > COALESCE((SELECT SUM(amount) FROM payment_allocations WHERE payment_id = p.id), 0)");
   else w.raw("p.status <> 'cancelled'");
-  const SORT: Record<string, string> = { paymentDate: "p.payment_date", amount: "p.amount", clientName: "c.name", number: "p.number_year DESC, p.number_seq" };
+  const SORT: Record<string, string> = { paymentDate: "p.payment_date", amount: "p.amount", clientName: "c.name", number: "p.number_year DESC, p.number_seq", division: "d.name", method: "p.method", bank: "b.bank_name", status: "p.status" };
   const order = p.sort && SORT[p.sort] ? `${SORT[p.sort]} ${p.dir === "asc" ? "ASC" : "DESC"}, p.id DESC` : "p.payment_date DESC, p.id DESC";
   const from = `FROM payments_received p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id JOIN bank_accounts b ON b.id = p.bank_account_id ${w.sql}`;
   const res = await pagedList(c.env.DB, {

@@ -60,7 +60,7 @@ people.get("/employees", async (c) => {
   else if (p.view === "no_iban") w.raw("e.status <> 'terminated' AND (e.iban IS NULL OR e.iban = '')");
   else if (p.view === "expiring") w.add((n) => `e.status <> 'terminated' AND (e.qid_expiry <= ${n(addDays(todayInQatar(), 60))} OR e.passport_expiry <= ${n(addDays(todayInQatar(), 60))})`);
   else w.raw("e.status <> 'terminated'");
-  const SORT: Record<string, string> = { employeeNumber: "e.employee_number", name: "e.name", jobTitle: "e.job_title", basicSalary: "e.basic_salary", joiningDate: "e.joining_date", qidExpiry: "e.qid_expiry", divisionName: "d.sort_order" };
+  const SORT: Record<string, string> = { employeeNumber: "e.employee_number", name: "e.name", jobTitle: "e.job_title", basicSalary: "e.basic_salary", joiningDate: "e.joining_date", qidExpiry: "e.qid_expiry", divisionName: "d.sort_order", nationality: "e.nationality", allowances: "allowances", iban: "e.iban", status: "e.status" };
   const order = `${(p.sort && SORT[p.sort]) || "e.name"} ${p.dir === "desc" ? "DESC" : "ASC"}, e.id`;
   const from = `FROM employees e JOIN divisions d ON d.id = e.division_id ${w.sql}`;
   const res = await pagedList(c.env.DB, {
@@ -236,7 +236,7 @@ people.get("/salary-runs", async (c) => {
   else if (p.view === "pending") w.raw("r.status = 'submitted'");
   else if (p.view === "drafts") w.raw("r.status IN ('draft','rejected')");
   else w.raw("r.status <> 'cancelled'");
-  const SORT: Record<string, string> = { month: "r.month", totalNet: "r.total_net", number: "r.number_year DESC, r.number_seq" };
+  const SORT: Record<string, string> = { month: "r.month", totalNet: "r.total_net", number: "r.number_year DESC, r.number_seq", divisionName: "divisionName", employees: "employees", totalGross: "r.total_gross", totalDeductions: "r.total_deductions", paymentDate: "r.payment_date", status: "r.status" };
   return c.json(
     await pagedList(c.env.DB, {
       select: `r.id, r.number, r.month, r.status, r.total_gross AS totalGross, r.total_deductions AS totalDeductions, r.total_net AS totalNet, r.payment_date AS paymentDate,

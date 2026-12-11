@@ -52,10 +52,10 @@ const columns: ListColumn<LetterListRow>[] = [
   },
   { accessorKey: "docDate", header: "Date", cell: ({ getValue }) => formatAppDate(getValue<string>()) },
   { accessorKey: "subject", header: "Subject" },
-  { accessorKey: "partyName", header: "To", enableSorting: false, cell: ({ row }) => (row.original.partyName ? `${row.original.partyCode} · ${row.original.partyName}` : "—") },
-  { accessorKey: "projectCode", header: "Project", enableSorting: false, cell: ({ getValue }) => getValue<string | null>() ?? "—" },
-  { accessorKey: "divisionName", header: "Division", enableSorting: false },
-  { accessorKey: "status", header: "Status", enableSorting: false, cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
+  { accessorKey: "partyName", header: "To", cell: ({ row }) => (row.original.partyName ? `${row.original.partyCode} · ${row.original.partyName}` : "—") },
+  { accessorKey: "projectCode", header: "Project", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
+  { accessorKey: "divisionName", header: "Division" },
+  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];
 
 export function LettersListPage() {

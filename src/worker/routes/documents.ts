@@ -63,6 +63,15 @@ const SORTABLE: Record<string, string> = {
   dueDate: "d.due_date",
   balance: "d.balance",
   updatedAt: "d.updated_at",
+  project: "p.code",
+  division: "dv.name",
+  // Type-specific columns sort by their select alias (each list page only sends its own).
+  clientPoNumber: "clientPoNumber",
+  type: "type",
+  deliveredAt: "deliveredAt",
+  replyDueDate: "replyDueDate",
+  replyReceivedDate: "replyReceivedDate",
+  ageDays: "ageDays",
 };
 
 /** Overdue is computed from the due date, so lists are right every day without a nightly job. */

@@ -164,31 +164,28 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
     },
     {
       id: "project",
+      accessorKey: "projectCode",
       header: "Project",
-      enableSorting: false,
       cell: ({ row }) => (row.original.projectCode ? `${row.original.projectCode} - ${row.original.projectName}` : "—"),
       exportValue: (r) => (r.projectCode ? `${r.projectCode} - ${r.projectName}` : ""),
     },
-    { id: "division", accessorKey: "divisionName", header: "Division", enableSorting: false },
+    { id: "division", accessorKey: "divisionName", header: "Division" },
   ];
   if (type === "client_po")
     cols.splice(1, 0, {
       accessorKey: "clientPoNumber",
       header: "Client's PO no.",
-      enableSorting: false,
     });
   if (type === "invoice")
     cols.push({
       accessorKey: "type",
       header: "Type",
-      enableSorting: false,
       cell: ({ getValue }) => invoiceTypeLabel(getValue<string>()),
     });
   if (type === "delivery_note")
     cols.push({
       accessorKey: "deliveredAt",
       header: "Delivered",
-      enableSorting: false,
       cell: ({ getValue }) => formatAppDate(getValue<string>()),
     });
   if (type === "rfq") {
@@ -196,13 +193,11 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
       {
         accessorKey: "replyDueDate",
         header: "Reply by",
-        enableSorting: false,
         cell: ({ getValue }) => formatAppDate(getValue<string>()) || "—",
       },
       {
         accessorKey: "replyReceivedDate",
         header: "Replied",
-        enableSorting: false,
         cell: ({ getValue }) => formatAppDate(getValue<string>()) || "—",
       },
     );
@@ -221,7 +216,7 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
       { accessorKey: "balance", header: "Balance", numeric: true, cell: ({ row }) => (row.original.status === "approved" ? money(row.original, row.original.balance) : "—"), exportValue: (r) => (r.balance ?? 0) / 100 },
     );
   }
-  if (type === "estimate") cols.push({ accessorKey: "ageDays", header: "Age", enableSorting: false, cell: ({ getValue }) => `${getValue<number>()} d` });
+  if (type === "estimate") cols.push({ accessorKey: "ageDays", header: "Age", cell: ({ getValue }) => `${getValue<number>()} d` });
   cols.push({
     accessorKey: "status",
     header: "Status",

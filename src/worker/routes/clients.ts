@@ -21,6 +21,8 @@ const SORTABLE: Record<string, string> = {
   status: "c.status",
   updatedAt: "c.updated_at",
   projectCount: "projectCount",
+  divisions: "divisions",
+  currency: "c.currency",
 };
 
 const listQuery = pageQuery.extend({

@@ -80,8 +80,8 @@ const columns: ListColumn<ProductRow>[] = [
     exportValue: (r) => `${r.costCurrency} ${formatMoney(r.costPrice)}`,
   },
   { accessorKey: "sellingPrice", header: "Price (QAR)", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => formatMoney(r.sellingPrice) },
-  { id: "margin", header: "Margin", enableSorting: false, numeric: true, cell: ({ row }) => <MarginText p={row.original} />, exportValue: (r) => marginPct(r)?.toFixed(1) ?? "" },
-  { id: "supplier", accessorKey: "supplierName", header: "Supplier", enableSorting: false },
+  { id: "margin", accessorFn: (r) => marginPct(r), header: "Margin", numeric: true, cell: ({ row }) => <MarginText p={row.original} />, exportValue: (r) => marginPct(r)?.toFixed(1) ?? "" },
+  { id: "supplier", accessorKey: "supplierName", header: "Supplier" },
 ];
 
 function ProductFormDialog({ product, onClose }: { product?: ProductRow; onClose: () => void }) {

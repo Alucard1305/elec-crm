@@ -30,6 +30,7 @@ interface ContractRow {
 }
 
 /** "expired" is worked out from the end date, so lists are right every day. */
+const AMC_SORT: Record<string, string> = { project: "pr.code", clientName: "cl.name", term: "a.start_date", visitFrequency: "a.visit_frequency", nextVisit: "nextVisit", done: "visitsDone", valuePerUnit: "a.value_per_unit", status: "status" };
 const STATUS_SQL = (today: string) => `CASE WHEN a.status = 'active' AND a.end_date < '${today}' THEN 'expired' ELSE a.status END`;
 
 /**
@@ -69,7 +70,7 @@ function checkDates(v: ContractInput) {
 
 amc.get("/amc", async (c) => {
   const q = pageQuery
-    .extend({ view: z.string().optional(), divisionId: z.coerce.number().int().optional(), projectId: z.coerce.number().int().optional(), q: z.string().trim().max(100).optional() })
+    .extend({ view: z.string().optional(), divisionId: z.coerce.number().int().optional(), projectId: z.coerce.number().int().optional(), q: z.string().trim().max(100).optional(), sort: z.string().optional(), dir: z.enum(["asc", "desc"]).optional() })
     .safeParse(c.req.query());
   if (!q.success) return c.json({ error: "Invalid query" }, 400);
   const p = q.data;
@@ -96,7 +97,7 @@ amc.get("/amc", async (c) => {
                (SELECT COUNT(*) FROM amc_visits v WHERE v.contract_id = a.id AND v.status <> 'skipped') AS visitsTotal`,
       from: `FROM amc_contracts a JOIN projects pr ON pr.id = a.project_id JOIN clients cl ON cl.id = pr.client_id JOIN divisions d ON d.id = a.division_id ${w.sql}`,
       params: w.params,
-      orderBy: "a.end_date ASC, a.id",
+      orderBy: `${(p.sort && AMC_SORT[p.sort]) || "a.end_date"} ${p.dir === "desc" ? "DESC" : "ASC"}, a.id`,
       page: p.page,
       pageSize: p.pageSize,
     }),

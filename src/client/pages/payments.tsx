@@ -67,14 +67,14 @@ const columns: ListColumn<PaymentListRow>[] = [
       </Link>
     ),
   },
-  { id: "division", accessorKey: "divisionName", header: "Division", enableSorting: false },
+  { id: "division", accessorKey: "divisionName", header: "Division" },
   {
     id: "method",
+    accessorKey: "method",
     header: "Method",
-    enableSorting: false,
     cell: ({ row }) => `${methodLabel(row.original.method)}${row.original.chequeNumber ? ` ${row.original.chequeNumber} · ${formatAppDate(row.original.chequeDate)}` : ""}`,
   },
-  { id: "bank", accessorKey: "bankName", header: "Account", enableSorting: false },
+  { id: "bank", accessorKey: "bankName", header: "Account" },
   { accessorKey: "amount", header: "Amount", numeric: true, cell: ({ row }) => `${row.original.currency === "QAR" ? "" : row.original.currency + " "}${formatMoney(row.original.amount)}`, exportValue: (r) => r.amount / 100 },
   {
     accessorKey: "status",

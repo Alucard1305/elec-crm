@@ -21,6 +21,7 @@ const SORTABLE: Record<string, string> = {
   currency: "s.currency",
   status: "s.status",
   productCount: "productCount",
+  phone: "s.phone",
   updatedAt: "s.updated_at",
 };
 

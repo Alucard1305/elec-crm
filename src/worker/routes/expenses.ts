@@ -122,7 +122,7 @@ expenses.get("/expenses", async (c) => {
   else if (p.view === "cheques") w.raw("e.status = 'approved' AND e.cheque_status = 'pending'");
   else if (p.view === "approved") w.raw("e.status = 'approved'");
   else w.raw("e.status <> 'cancelled'");
-  const SORT: Record<string, string> = { expenseDate: "e.expense_date", amount: "e.amount", number: "e.number_year DESC, e.number_seq", category: "e.category" };
+  const SORT: Record<string, string> = { expenseDate: "e.expense_date", amount: "e.amount", number: "e.number_year DESC, e.number_seq", category: "e.category", project: "pr.code", description: "e.description", supplierName: "s.name", method: "e.method", status: "e.status" };
   const order = p.sort && SORT[p.sort] ? `${SORT[p.sort]} ${p.dir === "asc" ? "ASC" : "DESC"}, e.id DESC` : "e.expense_date DESC, e.id DESC";
   const from = `FROM expenses e JOIN projects pr ON pr.id = e.project_id JOIN divisions d ON d.id = e.division_id LEFT JOIN suppliers s ON s.id = e.supplier_id
     LEFT JOIN bank_accounts b ON b.id = e.bank_account_id ${w.sql}`;

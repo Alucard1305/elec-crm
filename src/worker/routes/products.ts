@@ -28,6 +28,8 @@ const SORTABLE: Record<string, string> = {
   category: "p.category",
   sellingPrice: "p.selling_price",
   costPrice: "p.cost_price",
+  supplier: "s.name",
+  margin: "CASE WHEN p.selling_price > 0 THEN (p.selling_price - costQar) * 1.0 / p.selling_price END",
   stockQty: "p.stock_qty_milli",
   updatedAt: "p.updated_at",
 };
