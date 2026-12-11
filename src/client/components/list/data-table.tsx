@@ -213,7 +213,7 @@ export function DataTable<T extends { id: number }>({
         <>
           {/* Desktop / tablet: dense table */}
           {/* Rows scroll inside a screen-high box so the column headers stay fixed on top (Dad #760). */}
-          <div className="hidden max-h-[calc(100dvh-13rem)] overflow-auto md:block">
+          <div className="hidden max-h-[calc(100dvh-19rem)] overflow-auto md:block">
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 shadow-[0_1px_0_var(--color-line)]">
                 {table.getHeaderGroups().map((hg) => (
