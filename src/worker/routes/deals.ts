@@ -64,11 +64,11 @@ deals.put("/deals/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const res = await db
     .prepare(
-      "UPDATE deals SET received_date = ?1, company = ?2, contact = ?3, source = ?4, subject = ?5, stage = ?6, urgent = ?7, reminder_date = ?8, notes = ?9, updated_by = ?10, updated_at = ?11 WHERE id = ?12",
+      "UPDATE deals SET received_date = ?1, company = ?2, contact = ?3, source = ?4, subject = ?5, stage = ?6, urgent = ?7, reminder_date = ?8, notes = ?9, updated_by = ?10, updated_at = ?11 WHERE id = ?12 RETURNING id",
     )
     .bind(...values(parsed.data), user.id, Date.now(), id)
-    .run();
-  if (!res.meta.changes) return c.json({ error: "Deal not found." }, 404);
+    .first<{ id: number }>();
+  if (!res) return c.json({ error: "Deal not found." }, 404);
   await auditStatement(db, { userId: user.id, entityType: "deal", entityId: id, action: "update", summary: `Deal ${parsed.data.company}: ${parsed.data.stage}` }).run();
   return c.json({ ok: true });
 });
