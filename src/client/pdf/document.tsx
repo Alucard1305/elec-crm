@@ -266,11 +266,12 @@ function LinesTable({ d }: { d: PdfData }) {
 
 function Bottom({ d }: { d: PdfData }) {
   const div = d.division;
+  // Each line starts with "- "; the e-signature line goes under "VAT IS NOT…" (#729, #743).
   const statements = [
-    ...(d.approved ? ["This document is electronically signed and is valid without a handwritten signature."] : []),
     ...d.notes,
     ...(d.bottomNote ? [`Note: ${d.bottomNote}`] : []), // right under "VAT IS NOT…" (#613)
-  ];
+    ...(d.approved ? ["This document is electronically signed and is valid without a handwritten signature."] : []),
+  ].map((n) => `- ${n}`);
   return (
     <View wrap={false} style={{ marginTop: 6 }}>
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
