@@ -5,6 +5,7 @@ import { likePattern, pageQuery } from "../lib/http";
 import type { ClientListRow, Paged } from "../../shared/types";
 import { CLIENT_FIELDS, CONTACT_FIELDS } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
+import { divisionVisible } from "../../shared/modules";
 import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, schemaFor, updateWithAudit } from "../lib/entity";
 
 /**
@@ -59,6 +60,16 @@ clients.get("/", async (c) => {
   if (divisionId) {
     params.push(divisionId);
     where.push(`(EXISTS (SELECT 1 FROM projects px WHERE px.client_id = c.id AND px.division_id = ?${params.length}) OR EXISTS (SELECT 1 FROM client_divisions cx WHERE cx.client_id = c.id AND cx.division_id = ?${params.length}))`);
+  }
+  // #779: a client tied only to divisions the user cannot see is left out; clients with no division stay.
+  const user = c.get("user");
+  if (!user.isSuperAdmin && !user.isAdmin) {
+    const ids = (await c.env.DB.prepare("SELECT id FROM divisions").all<{ id: number }>()).results.map((d) => d.id);
+    const hidden = ids.filter((id) => !divisionVisible(user, id));
+    if (hidden.length) {
+      const links = "SELECT px.division_id FROM projects px WHERE px.client_id = c.id UNION SELECT cx.division_id FROM client_divisions cx WHERE cx.client_id = c.id";
+      where.push(`(NOT EXISTS (${links}) OR EXISTS (SELECT 1 FROM (${links}) l WHERE l.division_id NOT IN (${hidden.join(",")})))`);
+    }
   }
   const whereSql = `WHERE ${where.join(" AND ")}`;
   const orderCol = (sort && SORTABLE[sort]) || "c.code";

@@ -67,7 +67,7 @@ export function PermissionsDialog({ user, onClose }: { user: UserAdminRow; onClo
       }
     >
       {user.isSuperAdmin && <p className="mb-3 rounded border border-line bg-canvas px-3 py-2">Super Admins can do everything; these settings apply only if the role changes to User.</p>}
-      <p className="mb-3 text-muted">“Hidden” removes the tab. Approvers are chosen in Admin › Approvers and VAT.</p>
+      <p className="mb-3 text-muted">“Hidden” removes the tab; a company with every tab hidden leaves the person’s company list. Approvers are chosen in Admin › Approvers and VAT.</p>
       {q.isLoading ? (
         <Spinner />
       ) : (
@@ -79,6 +79,10 @@ export function PermissionsDialog({ user, onClose }: { user: UserAdminRow; onClo
                 {divisions.map((d) => (
                   <th key={d.id} className="px-2 text-start font-semibold">
                     {d.name}
+                    {/* One click hides a whole company (#779); it then leaves the person's company list. */}
+                    <button type="button" className="ms-2 text-xs font-normal text-info underline" onClick={() => AREAS.filter((m) => m.perDivision).forEach((m) => set(m.key, [d.id], "none"))}>
+                      Hide all
+                    </button>
                   </th>
                 ))}
               </tr>

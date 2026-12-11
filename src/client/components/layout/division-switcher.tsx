@@ -29,6 +29,8 @@ export function DivisionSwitcher() {
       <Popover.Portal>
         <Popover.Content align="start" sideOffset={6} className="z-50 w-[min(34rem,calc(100vw-1rem))] rounded-[var(--radius-card)] bg-card p-3 shadow-[var(--shadow-pop)]">
           <p className="px-1 pb-2 text-xs font-semibold text-muted">{t("division.switch")}</p>
+          {/* Hidden when the user sees one division only (#779). */}
+          {divisions.length > 1 && (
           <button
             onClick={() => pick(null)}
             className={cn("mb-2 flex w-full items-center gap-3 rounded border px-3 py-2.5 text-start hover:bg-hover", !division ? "border-info bg-[#eef4ff]" : "border-line")}
@@ -44,6 +46,7 @@ export function DivisionSwitcher() {
             </span>
             {!division && <Check className="size-4 text-info" />}
           </button>
+          )}
           <div className="grid grid-cols-2 gap-2">
             {divisions.map((d) => {
               const active = division?.id === d.id;

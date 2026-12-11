@@ -35,6 +35,12 @@ export const MODULES: ModuleDef[] = [
   { key: "admin", label: "Admin", path: "/admin", phase: 0, perDivision: false },
 ];
 
+/** A division shows in the switcher only if some per-division tab is not Hidden for the user (#779). */
+export function divisionVisible(user: { isSuperAdmin: boolean; isAdmin?: boolean; permissions: Record<string, Record<string, PermissionLevel>> }, divisionId: number): boolean {
+  if (user.isSuperAdmin || user.isAdmin) return true;
+  return MODULES.some((m) => m.perDivision && (user.permissions[m.key]?.[String(divisionId)] ?? "edit") !== "none");
+}
+
 export function moduleByKey(key: string): ModuleDef | undefined {
   return MODULES.find((m) => m.key === key);
 }

@@ -36,7 +36,8 @@ export function useSessionQueries() {
 
 export function SessionProvider({ user, divisions, children }: { user: CurrentUser; divisions: Division[]; children: ReactNode }) {
   const [slug, setSlug] = useState<string | null>(() => readStoredSlug());
-  const division = useMemo(() => divisions.find((d) => d.slug === slug) ?? null, [divisions, slug]);
+  // One visible division (#779): always that one, no "All Divisions".
+  const division = useMemo(() => (divisions.length === 1 ? divisions[0]! : (divisions.find((d) => d.slug === slug) ?? null)), [divisions, slug]);
 
   // Switch the accent colors of the whole app to the selected division (SPEC §3 branding).
   useEffect(() => {

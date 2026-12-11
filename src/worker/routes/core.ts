@@ -3,6 +3,7 @@ import type { AppEnv } from "../env";
 import type { Division } from "../../shared/types";
 import { ESTIMATE_DONE_STATUSES } from "../../shared/documents";
 import { todayInQatar } from "../../shared/format";
+import { divisionVisible } from "../../shared/modules";
 
 /** Divisions, current user, notifications count. */
 export const core = new Hono<AppEnv>();
@@ -16,7 +17,8 @@ core.get("/divisions", async (c) => {
             accent_color AS accentColor, is_group AS isGroup, sort_order AS sortOrder
      FROM divisions WHERE status = 'active' ORDER BY sort_order, id`,
   ).all<Omit<Division, "isGroup"> & { isGroup: number }>();
-  return c.json(results.map((d) => ({ ...d, isGroup: !!d.isGroup })));
+  const user = c.get("user");
+  return c.json(results.filter((d) => divisionVisible(user, d.id)).map((d) => ({ ...d, isGroup: !!d.isGroup })));
 });
 
 core.get("/notifications/count", async (c) => {
