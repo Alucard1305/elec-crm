@@ -48,7 +48,7 @@ export const PARTY = {
     contactCol: "supplier_contact_id",
     contactsTable: "supplier_contacts",
     path: "/suppliers",
-    join: `JOIN (SELECT id, code, name, address, city, po_box, country, phone, email, NULL AS tax_number FROM suppliers) c ON c.id = d.supplier_id
+    join: `JOIN (SELECT id, code, name, address, city, po_box, country, phone, email, NULL AS tax_number, super_admin_only FROM suppliers) c ON c.id = d.supplier_id
            LEFT JOIN (SELECT id, title, name, email, phone, NULL AS mobile FROM supplier_contacts) ct ON ct.id = d.supplier_contact_id`,
   },
 } as const;

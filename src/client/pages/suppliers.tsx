@@ -18,7 +18,7 @@ import { DocRelatedList } from "./documents";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { EntityFormDialog } from "@/components/record/entity-form";
 import { AttachmentsCard } from "@/components/record/attachments";
-import { ClientDeleteCard, ContactDialog, type ClientRow, type ContactRow } from "./client-edit";
+import { ClientDeleteCard, ContactDialog, PrivateCard, type ClientRow, type ContactRow } from "./client-edit";
 
 interface SupplierListRow {
   id: number;
@@ -186,6 +186,7 @@ export function SupplierRecordPage() {
             ]}
           />
           <ActivityTimeline items={activity} />
+          {user.isSuperAdmin && <PrivateCard client={s} base="/suppliers" noun="supplier" queryKey="supplier" />}
           {user.isSuperAdmin && <ClientDeleteCard client={s} projectCount={0} base="/suppliers" listPath="/suppliers" noun="supplier" queryKey="suppliers" />}
           {editing && <SupplierFormDialog supplier={s} onClose={() => setEditing(false)} />}
           {contact && (

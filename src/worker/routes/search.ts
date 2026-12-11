@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { likePattern } from "../lib/http";
+import { notPrivate } from "../lib/entity";
 import type { SearchResult } from "../../shared/types";
 
 /**
@@ -13,20 +14,21 @@ search.get("/", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 60);
   if (q.length < 2) return c.json({ results: [] });
   const db = c.env.DB;
+  const user = c.get("user");
   const [cl, pr, pd, sp] = await db.batch([
     db.prepare(
-      `SELECT id, code, name, city FROM clients WHERE status <> 'deleted' AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY code LIMIT 6`,
+      `SELECT id, code, name, city FROM clients cl WHERE status <> 'deleted' AND ${notPrivate(user, "cl")} AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY code LIMIT 6`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "prefix")),
     db.prepare(
       `SELECT p.id, p.code, p.description, c.name AS clientName FROM projects p JOIN clients c ON c.id = p.client_id
-       WHERE p.code LIKE ?1 ESCAPE '\\' ORDER BY p.code LIMIT 6`,
+       WHERE p.code LIKE ?1 ESCAPE '\\' AND ${notPrivate(user, "c")} ORDER BY p.code LIMIT 6`,
     ).bind(likePattern(q, "prefix")),
     db.prepare(
       `SELECT id, code, description, brand FROM products WHERE is_active = 1 AND (code LIKE ?1 ESCAPE '\\' OR description LIKE ?2 ESCAPE '\\')
        ORDER BY CASE WHEN code LIKE ?1 ESCAPE '\\' THEN 0 ELSE 1 END, code LIMIT 5`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "contains")),
     db.prepare(
-      `SELECT id, code, name, city FROM suppliers WHERE status <> 'deleted' AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY name LIMIT 4`,
+      `SELECT id, code, name, city FROM suppliers s WHERE status <> 'deleted' AND ${notPrivate(user, "s")} AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY name LIMIT 4`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "prefix")),
   ]);
   const results: SearchResult[] = [

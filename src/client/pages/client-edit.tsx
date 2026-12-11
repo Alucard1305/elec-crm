@@ -214,3 +214,24 @@ export function ClientDeleteCard({ client: c, projectCount, base = "/clients", l
     </Card>
   );
 }
+
+/** Dad #821: Super Admin only tick. A ticked client or supplier, with its projects and documents, is hidden from everyone else. */
+export function PrivateCard({ client: c, base = "/clients", noun = "client", queryKey = "client" }: { client: ClientRow; base?: string; noun?: string; queryKey?: string }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const set = useMutation({
+    mutationFn: (value: boolean) => api(`${base}/${c.id}/private`, { method: "PUT", json: { value } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [queryKey, String(c.id)] }),
+    onError: (e) => setError(e instanceof ApiError ? e.message : "Saving failed. Try again."),
+  });
+  return (
+    <Card className="space-y-2 p-4">
+      <label className="flex items-center gap-2 font-semibold">
+        <input type="checkbox" checked={Boolean(c.super_admin_only)} disabled={set.isPending} onChange={(e) => set.mutate(e.target.checked)} data-testid="private-toggle" />
+        Super Admin only
+      </label>
+      <p className="text-muted">When ticked, only a Super Admin sees this {noun}{noun === "client" ? ", its projects and its documents" : " and its expenses"}. Admins and users do not.</p>
+      <ErrorBox message={error} />
+    </Card>
+  );
+}

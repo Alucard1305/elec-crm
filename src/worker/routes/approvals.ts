@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { PARTY, SALES_DOCS } from "../../shared/documents";
+import { notPrivate, notPrivateClientOf } from "../lib/entity";
 
 /** "Pending approvals" list and in-app notifications (SPEC §5). */
 export const approvals = new Hono<AppEnv>();
@@ -11,26 +12,27 @@ approvals.get("/approvals", async (c) => {
   const divs = user.isSuperAdmin ? null : user.approverDivisionIds;
   if (divs && !divs.length) return c.json({ rows: [] });
   const divFilter = divs ? `AND d.division_id IN (${divs.map(Number).join(",")})` : "";
+  const hide = (...aliases: string[]) => `AND ${notPrivate(user, ...aliases)} AND ${notPrivateClientOf(user, "p")}`;
   const parts = Object.values(SALES_DOCS).map(
     (cfg) => `SELECT '${cfg.type}' AS docType, d.id, d.number, d.revision, d.doc_date AS docDate, d.currency, d.total, d.submitted_at AS submittedAt,
                  u.name AS submittedBy, c.code AS clientCode, c.name AS clientName, p.code AS projectCode, p.description AS projectName, dv.name AS divisionName
               FROM ${cfg.table} d ${PARTY[cfg.party].join} LEFT JOIN projects p ON p.id = d.project_id
               JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
-              WHERE d.status = 'submitted' ${divFilter}`,
+              WHERE d.status = 'submitted' ${divFilter} ${hide("c")}`,
   );
   parts.push(
     `SELECT 'payment' AS docType, d.id, d.number, 0 AS revision, d.payment_date AS docDate, d.currency, d.amount AS total, d.submitted_at AS submittedAt,
             u.name AS submittedBy, c.code AS clientCode, c.name AS clientName, p.code AS projectCode, p.description AS projectName, dv.name AS divisionName
      FROM payments_received d JOIN clients c ON c.id = d.client_id LEFT JOIN projects p ON p.id = d.project_id
      JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
-     WHERE d.status = 'submitted' ${divFilter}`,
+     WHERE d.status = 'submitted' ${divFilter} ${hide("c")}`,
   );
   parts.push(
     `SELECT 'expense' AS docType, d.id, d.number, 0 AS revision, d.expense_date AS docDate, d.currency, d.amount AS total, d.submitted_at AS submittedAt,
             u.name AS submittedBy, NULL AS clientCode, COALESCE(s.name, d.description) AS clientName, p.code AS projectCode, p.description AS projectName, dv.name AS divisionName
      FROM expenses d LEFT JOIN suppliers s ON s.id = d.supplier_id LEFT JOIN projects p ON p.id = d.project_id
      JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
-     WHERE d.status = 'submitted' ${divFilter}`,
+     WHERE d.status = 'submitted' ${divFilter} ${hide("s")}`,
   );
   parts.push(
     `SELECT 'salary_run' AS docType, d.id, d.number, 0 AS revision, d.month || '-01' AS docDate, 'QAR' AS currency, d.total_net AS total, d.submitted_at AS submittedAt,
@@ -44,7 +46,7 @@ approvals.get("/approvals", async (c) => {
             p.code AS projectCode, p.description AS projectName, dv.name AS divisionName
      FROM letters d LEFT JOIN clients c ON c.id = d.client_id LEFT JOIN suppliers s ON s.id = d.supplier_id LEFT JOIN projects p ON p.id = d.project_id
      JOIN divisions dv ON dv.id = d.division_id LEFT JOIN users u ON u.id = d.submitted_by
-     WHERE d.status = 'submitted' ${divFilter}`,
+     WHERE d.status = 'submitted' ${divFilter} ${hide("c", "s")}`,
   );
   // One statement per table: D1 allows at most 5 terms in a compound SELECT.
   const db = c.env.DB;

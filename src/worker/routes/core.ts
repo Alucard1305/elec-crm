@@ -4,6 +4,7 @@ import type { Division } from "../../shared/types";
 import { ESTIMATE_DONE_STATUSES } from "../../shared/documents";
 import { todayInQatar } from "../../shared/format";
 import { divisionVisible } from "../../shared/modules";
+import { notPrivate, notPrivateClientOf } from "../lib/entity";
 
 /** Divisions, current user, notifications count. */
 export const core = new Hono<AppEnv>();
@@ -46,7 +47,7 @@ core.get("/home/summary", async (c) => {
        WHERE b.status = 'active' AND (?1 IS NULL OR b.division_id = ?1)
        ORDER BY d.sort_order, b.kind, b.bank_name`,
     ).bind(divisionId),
-    db.prepare("SELECT COUNT(*) AS n FROM clients WHERE status = 'active'"),
+    db.prepare(`SELECT COUNT(*) AS n FROM clients c WHERE status = 'active' AND ${notPrivate(c.get("user"), "c")}`),
   ]);
   type BankRow = { currency: string; balance: number; rateMicros: number };
   const bankRows = (banks?.results ?? []) as BankRow[];
@@ -68,7 +69,7 @@ core.get("/home/dashboard", async (c) => {
   const today = todayInQatar();
   const year = Number(c.req.query("year")) || Number(today.slice(0, 4));
   const db = c.env.DB;
-  const div = "(?1 IS NULL OR d.division_id = ?1)";
+  const div = `(?1 IS NULL OR d.division_id = ?1) AND ${notPrivateClientOf(c.get("user"), "d")}`;
   const unpaidWhere = `d.is_latest_revision = 1 AND d.status = 'approved' AND d.balance > 0 AND ${div}`;
   const done = ESTIMATE_DONE_STATUSES.map((x) => `'${x}'`).join(",");
   const [unpaidKpi, unpaidList, invMonths, payMonths, invYears, payYears, estKpi, estList, cheques] = await db.batch([

@@ -6,13 +6,14 @@ import type { ClientListRow, Paged } from "../../shared/types";
 import { CLIENT_FIELDS, CONTACT_FIELDS } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
 import { divisionVisible } from "../../shared/modules";
-import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, schemaFor, updateWithAudit } from "../lib/entity";
+import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, notPrivate, privateRecords, schemaFor, updateWithAudit } from "../lib/entity";
 
 /**
  * Client endpoints: list, record, edit and delete (soft: status "deleted", hidden everywhere).
  * Phase 1 adds create, saved filters and the full Client 360° page.
  */
 export const clients = new Hono<AppEnv>();
+privateRecords(clients, "clients", "client");
 
 const SORTABLE: Record<string, string> = {
   code: "c.code",
@@ -63,6 +64,7 @@ clients.get("/", async (c) => {
   }
   // #779: a client tied only to divisions the user cannot see is left out; clients with no division stay.
   const user = c.get("user");
+  where.push(notPrivate(user, "c"));
   if (!user.isSuperAdmin && !user.isAdmin) {
     const ids = (await c.env.DB.prepare("SELECT id FROM divisions").all<{ id: number }>()).results.map((d) => d.id);
     const hidden = ids.filter((id) => !divisionVisible(user, id));

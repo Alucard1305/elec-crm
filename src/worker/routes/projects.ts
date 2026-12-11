@@ -4,7 +4,7 @@ import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
 import { PROJECT_FIELDS, PROJECT_STATUSES, TRACKER_DIVISIONS } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
-import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
+import { auditStatement, canEditModule, canViewModule, columnsFor, notPrivate, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
 
 /** Projects: code = <client code>-<sequence per client>, e.g. "10357-4". Linked to a division and a client. */
 export const projects = new Hono<AppEnv>();
@@ -49,6 +49,7 @@ projects.get("/", async (c) => {
   if (p.type) w.add((n) => `p.type = ${n(p.type)}`);
   if (p.divisionId) w.add((n) => `p.division_id = ${n(p.divisionId)}`);
   if (p.clientId) w.add((n) => `p.client_id = ${n(p.clientId)}`);
+  w.raw(notPrivate(user, "c"));
   // Divisions this user may not see are left out (SPEC §5).
   if (!user.isSuperAdmin && user.permissions.projects) {
     const hidden = Object.entries(user.permissions.projects).filter(([, l]) => l === "none").map(([d]) => Number(d));
@@ -74,7 +75,7 @@ projects.get("/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const [p, activity] = await db.batch([
     db.prepare(
-      `SELECT p.*, c.code AS client_code, c.name AS client_name, c.currency AS client_currency, d.name AS division_name, d.slug AS division_slug,
+      `SELECT p.*, c.code AS client_code, c.name AS client_name, c.super_admin_only AS client_private, c.currency AS client_currency, d.name AS division_name, d.slug AS division_slug,
               ct.name AS contact_name, ct.title AS contact_title, ct.mobile AS contact_mobile, ct.phone AS contact_phone, ct.email AS contact_email
        FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id LEFT JOIN contacts ct ON ct.id = p.contact_id
        WHERE p.id = ?1`,
@@ -85,7 +86,7 @@ projects.get("/:id{[0-9]+}", async (c) => {
     ).bind(id),
   ]);
   const row = p?.results?.[0] as Record<string, unknown> | undefined;
-  if (!row || !canViewModule(c.get("user"), "projects", Number(row.division_id))) return c.json({ error: "Project not found" }, 404);
+  if (!row || !canViewModule(c.get("user"), "projects", Number(row.division_id)) || (row.client_private && !c.get("user").isSuperAdmin)) return c.json({ error: "Project not found" }, 404);
   return c.json({ project: row, activity: activity?.results ?? [] });
 });
 

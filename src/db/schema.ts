@@ -305,6 +305,7 @@ export const clients = sqliteTable(
     notes: text("notes"),
     /** active | inactive | archived */
     status: text("status").notNull().default("active"),
+    superAdminOnly: integer("super_admin_only", { mode: "boolean" }).notNull().default(false),
     ...audit(),
   },
   (t) => [
@@ -359,6 +360,7 @@ export const suppliers = sqliteTable(
     paymentTerms: text("payment_terms"),
     notes: text("notes"),
     status: text("status").notNull().default("active"),
+    superAdminOnly: integer("super_admin_only", { mode: "boolean" }).notNull().default(false),
     ...audit(),
   },
   (t) => [uniqueIndex("suppliers_code_uq").on(t.code), index("suppliers_name_idx").on(t.name)],

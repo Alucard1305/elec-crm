@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, schemaFor } from "../lib/entity";
+import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, notPrivate, notPrivateClientOf, privateExpr, schemaFor } from "../lib/entity";
 import { allocateNumber } from "../lib/numbering";
 import { DocError, approvalActionStatement, canApprove, closeRequestsStatement, notifyApproversStatement, notifyUserStatement } from "../lib/documents";
 import { numberingYear } from "../../shared/numbering";
@@ -117,6 +117,7 @@ expenses.get("/expenses", async (c) => {
       return `(e.number LIKE ${pre} ESCAPE '\\' OR pr.code LIKE ${pre} ESCAPE '\\' OR e.description LIKE ${any} ESCAPE '\\' OR s.name LIKE ${any} ESCAPE '\\' OR e.cheque_number LIKE ${pre} ESCAPE '\\')`;
     });
   }
+  w.raw(notPrivate(user, "s")).raw(notPrivateClientOf(user, "pr"));
   if (p.view === "drafts") w.raw("e.status IN ('draft','rejected')");
   else if (p.view === "pending") w.raw("e.status = 'submitted'");
   else if (p.view === "cheques") w.raw("e.status = 'approved' AND e.cheque_status = 'pending'");
@@ -179,7 +180,7 @@ expenses.get("/expenses/:id{[0-9]+}", async (c) => {
   const [e, approvals, activity] = await db.batch([
     db
       .prepare(
-        `SELECT e.*, pr.code AS project_code, pr.description AS project_name, d.name AS division_name, s.name AS supplier_name, s.code AS supplier_code,
+        `SELECT e.*, ${privateExpr("s", "pr")} AS is_private, pr.code AS project_code, pr.description AS project_name, d.name AS division_name, s.name AS supplier_name, s.code AS supplier_code,
                 b.bank_name, b.account_name, b.kind AS account_kind, o.number AS supplier_po_number, us.name AS submitted_by_name, ua.name AS approved_by_name
          FROM expenses e JOIN projects pr ON pr.id = e.project_id JOIN divisions d ON d.id = e.division_id LEFT JOIN suppliers s ON s.id = e.supplier_id
          LEFT JOIN bank_accounts b ON b.id = e.bank_account_id LEFT JOIN supplier_purchase_orders o ON o.id = e.supplier_po_id
@@ -190,7 +191,7 @@ expenses.get("/expenses/:id{[0-9]+}", async (c) => {
     db.prepare("SELECT a.id, a.action, a.summary, a.at, u.name AS userName FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.entity_type = 'expense' AND a.entity_id = ?1 ORDER BY a.at DESC LIMIT 30").bind(id),
   ]);
   const row = e?.results?.[0] as ExpenseRow | undefined;
-  if (!row || !canViewModule(user, "expenses", row.division_id)) return c.json({ error: "Expense not found." }, 404);
+  if (!row || !canViewModule(user, "expenses", row.division_id) || ((row as { is_private?: number }).is_private && !user.isSuperAdmin)) return c.json({ error: "Expense not found." }, 404);
   return c.json({ expense: row, approvals: approvals?.results ?? [], activity: activity?.results ?? [], canEdit: canEditModule(user, "expenses", row.division_id), canApprove: canApprove(user, row.division_id) });
 });
 

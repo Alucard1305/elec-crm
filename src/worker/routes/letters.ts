@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { auditStatement, canEditModule, canViewModule, firstIssue } from "../lib/entity";
+import { auditStatement, canEditModule, canViewModule, firstIssue, notPrivate, notPrivateClientOf, privateExpr } from "../lib/entity";
 import { allocateNumber } from "../lib/numbering";
 import { DocError, approvalActionStatement, canApprove, closeRequestsStatement, notifyApproversStatement, notifyUserStatement } from "../lib/documents";
 import { numberingYear } from "../../shared/numbering";
@@ -15,7 +15,7 @@ export const letters = new Hono<AppEnv>();
 const MODULE = "letters";
 
 /** Letter + recipient (client or supplier, with address) for record page, PDF and public link. */
-export const LETTER_SELECT = `SELECT l.*, v.name AS division_name,
+export const LETTER_SELECT = `SELECT l.*, ${privateExpr("c", "p")} OR COALESCE(s.super_admin_only, 0) = 1 AS is_private, v.name AS division_name,
     COALESCE(c.code, s.code) AS party_code, COALESCE(c.name, s.name) AS party_name, COALESCE(c.address, s.address) AS party_address,
     COALESCE(c.city, s.city) AS party_city, COALESCE(c.po_box, s.po_box) AS party_po_box, COALESCE(c.country, s.country) AS party_country,
     COALESCE(ct.title, sct.title) AS contact_title, COALESCE(ct.name, sct.name) AS contact_name,
@@ -117,6 +117,7 @@ letters.get("/letters", async (c) => {
       return `(l.number LIKE ${pre} ESCAPE '\\' OR l.subject LIKE ${any} ESCAPE '\\' OR c.name LIKE ${any} ESCAPE '\\' OR s.name LIKE ${any} ESCAPE '\\' OR c.code LIKE ${pre} ESCAPE '\\')`;
     });
   }
+  w.raw(notPrivate(user, "c", "s")).raw(notPrivateClientOf(user, "p"));
   if (p.view === "drafts") w.raw("l.status IN ('draft','rejected')");
   else if (p.view === "pending") w.raw("l.status = 'submitted'");
   else if (p.view === "approved") w.raw("l.status = 'approved'");
@@ -161,7 +162,7 @@ letters.get("/letters/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const user = c.get("user");
   const l = await db.prepare(`${LETTER_SELECT} WHERE l.id = ?1`).bind(id).first<LetterRow & Record<string, unknown>>();
-  if (!l || !canViewModule(user, MODULE, l.division_id)) return c.json({ error: "Letter not found." }, 404);
+  if (!l || !canViewModule(user, MODULE, l.division_id) || (l.is_private && !user.isSuperAdmin)) return c.json({ error: "Letter not found." }, 404);
   const group = l.revision_group_id ?? l.id;
   const [revisions, approvals, activity] = await db.batch([
     db.prepare("SELECT id, revision, status, doc_date AS docDate, is_latest_revision AS isLatest FROM letters WHERE id = ?1 OR revision_group_id = ?1 ORDER BY revision DESC").bind(group),

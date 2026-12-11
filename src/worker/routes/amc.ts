@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { pagedList, pageQuery, Where } from "../lib/http";
-import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, schemaFor } from "../lib/entity";
+import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, notPrivate, schemaFor } from "../lib/entity";
 import { DocError, createDoc, docSchema, type DocInput } from "../lib/documents";
 import { AMC_FIELDS, addMonths, amcSchedule, periodLabel, type AmcFrequency } from "../../shared/purchasing";
 import { formatDocDate, todayInQatar } from "../../shared/format";
@@ -84,6 +84,7 @@ amc.get("/amc", async (c) => {
     if (hidden.length) w.raw(`a.division_id NOT IN (${hidden.join(",")})`);
   }
   if (p.q) w.add((n) => `(pr.code LIKE ${n(`${p.q}%`)} OR pr.description LIKE ${n(`%${p.q}%`)} OR cl.name LIKE ${n(`%${p.q}%`)})`);
+  w.raw(notPrivate(c.get("user"), "cl"));
   if (p.view === "renewal") w.raw(`a.status = 'active' AND date(a.end_date, '-' || a.renewal_reminder_days || ' days') <= '${today}'`);
   else if (p.view === "active") w.raw(`a.status = 'active' AND a.end_date >= '${today}'`);
   else if (p.view !== "all") w.raw("a.status <> 'cancelled'");
@@ -113,13 +114,13 @@ amc.get("/amc/reminders", async (c) => {
       `SELECT a.id, a.end_date AS endDate, pr.code AS projectCode, pr.description AS projectName, cl.name AS clientName,
               CAST(julianday(a.end_date) - julianday(?2) AS INTEGER) AS daysLeft
        FROM amc_contracts a JOIN projects pr ON pr.id = a.project_id JOIN clients cl ON cl.id = pr.client_id
-       WHERE a.status = 'active' AND date(a.end_date, '-' || a.renewal_reminder_days || ' days') <= ?2 AND (?1 IS NULL OR a.division_id = ?1)
+       WHERE a.status = 'active' AND date(a.end_date, '-' || a.renewal_reminder_days || ' days') <= ?2 AND (?1 IS NULL OR a.division_id = ?1) AND ${notPrivate(c.get("user"), "cl")}
        ORDER BY a.end_date LIMIT 20`,
     ).bind(divisionId, today),
     c.env.DB.prepare(
       `SELECT a.id AS contractId, MIN(v.scheduled_date) AS scheduledDate, COUNT(*) AS lateCount, pr.code AS projectCode, pr.description AS projectName, cl.name AS clientName
        FROM amc_visits v JOIN amc_contracts a ON a.id = v.contract_id JOIN projects pr ON pr.id = a.project_id JOIN clients cl ON cl.id = pr.client_id
-       WHERE v.status = 'scheduled' AND v.scheduled_date < ?2 AND a.status = 'active' AND (?1 IS NULL OR a.division_id = ?1)
+       WHERE v.status = 'scheduled' AND v.scheduled_date < ?2 AND a.status = 'active' AND (?1 IS NULL OR a.division_id = ?1) AND ${notPrivate(c.get("user"), "cl")}
        GROUP BY a.id ORDER BY MIN(v.scheduled_date) LIMIT 20`,
     ).bind(divisionId, today),
   ]);
@@ -134,7 +135,7 @@ amc.get("/amc/:id{[0-9]+}", async (c) => {
   const [a, visits, invoices, activity] = await db.batch([
     db
       .prepare(
-        `SELECT a.*, ${STATUS_SQL(today)} AS status, pr.code AS project_code, pr.description AS project_name, cl.id AS client_id, cl.code AS client_code, cl.name AS client_name, d.name AS division_name
+        `SELECT a.*, ${STATUS_SQL(today)} AS status, cl.super_admin_only AS is_private, pr.code AS project_code, pr.description AS project_name, cl.id AS client_id, cl.code AS client_code, cl.name AS client_name, d.name AS division_name
          FROM amc_contracts a JOIN projects pr ON pr.id = a.project_id JOIN clients cl ON cl.id = pr.client_id JOIN divisions d ON d.id = a.division_id WHERE a.id = ?1`,
       )
       .bind(id),
@@ -149,7 +150,7 @@ amc.get("/amc/:id{[0-9]+}", async (c) => {
     db.prepare("SELECT a.id, a.action, a.summary, a.at, u.name AS userName FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.entity_type = 'amc' AND a.entity_id = ?1 ORDER BY a.at DESC LIMIT 30").bind(id),
   ]);
   const row = a?.results?.[0] as ContractRow | undefined;
-  if (!row || !canViewModule(user, "amc", row.division_id)) return c.json({ error: "AMC contract not found." }, 404);
+  if (!row || !canViewModule(user, "amc", row.division_id) || ((row as { is_private?: number }).is_private && !user.isSuperAdmin)) return c.json({ error: "AMC contract not found." }, 404);
   const periods = [...new Set(((visits?.results ?? []) as { periodNo: number }[]).map((v) => v.periodNo))].map((n) => ({ periodNo: n, label: periodLabel(row.start_date, row.visit_frequency, n) }));
   return c.json({ contract: row, visits: visits?.results ?? [], invoices: invoices?.results ?? [], periods, activity: activity?.results ?? [], canEdit: canEditModule(user, "amc", row.division_id) });
 });

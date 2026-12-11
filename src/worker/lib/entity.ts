@@ -1,4 +1,6 @@
+import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
+import type { AppEnv } from "../env";
 import type { FieldDef } from "../../shared/entities";
 import type { CurrentUser } from "../../shared/types";
 
@@ -67,6 +69,53 @@ export function canViewModule(user: CurrentUser, moduleKey: string, divisionId?:
   if (divisionId) return (per[String(divisionId)] ?? "edit") !== "none";
   const levels = Object.values(per);
   return !(levels.length && levels.every((l) => l === "none"));
+}
+
+/** Dad #821: SQL condition that hides clients/suppliers ticked "Super Admin only" (and what hangs off them) from everyone else; null-safe for LEFT JOINs. */
+export function notPrivate(user: CurrentUser, ...aliases: string[]): string {
+  return user.isSuperAdmin ? "1=1" : aliases.map((a) => `COALESCE(${a}.super_admin_only, 0) = 0`).join(" AND ");
+}
+
+/** Dad #821: same, for any row with a client_id (a project, invoice, payment...; may be a LEFT JOIN): that client must not be private. */
+export function notPrivateClientOf(user: CurrentUser, projectAlias: string): string {
+  return user.isSuperAdmin ? "1=1" : `NOT EXISTS (SELECT 1 FROM clients px WHERE px.id = ${projectAlias}.client_id AND px.super_admin_only = 1)`;
+}
+
+/** SQL expression, 1 when the row is private: party alias (clients/suppliers) and/or project alias. */
+export function privateExpr(partyAlias: string | null, projectAlias: string | null): string {
+  const parts = [];
+  if (partyAlias) parts.push(`COALESCE(${partyAlias}.super_admin_only, 0) = 1`);
+  if (projectAlias) parts.push(`EXISTS (SELECT 1 FROM clients px WHERE px.id = ${projectAlias}.client_id AND px.super_admin_only = 1)`);
+  return `(${parts.join(" OR ")})`;
+}
+
+/** Dad #821: a private client/supplier answers 404 to anyone but a Super Admin; PUT /:id/private { value } sets the tick (Super Admin only). Register before the routes. */
+export function privateRecords(app: Hono<AppEnv>, table: "clients" | "suppliers", entityType: "client" | "supplier") {
+  const noun = entityType === "client" ? "Client" : "Supplier";
+  const guard: MiddlewareHandler<AppEnv> = async (c, next) => {
+    if (!c.get("user").isSuperAdmin) {
+      const hit = await c.env.DB.prepare(`SELECT 1 AS x FROM ${table} WHERE id = ?1 AND super_admin_only = 1`).bind(Number(c.req.param("id"))).first();
+      if (hit) return c.json({ error: `${noun} not found` }, 404);
+    }
+    await next();
+  };
+  app.use("/:id{[0-9]+}", guard);
+  app.use("/:id{[0-9]+}/*", guard);
+  app.put("/:id{[0-9]+}/private", async (c) => {
+    const user = c.get("user");
+    if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can change this." }, 403);
+    const body = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
+    if (typeof body?.value !== "boolean") return c.json({ error: "value must be true or false" }, 400);
+    const id = Number(c.req.param("id"));
+    const db = c.env.DB;
+    const old = await db.prepare(`SELECT code, name FROM ${table} WHERE id = ?1 AND status <> 'deleted'`).bind(id).first<{ code: string; name: string }>();
+    if (!old) return c.json({ error: `${noun} not found` }, 404);
+    await db.batch([
+      db.prepare(`UPDATE ${table} SET super_admin_only = ?1, updated_at = ?2, updated_by = ?3 WHERE id = ?4`).bind(body.value ? 1 : 0, Date.now(), user.id, id),
+      auditStatement(db, { userId: user.id, entityType, entityId: id, action: "update", summary: `${body.value ? "Made" : "Unmade"} Super Admin only: ${old.code} · ${old.name}` }),
+    ]);
+    return c.json({ ok: true });
+  });
 }
 
 const toDb = (f: FieldDef, v: Value): Value => (f.kind === "boolean" ? (v ? 1 : 0) : v);

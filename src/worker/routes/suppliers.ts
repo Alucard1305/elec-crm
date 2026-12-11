@@ -3,10 +3,11 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
 import { SUPPLIER_CONTACT_FIELDS, SUPPLIER_FIELDS } from "../../shared/entities";
-import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, schemaFor, updateWithAudit } from "../lib/entity";
+import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, notPrivate, privateRecords, schemaFor, updateWithAudit } from "../lib/entity";
 
 /** Suppliers (shared by all divisions) and their contacts. */
 export const suppliers = new Hono<AppEnv>();
+privateRecords(suppliers, "suppliers", "supplier");
 
 const supplierSchema = schemaFor(SUPPLIER_FIELDS);
 const contactSchema = schemaFor(SUPPLIER_CONTACT_FIELDS);
@@ -38,7 +39,7 @@ suppliers.get("/", async (c) => {
   const parsed = listQuery.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: "Invalid query" }, 400);
   const p = parsed.data;
-  const w = new Where().raw("s.status <> 'deleted'");
+  const w = new Where().raw("s.status <> 'deleted'").raw(notPrivate(c.get("user"), "s"));
   if (p.q) w.add((n) => `(s.code LIKE ${n(likePattern(p.q!, "prefix"))} ESCAPE '\\' OR s.name LIKE ${n(likePattern(p.q!, "contains"))} ESCAPE '\\')`);
   if (p.status) w.add((n) => `s.status = ${n(p.status)}`);
   if (p.abroad) w.raw("s.country <> 'Qatar'");
@@ -59,7 +60,7 @@ suppliers.get("/", async (c) => {
 
 /** Small list for pickers (product form, import matching). */
 suppliers.get("/options", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT id, code, name FROM suppliers WHERE status = 'active' ORDER BY name LIMIT 2000").all<{ id: number; code: string; name: string }>();
+  const { results } = await c.env.DB.prepare(`SELECT id, code, name FROM suppliers s WHERE status = 'active' AND ${notPrivate(c.get("user"), "s")} ORDER BY name LIMIT 2000`).all<{ id: number; code: string; name: string }>();
   return c.json(results.map((r) => ({ value: r.id, label: `${r.name} (${r.code})`, code: r.code })));
 });
 

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { auditStatement, canEditModule, firstIssue } from "../lib/entity";
+import { auditStatement, canEditModule, firstIssue, notPrivate, privateExpr } from "../lib/entity";
 import { allocateNumber } from "../lib/numbering";
 import { DocError, approvalActionStatement, canApprove, closeRequestsStatement, notifyApproversStatement, notifyUserStatement } from "../lib/documents";
 import { CURRENCIES } from "../../shared/entities";
@@ -344,6 +344,7 @@ money.get("/payments", async (c) => {
   if (p.projectId) w.add((n) => { const pid = n(p.projectId); return `(p.project_id = ${pid} OR p.id IN (SELECT a.payment_id FROM payment_allocations a JOIN invoices i ON i.id = a.invoice_id WHERE i.project_id = ${pid}))`; });
   if (p.invoiceId) w.add((n) => `p.id IN (SELECT payment_id FROM payment_allocations WHERE invoice_id = ${n(p.invoiceId)})`);
   if (p.q) w.add((n) => `(p.number LIKE ${n(likePattern(p.q!, "prefix"))} ESCAPE '\\' OR c.code LIKE ${n(likePattern(p.q!, "prefix"))} ESCAPE '\\' OR c.name LIKE ${n(likePattern(p.q!, "contains"))} ESCAPE '\\' OR p.cheque_number LIKE ${n(likePattern(p.q!, "prefix"))} ESCAPE '\\' OR p.reference LIKE ${n(likePattern(p.q!, "contains"))} ESCAPE '\\')`);
+  w.raw(notPrivate(c.get("user"), "c"));
   if (p.view === "cheques") w.raw("p.status = 'approved' AND p.cheque_status = 'pending'");
   else if (p.view === "drafts") w.raw("p.status IN ('draft','rejected')");
   else if (p.view === "pending") w.raw("p.status = 'submitted'");
@@ -393,7 +394,7 @@ money.get("/payments/:id{[0-9]+}", async (c) => {
   const [p, allocs, approvals, activity] = await db.batch([
     db
       .prepare(
-        `SELECT p.*, c.code AS client_code, c.name AS client_name, d.name AS division_name, b.bank_name, b.account_name, b.kind AS account_kind,
+        `SELECT p.*, ${privateExpr("c", null)} AS is_private, c.code AS client_code, c.name AS client_name, d.name AS division_name, b.bank_name, b.account_name, b.kind AS account_kind,
                 pr.code AS project_code, pr.description AS project_name, us.name AS submitted_by_name, ua.name AS approved_by_name
          FROM payments_received p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id JOIN bank_accounts b ON b.id = p.bank_account_id
          LEFT JOIN projects pr ON pr.id = p.project_id LEFT JOIN users us ON us.id = p.submitted_by LEFT JOIN users ua ON ua.id = p.approved_by
@@ -409,8 +410,8 @@ money.get("/payments/:id{[0-9]+}", async (c) => {
     db.prepare(`SELECT a.id, a.action, a.comment, a.created_at AS at, u.name AS userName FROM approval_actions a LEFT JOIN users u ON u.id = a.user_id WHERE a.doc_type = 'payment' AND a.doc_id = ?1 ORDER BY a.id DESC`).bind(id),
     db.prepare(`SELECT a.id, a.action, a.summary, a.at, u.name AS userName FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.entity_type = 'payment' AND a.entity_id = ?1 ORDER BY a.at DESC LIMIT 30`).bind(id),
   ]);
-  const row = p?.results?.[0] as PaymentRow | undefined;
-  if (!row) return c.json({ error: "Payment not found." }, 404);
+  const row = p?.results?.[0] as (PaymentRow & { is_private?: number }) | undefined;
+  if (!row || (row.is_private && !user.isSuperAdmin)) return c.json({ error: "Payment not found." }, 404);
   return c.json({
     payment: row,
     allocations: allocs?.results ?? [],

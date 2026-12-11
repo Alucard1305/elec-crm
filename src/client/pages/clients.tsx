@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { ProjectFormDialog } from "./projects";
-import { ClientDeleteCard, ClientEditDialog, ContactDialog, NewClientDialog, type ContactRow } from "./client-edit";
+import { ClientDeleteCard, ClientEditDialog, ContactDialog, NewClientDialog, PrivateCard, type ContactRow } from "./client-edit";
 import { Building2, FolderKanban, UserRound, Plus } from "lucide-react";
 import type { ActivityItem, ClientListRow } from "@shared/types";
 import { formatAppDate, formatMoney } from "@shared/format";
@@ -179,6 +179,7 @@ export function ClientRecordPage() {
             ]}
           />
           <ActivityTimeline items={activity} />
+          {user.isSuperAdmin && <PrivateCard client={c} />}
           {user.isSuperAdmin && <ClientDeleteCard client={c} projectCount={projects.length} />}
           {newProject && <ProjectFormDialog preset={{ clientId: c.id, clientLabel: `${c.code} · ${c.name}` }} onClose={() => setNewProject(false)} />}
           {contact && <ContactDialog base={`/clients/${c.id}`} queryKey={["client", String(c.id)]} contact={contact === "new" ? null : contact} onClose={() => setContact(null)} />}

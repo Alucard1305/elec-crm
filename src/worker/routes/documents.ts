@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { auditStatement, firstIssue, canViewModule } from "../lib/entity";
+import { auditStatement, firstIssue, canViewModule, notPrivate, notPrivateClientOf, privateExpr } from "../lib/entity";
 import {
   DocError,
   canApprove,
@@ -116,6 +116,7 @@ documents.get("/:type", async (c) => {
     w.add((n) => `d.supplier_id = ${n(p.supplierId)}`);
   if (p.projectId) w.add((n) => `d.project_id = ${n(p.projectId)}`);
   if (p.status) w.add((n) => `d.status = ${n(p.status)}`);
+  w.raw(notPrivate(user, "c")).raw(notPrivateClientOf(user, "p"));
   // Divisions this user may not see.
   if (!user.isSuperAdmin) {
     const hidden = Object.entries(user.permissions[cfg.module] ?? {}).filter(([, l]) => l === "none").map(([d]) => Number(d));
@@ -586,7 +587,7 @@ documents.get("/:type/:id{[0-9]+}", async (c) => {
       `SELECT d.*, c.code AS client_code, c.name AS client_name, c.address AS client_address, c.city AS client_city, c.po_box AS client_po_box,
               c.country AS client_country, c.phone AS client_phone, c.email AS client_email, c.tax_number AS client_tax_number,
               ct.title AS contact_title, ct.name AS contact_name, ct.email AS contact_email, ct.phone AS contact_phone, ct.mobile AS contact_mobile,
-              p.code AS project_code, p.description AS project_name, dv.name AS division_name, d.${PARTY[cfg.party].col} AS party_id,
+              p.code AS project_code, p.description AS project_name, dv.name AS division_name, d.${PARTY[cfg.party].col} AS party_id, ${privateExpr("c", "p")} AS is_private,
               us.name AS submitted_by_name, ua.name AS approved_by_name, ur.name AS rejected_by_name, uc.name AS created_by_name
        FROM ${cfg.table} d ${PARTY[cfg.party].join}
        LEFT JOIN projects p ON p.id = d.project_id JOIN divisions dv ON dv.id = d.division_id
@@ -596,7 +597,7 @@ documents.get("/:type/:id{[0-9]+}", async (c) => {
     )
     .bind(id)
     .first<DocRow & Record<string, unknown>>();
-  if (!doc) return c.json({ error: `${cfg.label} not found` }, 404);
+  if (!doc || (doc.is_private && !user.isSuperAdmin)) return c.json({ error: `${cfg.label} not found` }, 404);
   if (!canViewModule(user, cfg.module, doc.division_id)) return c.json({ error: "You do not have access to this division." }, 403);
   const group = doc.revision_group_id ?? doc.id;
   const stmts: D1PreparedStatement[] = [
@@ -731,7 +732,7 @@ export function bankDetailsStatement(db: D1Database, divisionId: number) {
 /** Projects of a client, for the document form (project is required on every document). */
 documents.get("/_/client-projects/:clientId{[0-9]+}", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT id, code, description, division_id AS divisionId, contact_id AS contactId, status FROM projects WHERE client_id = ?1 AND status <> 'deleted' ORDER BY seq DESC",
+    `SELECT id, code, description, division_id AS divisionId, contact_id AS contactId, status FROM projects p WHERE client_id = ?1 AND status <> 'deleted' AND ${notPrivateClientOf(c.get("user"), "p")} ORDER BY seq DESC`,
   )
     .bind(Number(c.req.param("clientId")))
     .all();

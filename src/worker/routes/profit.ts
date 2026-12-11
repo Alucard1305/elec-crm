@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { notPrivate } from "../lib/entity";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { profitOf } from "../../shared/purchasing";
@@ -75,6 +76,7 @@ profit.get("/reports/profit", async (c) => {
     "(?4 IS NULL OR pr.id = ?4)",
     "(?5 IS NULL OR pr.client_id = ?5)",
     ...(hidden.length ? [`pr.division_id NOT IN (${hidden.join(",")})`] : []),
+    notPrivate(user, "cl"),
   ].join(" AND ");
   const g = GROUPS[p.groupBy];
   const { results } = await c.env.DB.prepare(
