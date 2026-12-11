@@ -58,7 +58,7 @@ out.push(
     {
       id: 4, slug: "urban-capital", name: "Urban Capital", legal_name: "Urban Capital Real Estate", tagline: "Real Estate",
       activity_line: "REAL ESTATE", address: ADDRESS, city: "Doha", country: "Qatar",
-      logo_key: "/brand/logo-urban-capital.png", primary_color: "#E0312B", accent_color: "#E0312B", sort_order: 4, is_group: 0,
+      logo_key: "/brand/logo-urban-capital.png", stamp_key: "/brand/stamp-urban-capital.png", primary_color: "#E0312B", accent_color: "#E0312B", sort_order: 4, is_group: 0,
       default_payment_terms: "30 DAYS",
     },
   ]),
