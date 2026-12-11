@@ -287,6 +287,13 @@ function Bottom({ d }: { d: PdfData }) {
               {n.toUpperCase()}
             </Text>
           ))}
+          {/* Notes under the statements, beside the stamp (#623, #770). */}
+          {d.remarks && (
+            <View style={{ marginTop: 10 }}>
+              <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>Notes:</Text>
+              <Text>{d.remarks}</Text>
+            </View>
+          )}
         </View>
         {/* Totals, then the stamp under them on the right (#617). */}
         <View style={{ alignItems: "flex-end" }}>
@@ -303,13 +310,6 @@ function Bottom({ d }: { d: PdfData }) {
           {d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30 }} /> : null}
         </View>
       </View>
-      {/* Notes and signatures, just above the footer band (#623). */}
-      {d.remarks && (
-        <View style={{ marginTop: 6 }}>
-          <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>Notes:</Text>
-          <Text>{d.remarks}</Text>
-        </View>
-      )}
       {d.signatureBoxes ? (
         <View style={[s.row, { marginTop: 10, gap: 10 }]}>
           {["Received by (name)", "Signature & stamp", "Date"].map((t) => (
