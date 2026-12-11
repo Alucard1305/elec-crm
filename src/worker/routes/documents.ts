@@ -67,7 +67,7 @@ const SORTABLE: Record<string, string> = {
   division: "dv.name",
   // Type-specific columns sort by their select alias (each list page only sends its own).
   clientPoNumber: "clientPoNumber",
-  type: "type",
+  type: "d.type", // invoices only
   deliveredAt: "deliveredAt",
   replyDueDate: "replyDueDate",
   replyReceivedDate: "replyReceivedDate",
