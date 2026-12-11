@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderKanban, Pencil, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
-import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES } from "@shared/entities";
+import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "@shared/entities";
 import { formatAppDate, formatMoney } from "@shared/format";
 import { api } from "@/lib/api";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
@@ -39,6 +39,8 @@ export interface ProjectListRow {
   clientCode: string;
   clientName: string;
   divisionName: string;
+  divisionSlug: string;
+  trackerDivision: string | null;
 }
 
 export const projectTypeLabel = (v: string) => PROJECT_TYPES.find((t) => t.value === v)?.label ?? v;
@@ -65,7 +67,13 @@ const columns: ListColumn<ProjectListRow>[] = [
     ),
     exportValue: (r) => `${r.clientCode} ${r.clientName}`,
   },
-  { id: "division", accessorKey: "divisionName", header: "Division" },
+  {
+    id: "division",
+    accessorKey: "divisionName",
+    header: "Division",
+    cell: ({ row }) => <ProjectDivisionCell row={row.original} />,
+    exportValue: (r) => (r.trackerDivision ? `${r.divisionName} · ${subLabel(r.trackerDivision)}` : r.divisionName),
+  },
   { accessorKey: "type", header: "Type", cell: ({ getValue }) => projectTypeLabel(getValue<string>()), exportValue: (r) => projectTypeLabel(r.type) },
   { accessorKey: "status", header: "Status", cell: ({ row }) => <ProjectStatusCell row={row.original} />, exportValue: (r) => PROJECT_STATUSES.find((s) => s.value === r.status)?.label ?? r.status },
   {
@@ -76,6 +84,45 @@ const columns: ListColumn<ProjectListRow>[] = [
   },
   { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => formatAppDate(getValue<string>()), exportValue: (r) => r.startDate ?? "" },
 ];
+
+/** "COOLING DIVISION" → "Cooling" */
+const subLabel = (v: string) => v.replace(/ DIVISION$/, "").replace(/\B\w+/g, (w) => w.toLowerCase());
+
+/** Elec Qatar sub-division (Cooling, MEP...) changed straight from the list (Dad #781, #783); other companies show their name. */
+function ProjectDivisionCell({ row }: { row: ProjectListRow }) {
+  const canEdit = usePermission("projects") === "edit";
+  const qc = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  if (row.divisionSlug !== "elec-qatar") return <>{row.divisionName}</>;
+  if (!canEdit) return <>{row.trackerDivision ? subLabel(row.trackerDivision) : row.divisionName}</>;
+  return (
+    <select
+      aria-label={`Division of ${row.code}`}
+      className="h-6 rounded border border-line bg-white px-1 text-xs disabled:opacity-50"
+      value={row.trackerDivision ?? ""}
+      disabled={saving}
+      onClick={(e) => e.stopPropagation()}
+      onChange={async (e) => {
+        setSaving(true);
+        try {
+          await api(`/projects/${row.id}/tracker-division`, { method: "PUT", json: { trackerDivision: e.target.value || null } });
+          await Promise.all([qc.invalidateQueries({ queryKey: ["projects"] }), qc.invalidateQueries({ queryKey: ["project", String(row.id)] })]);
+        } catch (err) {
+          alert(err instanceof Error ? err.message : "The division could not be saved.");
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      <option value="">{row.divisionName}</option>
+      {TRACKER_DIVISIONS.map((d) => (
+        <option key={d} value={d}>
+          {subLabel(d)}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** Status changed straight from the list (Dad #715); a pill for people who cannot edit. */
 function ProjectStatusCell({ row }: { row: ProjectListRow }) {

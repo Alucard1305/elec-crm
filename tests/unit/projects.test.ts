@@ -45,3 +45,31 @@ describe("project status from the list (#715)", () => {
     expect(raw.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity_type = 'project' AND entity_id = 1").get()).toEqual({ n: 1 });
   });
 });
+
+describe("Elec Qatar sub-division from the list (#781, #783)", () => {
+  it("sets Cooling on Elec Qatar projects only, rejects unknown values", async () => {
+    const { Hono } = await import("hono");
+    const { projects } = await import("../../src/worker/routes/projects");
+    const { createD1 } = await import("./sqlite-adapter");
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+      INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'elec-qatar', 'Elec Qatar', 'EQ'), (2, 'eq-technical', 'EQ Technical', 'EQT');
+      INSERT INTO clients (id, code, name) VALUES (1, '856', 'Four Seasons');
+      INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 1, 1, 1, '856-1', 'Filters'), (2, 2, 1, 2, '856-2', 'Motor');
+    `);
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    const put = (id: number, trackerDivision: string | null) => app.request(`/projects/${id}/tracker-division`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trackerDivision }) }, { DB: d1 } as never);
+    expect((await put(1, "BOGUS")).status).toBe(400);
+    expect((await put(2, "COOLING DIVISION")).status).toBe(400);
+    expect((await put(1, "COOLING DIVISION")).status).toBe(200);
+    expect(raw.prepare("SELECT tracker_division AS t FROM projects WHERE id = 1").get()).toEqual({ t: "COOLING DIVISION" });
+    expect((await put(1, null)).status).toBe(200);
+    expect(raw.prepare("SELECT tracker_division AS t FROM projects WHERE id = 1").get()).toEqual({ t: null });
+  });
+});

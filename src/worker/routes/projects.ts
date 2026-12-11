@@ -1,8 +1,8 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { PROJECT_FIELDS, PROJECT_STATUSES } from "../../shared/entities";
+import { PROJECT_FIELDS, PROJECT_STATUSES, TRACKER_DIVISIONS } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
 import { auditStatement, canEditModule, canViewModule, columnsFor, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
 
@@ -59,7 +59,7 @@ projects.get("/", async (c) => {
   return c.json(
     await pagedList(c.env.DB, {
       select: `p.id, p.code, p.description, p.type, p.status, p.amount, p.currency, p.start_date AS startDate, p.end_date AS endDate, p.updated_at AS updatedAt,
-               c.id AS clientId, c.code AS clientCode, c.name AS clientName, p.division_id AS divisionId, d.name AS divisionName, d.slug AS divisionSlug`,
+               c.id AS clientId, c.code AS clientCode, c.name AS clientName, p.division_id AS divisionId, d.name AS divisionName, d.slug AS divisionSlug, p.tracker_division AS trackerDivision`,
       from: `FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id ${w.sql}`,
       params: w.params,
       orderBy: `${order.split(", ").map((o) => `${o} ${dir}`).join(", ")}, p.id`,
@@ -173,26 +173,39 @@ projects.put("/:id{[0-9]+}", async (c) => {
 });
 
 /** Status only, changed straight from the projects list (Dad #715). */
-projects.put("/:id{[0-9]+}/status", async (c) => {
+/** One field changed straight from the list: Status (#715) and the Elec Qatar division, e.g. Cooling (#781, #783). */
+async function quickUpdate(c: Context<AppEnv>, key: "status" | "trackerDivision", value: string | null) {
   const user = c.get("user");
   const id = Number(c.req.param("id"));
-  const body = (await c.req.json().catch(() => null)) as { status?: unknown } | null;
-  const status = String(body?.status ?? "");
-  if (!PROJECT_STATUSES.some((s) => s.value === status)) return c.json({ error: "Unknown status." }, 400);
   const db = c.env.DB;
-  const old = await db.prepare("SELECT * FROM projects WHERE id = ?1").bind(id).first<Record<string, unknown>>();
+  const old = await db.prepare("SELECT p.*, d.slug AS division_slug FROM projects p JOIN divisions d ON d.id = p.division_id WHERE p.id = ?1").bind(id).first<Record<string, unknown>>();
   if (!old) return c.json({ error: "Project not found" }, 404);
   if (!canEditModule(user, "projects", Number(old.division_id))) return c.json({ error: "You cannot change projects in this division." }, 403);
+  if (key === "trackerDivision" && old.division_slug !== "elec-qatar") return c.json({ error: "Only Elec Qatar projects have a sub-division." }, 400);
   const changed = await updateWithAudit(db, {
     table: "projects",
     entityType: "project",
     id,
-    fields: PROJECT_FIELDS.filter((f) => f.key === "status"),
+    fields: PROJECT_FIELDS.filter((f) => f.key === key),
     old,
-    data: { status },
+    data: { [key]: value },
     userId: user.id,
     divisionId: Number(old.division_id),
   });
   syncProjectLater(c, id);
   return c.json({ ok: true, changed });
+}
+
+projects.put("/:id{[0-9]+}/status", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { status?: unknown } | null;
+  const status = String(body?.status ?? "");
+  if (!PROJECT_STATUSES.some((s) => s.value === status)) return c.json({ error: "Unknown status." }, 400);
+  return quickUpdate(c, "status", status);
+});
+
+projects.put("/:id{[0-9]+}/tracker-division", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { trackerDivision?: unknown } | null;
+  const v = body?.trackerDivision ? String(body.trackerDivision) : null;
+  if (v !== null && !(TRACKER_DIVISIONS as readonly string[]).includes(v)) return c.json({ error: "Unknown division." }, 400);
+  return quickUpdate(c, "trackerDivision", v);
 });
