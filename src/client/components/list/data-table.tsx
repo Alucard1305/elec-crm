@@ -225,7 +225,7 @@ export function DataTable<T extends { id: number }>({
                           key={h.id}
                           scope="col"
                           aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
-                          className={cn("h-8 px-3 text-xs font-semibold text-ink-2", col.numeric ? "text-end" : "text-start")}
+                          className={cn("h-7 px-3 text-xs font-semibold text-ink-2", col.numeric ? "text-end" : "text-start")}
                         >
                           {h.column.getCanSort() ? (
                             <button className={cn("inline-flex items-center gap-1 hover:text-ink", col.numeric && "flex-row-reverse")} onClick={h.column.getToggleSortingHandler()}>
@@ -251,7 +251,7 @@ export function DataTable<T extends { id: number }>({
                     }}
                   >
                     {r.getVisibleCells().map((c) => (
-                      <td key={c.id} className={cn("h-9 px-3", (c.column.columnDef as ListColumn<T>).numeric && "num")}>
+                      <td key={c.id} className={cn("h-7 px-3", (c.column.columnDef as ListColumn<T>).numeric && "num")}>
                         {flexRender(c.column.columnDef.cell, c.getContext())}
                       </td>
                     ))}
@@ -264,7 +264,7 @@ export function DataTable<T extends { id: number }>({
                     {table.getVisibleLeafColumns().map((c, i) => {
                       const col = c.columnDef as ListColumn<T>;
                       return (
-                        <td key={c.id} className={cn("h-9 px-3", col.numeric && "num")}>
+                        <td key={c.id} className={cn("h-7 px-3", col.numeric && "num")}>
                           {col.total ? col.total(rows) : i === 0 ? t("list.total") : null}
                         </td>
                       );
