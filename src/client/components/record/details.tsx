@@ -9,9 +9,10 @@ export function DetailsSection({ title = t("record.details"), fields }: { title?
       <CardHeader title={title} />
       <dl className="grid grid-cols-1 gap-x-8 px-4 pb-4 sm:grid-cols-2">
         {fields.map((f) => (
-          <div key={f.label} className={`border-b border-line-soft py-2 ${f.wide ? "sm:col-span-2" : ""}`}>
-            <dt className="text-xs text-muted">{f.label}</dt>
-            <dd className="min-h-5 break-words whitespace-pre-line">{f.value === null || f.value === undefined || f.value === "" ? <span className="text-muted">—</span> : f.value}</dd>
+          // Label and value on one line, so the whole record fits on one screen (Dad #727).
+          <div key={f.label} className={`flex items-baseline gap-3 border-b border-line-soft py-1 ${f.wide ? "sm:col-span-2" : ""}`}>
+            <dt className="w-28 shrink-0 text-xs text-muted">{f.label}</dt>
+            <dd className="min-h-5 min-w-0 flex-1 break-words whitespace-pre-line">{f.value === null || f.value === undefined || f.value === "" ? <span className="text-muted">—</span> : f.value}</dd>
           </div>
         ))}
       </dl>
