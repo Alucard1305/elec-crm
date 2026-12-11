@@ -312,52 +312,69 @@ function Bottom({ d }: { d: PdfData }) {
             </View>
           ))}
         </View>
-      ) : (
-        <View style={[s.row, { marginTop: 8, justifyContent: "space-between" }]}>
-          <View style={{ width: 230 }}>
-            <Text>For M/S {div.legalName.toUpperCase()}</Text>
-            <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
-              <Text style={{ fontSize: 7.5 }}>Name and signature</Text>
-            </View>
-          </View>
-          {d.kind === "estimate" && (
+      ) : d.kind === "estimate" ? (
+        <>
+          {/* Signatures a bit lower, clear of the notes (#729, #741). */}
+          <View style={[s.row, { marginTop: 22, justifyContent: "space-between" }]}>
+            <OurSignature legalName={div.legalName} />
             <View style={{ width: 210 }}>
               <Text>Client acceptance</Text>
               <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
                 <Text style={{ fontSize: 7.5 }}>Name, signature, stamp and date</Text>
               </View>
             </View>
-          )}
+          </View>
+          {d.banks.length > 0 && <BankDetails banks={d.banks} />}
+        </>
+      ) : (
+        // Invoices and the rest: bank details bottom left, just above the footer band; signature on the right (#747, #749, #751).
+        <View style={[s.row, { marginTop: 22, justifyContent: "space-between", alignItems: "flex-end" }]}>
+          {d.banks.length > 0 && <BankDetails banks={d.banks} />}
+          <OurSignature legalName={div.legalName} />
         </View>
       )}
-      {/* Bank details at the bottom left (#613, #615). */}
-      {d.banks.length > 0 && (
-        <View style={{ marginTop: 8, width: 280 }}>
-          <Text style={{ fontSize: 8.5, marginBottom: 2 }}>Bank details:</Text>
-          {/* Labelled lines between two rules, as on Dad's current quotations (#592). */}
-          {d.banks.map((b, i) => (
-            <View key={i} style={{ borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: INK, paddingVertical: 3, marginBottom: 3 }}>
-              {(
-                [
-                  ["Account Name", b.accountName],
-                  ["Bank", b.bankName],
-                  ["Account Number", b.accountNumber],
-                  ["IBAN Number", b.iban],
-                  ["SWIFT Code", b.swift],
-                  ["Currency", b.currency],
-                ] as const
-              )
-                .filter(([, v]) => v)
-                .map(([k, v]) => (
-                  <View key={k} style={s.row}>
-                    <Text style={{ width: 78, fontSize: 8.5 }}>{k}:</Text>
-                    <Text style={{ flex: 1, fontSize: 8.5 }}>{v}</Text>
-                  </View>
-                ))}
-            </View>
-          ))}
+    </View>
+  );
+}
+
+/** "For   M/S …" with room to sign under it (#745). */
+function OurSignature({ legalName }: { legalName: string }) {
+  return (
+    <View style={{ width: 230 }}>
+      <Text>For{"\u00A0\u00A0\u00A0"}M/S {legalName.toUpperCase()}</Text>
+      <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
+        <Text style={{ fontSize: 7.5 }}>Name and signature</Text>
+      </View>
+    </View>
+  );
+}
+
+/** Labelled lines between two rules, as on Dad's current quotations (#592, #613, #615). */
+function BankDetails({ banks }: { banks: PdfData["banks"] }) {
+  return (
+    <View style={{ marginTop: 8, width: 270 }}>
+      <Text style={{ fontSize: 8.5, marginBottom: 2 }}>Bank details:</Text>
+      {banks.map((b, i) => (
+        <View key={i} style={{ borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: INK, paddingVertical: 3, marginBottom: 3 }}>
+          {(
+            [
+              ["Account Name", b.accountName],
+              ["Bank", b.bankName],
+              ["Account Number", b.accountNumber],
+              ["IBAN Number", b.iban],
+              ["SWIFT Code", b.swift],
+              ["Currency", b.currency],
+            ] as const
+          )
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <View key={k} style={s.row}>
+                <Text style={{ width: 78, fontSize: 8.5 }}>{k}:</Text>
+                <Text style={{ flex: 1, fontSize: 8.5 }}>{v}</Text>
+              </View>
+            ))}
         </View>
-      )}
+      ))}
     </View>
   );
 }
