@@ -456,7 +456,8 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
     .map((f) => (type === "invoice" && f.key === "type" && initial.type !== "rent" ? { ...f, options: f.options?.filter((o) => o.value !== "rent") } : f));
   const [values, setValues] = useState<FormValues>(() => {
     const v = toFormValues(DOC_HEADER_FIELDS[type], initial);
-    return uc && !v.divisionId ? { ...v, divisionId: String(division!.id) } : v;
+    // Inside one division a new document belongs to it (Dad #908/#913: UC and Carlen invoices came out as EQ Technical).
+    return division && !v.divisionId ? { ...v, divisionId: String(division.id) } : v;
   });
   const [lines, setLines] = useState<EditLine[]>(() => {
     const l = (initial.lines as ApiLine[] | undefined) ?? [];
@@ -622,7 +623,7 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
                       <option value="">
                         {clientId ? "Choose…" : uc ? "Choose the tenant first" : "Choose the client first"}
                       </option>
-                      {projects.data?.map((p) => (
+                      {projects.data?.filter((p) => !division || p.divisionId === division.id || String(p.id) === value).map((p) => (
                         <option key={p.id} value={String(p.id)}>
                           {projectLabel(p)}
                           {p.status === "completed" ? " (completed)" : ""}

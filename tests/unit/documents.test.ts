@@ -110,6 +110,14 @@ const estimate = {
 };
 
 describe("sales document workflow", () => {
+  it("refuses a project of another division, so the PDF has the right letterhead (#908/#913)", async () => {
+    const { call, raw } = setup();
+    raw.exec(`INSERT INTO divisions (id, slug, name, legal_name) VALUES (3, 'carlen-pools', 'Carlen Pools', 'Carlen W.L.L.')`);
+    const res = await call("POST", "/docs/invoice", { ...estimate, divisionId: 3, type: "final" });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("The project belongs to another division.");
+  });
+
   it("creates, submits, approves (numbers) and revises an estimate", async () => {
     const { call, raw, as } = setup();
     as(staff);

@@ -160,7 +160,8 @@ async function checkInput(
   // Rent invoices (#842) bill the Tenant, who is not the property owner; the property must be in this division.
   const rent = type === "invoice" && data.type === "rent";
   if (rent && !leaseId) throw new DocError(400, "Rent invoices are issued from Rentals.");
-  if (rent && p.division_id !== Number(data.divisionId)) throw new DocError(400, "The project belongs to another division.");
+  // Every document is in its project's division, so it prints on the right letterhead (Dad #908/#913).
+  if ((rent || p.division_id != null) && p.division_id !== Number(data.divisionId)) throw new DocError(400, "The project belongs to another division.");
   if (cfg.party === "client" && !rent && p.client_id !== data.clientId)
     throw new DocError(400, "The project belongs to another client.");
   if (contactId) {
