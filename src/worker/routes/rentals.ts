@@ -46,6 +46,7 @@ const unitBody = z.object({
 const leaseBody = z
   .object({
     unitId: z.number().int().positive(),
+    clientId: z.number().int().positive().nullable().optional(),
     tenantName: z.string().trim().min(1).max(200),
     nationality: text(80),
     qatariId: text(40),
@@ -105,7 +106,7 @@ r.get("/rentals", async (c) => {
       .bind(ucId),
     db
       .prepare(
-        `SELECT l.id, l.unit_id AS unitId, l.tenant_name AS tenantName, l.nationality, l.qatari_id AS qatariId, l.passport, l.mobile, l.email,
+        `SELECT l.id, l.unit_id AS unitId, l.client_id AS clientId, l.tenant_name AS tenantName, l.nationality, l.qatari_id AS qatariId, l.passport, l.mobile, l.email,
                 l.start_date AS startDate, l.end_date AS endDate, l.monthly_rent AS monthlyRent, l.deposit, l.deposit_type AS depositType,
                 l.deposit_returned_date AS depositReturnedDate, l.payment_mode AS paymentMode, l.notes
          FROM uc_leases l JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id WHERE ${seen} ORDER BY l.start_date DESC`,
@@ -208,7 +209,7 @@ r.put("/rentals/units/:id{[0-9]+}", (c) => saveUnit(c, Number(c.req.param("id"))
 
 const leaseValues = (b: z.infer<typeof leaseBody>) => [
   b.unitId, b.tenantName, b.nationality, b.qatariId, b.passport, b.mobile, b.email, b.startDate, b.endDate, b.monthlyRent, b.deposit ?? null, b.depositType ?? null, b.paymentMode ?? null, b.notes,
-  b.depositReturnedDate,
+  b.depositReturnedDate, b.clientId ?? null,
 ];
 
 async function saveLease(c: Context<Vars>, id: number | null) {
@@ -219,6 +220,8 @@ async function saveLease(c: Context<Vars>, id: number | null) {
   const unit = await ucUnit(c.env.DB, c.get("user"), ucId, b.unitId);
   if (!unit) return c.json({ error: "Unit not found." }, 404);
   const db = c.env.DB;
+  if (b.clientId && !(await db.prepare("SELECT 1 AS ok FROM client_divisions WHERE client_id = ?1 AND division_id = ?2").bind(b.clientId, ucId).first()))
+    return c.json({ error: "Choose a Tenant of Urban Capital." }, 400);
   if (id !== null) {
     const old = await db.prepare("SELECT unit_id FROM uc_leases WHERE id = ?1").bind(id).first<{ unit_id: number }>();
     if (!old || !(await ucUnit(c.env.DB, c.get("user"), ucId, old.unit_id))) return c.json({ error: "Contract not found." }, 404);
@@ -235,15 +238,15 @@ async function saveLease(c: Context<Vars>, id: number | null) {
     id === null
       ? await db
           .prepare(
-            `INSERT INTO uc_leases (unit_id, tenant_name, nationality, qatari_id, passport, mobile, email, start_date, end_date, monthly_rent, deposit, deposit_type, payment_mode, notes, deposit_returned_date, created_by, updated_by)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16) RETURNING id`,
+            `INSERT INTO uc_leases (unit_id, tenant_name, nationality, qatari_id, passport, mobile, email, start_date, end_date, monthly_rent, deposit, deposit_type, payment_mode, notes, deposit_returned_date, client_id, created_by, updated_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17) RETURNING id`,
           )
           .bind(...leaseValues(b), user.id)
           .first<{ id: number }>()
       : await db
           .prepare(
             `UPDATE uc_leases SET unit_id = ?1, tenant_name = ?2, nationality = ?3, qatari_id = ?4, passport = ?5, mobile = ?6, email = ?7, start_date = ?8, end_date = ?9,
-             monthly_rent = ?10, deposit = ?11, deposit_type = ?12, payment_mode = ?13, notes = ?14, deposit_returned_date = ?15, updated_by = ?16, updated_at = ?17 WHERE id = ?18 RETURNING id`,
+             monthly_rent = ?10, deposit = ?11, deposit_type = ?12, payment_mode = ?13, notes = ?14, deposit_returned_date = ?15, client_id = ?16, updated_by = ?17, updated_at = ?18 WHERE id = ?19 RETURNING id`,
           )
           .bind(...leaseValues(b), user.id, Date.now(), id)
           .first<{ id: number }>();

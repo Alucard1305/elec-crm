@@ -16,7 +16,8 @@ function setup() {
   raw.exec(`
     INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1), (2, 'uc@example.com', 'UC', 0);
     INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'elec-qatar', 'Elec Qatar', 'Elec Qatar W.L.L.'), (4, 'urban-capital', 'Urban Capital', 'Urban Capital Real Estate W.L.L.');
-    INSERT INTO clients (id, code, name) VALUES (1, '1174', 'Wakrah owner'), (2, '10357', 'Vendome');
+    INSERT INTO clients (id, code, name) VALUES (1, '1174', 'Wakrah owner'), (2, '10357', 'Vendome'), (3, '1180', 'Ali Hassan');
+    INSERT INTO client_divisions (client_id, division_id) VALUES (3, 4);
     INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 4, 1, 1, '1174-1', 'Wakrah Building 10 units'), (2, 1, 2, 4, '10357-4', 'AMC VENDOME'), (3, 4, 1, 2, '1174-2', 'Second building');
     INSERT INTO bank_accounts (id, division_id, kind, bank_name, account_name, currency, opening_balance) VALUES (1, 4, 'cash', 'Cash', 'Petty Cash', 'QAR', 0);
   `);
@@ -58,6 +59,27 @@ describe("monthCell (#490 occupancy)", () => {
 });
 
 describe("rentals API (#484/#488/#490)", () => {
+  it("lease saves its Tenant", async () => {
+    const { call } = setup();
+    await call("POST", "/rentals/units", unit);
+    expect((await call("POST", "/rentals/leases", { ...lease, clientId: 3 })).status).toBe(201);
+    const { body } = await call("GET", "/rentals");
+    expect((body as { leases: { clientId: number | null }[] }).leases[0]!.clientId).toBe(3);
+  });
+  it("lease refuses a Tenant of another division", async () => {
+    const { call } = setup();
+    await call("POST", "/rentals/units", unit);
+    const r = await call("POST", "/rentals/leases", { ...lease, clientId: 2 });
+    expect(r.status).toBe(400);
+    expect((r.body as { error: string }).error).toBe("Choose a Tenant of Urban Capital.");
+  });
+  it("bounced cheque charge accepted", async () => {
+    const { call } = setup();
+    await call("POST", "/rentals/units", unit);
+    await call("POST", "/rentals/leases", lease);
+    expect((await call("POST", "/rentals/charges", { leaseId: 1, chargeDate: "2026-04-01", month: "2026-04", type: "bounced_cheque", description: "", amount: 10_000 })).status).toBe(201);
+  });
+
   it("adds a unit, a contract and rent; the year view returns them", async () => {
     const { call } = setup();
     expect((await call("POST", "/rentals/units", unit)).status).toBe(201);

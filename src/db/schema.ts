@@ -612,6 +612,10 @@ export const invoices = sqliteTable(
     estimateId: integer("estimate_id").references(() => estimates.id),
     clientPoId: integer("client_po_id").references(() => clientPurchaseOrders.id),
     amcContractId: integer("amc_contract_id").references(() => amcContracts.id),
+    /** Rent invoices (Dad #842/#844, migration 0025): the contract and the period they bill. */
+    ucLeaseId: integer("uc_lease_id").references(() => ucLeases.id),
+    periodStart: text("period_start"),
+    periodEnd: text("period_end"),
     dueDate: text("due_date"),
     retentionBp: integer("retention_bp").notNull().default(0),
     retentionAmount: integer("retention_amount").notNull().default(0),
@@ -634,6 +638,8 @@ export const invoices = sqliteTable(
     index("invoices_number_idx").on(t.divisionId, t.number),
     index("invoices_rev_group_idx").on(t.revisionGroupId),
     index("invoices_date_idx").on(t.docDate),
+    // shortcut: partial unique index (uc_lease_id, period_start) WHERE uc_lease_id IS NOT NULL AND is_latest_revision = 1 AND status <> 'cancelled'
+    // lives only in migrations/0025_uc_rent_invoices.sql; not mirrored here.
   ],
 );
 
@@ -1344,6 +1350,8 @@ export const ucLeases = sqliteTable(
   {
     id: id(),
     unitId: integer("unit_id").notNull().references(() => ucUnits.id),
+    /** The Tenant (client) this contract bills (Dad #846, migration 0025). */
+    clientId: integer("client_id").references(() => clients.id),
     tenantName: text("tenant_name").notNull(),
     nationality: text("nationality"),
     qatariId: text("qatari_id"),
@@ -1393,6 +1401,8 @@ export const ucCharges = sqliteTable(
     description: text("description"),
     amount: integer("amount").notNull(),
     paidDate: text("paid_date"),
+    /** The rent invoice this charge was billed on (migration 0025). */
+    invoiceId: integer("invoice_id").references(() => invoices.id),
     ...audit(),
   },
   (t) => [index("uc_charges_lease_idx").on(t.leaseId)],

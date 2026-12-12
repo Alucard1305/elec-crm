@@ -191,6 +191,7 @@ export const INVOICE_TYPES = [
   { value: "progress", label: "Progress" },
   { value: "final", label: "Final" },
   { value: "amc", label: "AMC" },
+  { value: "rent", label: "Rent" },
 ];
 
 /** Estimate states after approval (SPEC §6). "Uncompleted" = anything but accepted / lost / cancelled. */
