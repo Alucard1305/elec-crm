@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Armchair, Building2, Landmark, Plus, Receipt as ReceiptIcon, ShieldCheck } from "lucide-react";
-import { CHARGE_TYPES, CHARGE_TYPE_LABEL, DEPOSIT_TYPES, MAINTENANCE_CATEGORIES, monthCell, RENT_MODES, RENT_MODE_LABEL, yearMonths, type MonthCell } from "@shared/rentals";
+import { CHARGE_TYPES, CHARGE_TYPE_LABEL, DEPOSIT_TYPES, MAINTENANCE_CATEGORIES, monthCell, type RentInvoice, RENT_MODES, RENT_MODE_LABEL, yearMonths, type MonthCell } from "@shared/rentals";
 import { formatAppDate, formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -25,7 +25,7 @@ interface Receipt { leaseId: number; month: string; amount: number; paidDate: st
 interface Cost { id: number; number: string | null; projectId: number; unitId: number | null; expenseDate: string; category: string; description: string; status: string; amount: number }
 interface Charge { id: number; leaseId: number; chargeDate: string; month: string; type: (typeof CHARGE_TYPES)[number]; description: string | null; amount: number; paidDate: string | null }
 interface Furniture { id: number; projectId: number; unitId: number | null; itemDate: string; code: string | null; description: string; quantity: number; unitCost: number | null; supplier: string | null; cashRef: string | null; replacedDate: string | null; notes: string | null }
-interface Data { year: number; canEdit: boolean; properties: Property[]; units: Unit[]; leases: Lease[]; receipts: Receipt[]; costs: Cost[]; charges: Charge[]; furniture: Furniture[] }
+interface Data { year: number; canEdit: boolean; properties: Property[]; units: Unit[]; leases: Lease[]; receipts: Receipt[]; rentInvoices: RentInvoice[]; costs: Cost[]; charges: Charge[]; furniture: Furniture[] }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const qar = (n: number | null | undefined) => (n == null ? "" : formatMoney(n));
@@ -52,7 +52,7 @@ export function RentalsPage() {
   const d = q.data;
   const months = yearMonths(year);
   const leasesOf = (unitId: number) => d?.leases.filter((l) => l.unitId === unitId) ?? [];
-  const cells = new Map(d?.units.map((u) => [u.id, months.map((m) => monthCell(leasesOf(u.id), d.receipts, m))]) ?? []);
+  const cells = new Map(d?.units.map((u) => [u.id, months.map((m) => monthCell(leasesOf(u.id), d.receipts, m, d.rentInvoices))]) ?? []);
   const nUnits = d?.units.length ?? 0;
   const letIn = (i: number) => [...cells.values()].filter((c) => c[i]!.status !== "empty").length;
   const costIn = (m: string) => (d?.costs ?? []).filter((x) => x.status === "approved" && x.expenseDate.startsWith(m)).reduce((t, x) => t + x.amount, 0);

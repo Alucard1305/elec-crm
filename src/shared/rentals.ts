@@ -27,6 +27,9 @@ export interface RentalReceipt {
   bounced: boolean;
 }
 
+/** A live rent invoice (#842): month is period_start's "YYYY-MM"; amounts are total and amount_paid. */
+export interface RentInvoice { leaseId: number; month: string; total: number; paid: number }
+
 export type MonthCell =
   | { status: "empty" }
   | { status: "paid" | "part" | "due" | "bounced"; leaseId: number; tenantName: string; due: number; received: number };
@@ -37,9 +40,11 @@ export function covers(lease: Pick<RentalLease, "startDate" | "endDate">, month:
 }
 
 /** One cell of the occupancy grid: empty, or let with what was due and received. Two contracts in a handover month: the newer one counts. */
-export function monthCell(leases: RentalLease[], receipts: RentalReceipt[], month: string): MonthCell {
+export function monthCell(leases: RentalLease[], receipts: RentalReceipt[], month: string, invoices: RentInvoice[] = []): MonthCell {
   const lease = leases.filter((l) => covers(l, month)).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
   if (!lease) return { status: "empty" };
+  const inv = invoices.find((x) => x.leaseId === lease.id && x.month === month);
+  if (inv) return { status: inv.paid >= inv.total ? "paid" : inv.paid > 0 ? "part" : "due", leaseId: lease.id, tenantName: lease.tenantName, due: inv.total, received: inv.paid };
   const r = receipts.find((x) => x.leaseId === lease.id && x.month === month);
   const received = r && !r.bounced ? r.amount : 0;
   const status = r?.bounced ? "bounced" : received >= lease.monthlyRent ? "paid" : received > 0 ? "part" : "due";

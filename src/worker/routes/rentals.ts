@@ -96,7 +96,7 @@ r.get("/rentals", async (c) => {
   const user = c.get("user");
   const seen = `p.division_id = ?1 AND ${notPrivateClientOf(user, "p")}`;
   const db = c.env.DB;
-  const [properties, units, leases, receipts, costs, charges, furniture] = await db.batch([
+  const [properties, units, leases, receipts, rentInvoices, costs, charges, furniture] = await db.batch([
     db.prepare(`SELECT p.id, p.code, p.description, p.uc_landlord AS landlord, p.uc_ground_rent AS groundRent FROM projects p WHERE ${seen} ORDER BY p.code`).bind(ucId),
     db
       .prepare(
@@ -119,6 +119,14 @@ r.get("/rentals", async (c) => {
         `SELECT x.lease_id AS leaseId, x.month, x.amount, x.paid_date AS paidDate, x.mode, x.reference, x.bounced
          FROM uc_rent_receipts x JOIN uc_leases l ON l.id = x.lease_id JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id
          WHERE ${seen} AND x.month LIKE ?2`,
+      )
+      .bind(ucId, `${year}-%`),
+    // Rent invoices (#842) decide the grid cell for their month; live = latest revision, not cancelled.
+    db
+      .prepare(
+        `SELECT i.uc_lease_id AS leaseId, substr(i.period_start, 1, 7) AS month, i.total, i.amount_paid AS paid
+         FROM invoices i JOIN uc_leases l ON l.id = i.uc_lease_id JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id
+         WHERE ${seen} AND i.type = 'rent' AND i.is_latest_revision = 1 AND i.status <> 'cancelled' AND i.period_start LIKE ?2`,
       )
       .bind(ucId, `${year}-%`),
     // Unit costs = Urban Capital expenses (#490/#492), in QAR; only approved ones count, the others show as pending.
@@ -154,6 +162,7 @@ r.get("/rentals", async (c) => {
     units: (units!.results as Record<string, unknown>[]).map((u) => ({ ...u, furnished: !!u.furnished, tenantPaysKahramaa: !!u.tenantPaysKahramaa, tenantPaysWifi: !!u.tenantPaysWifi })),
     leases: leases!.results,
     receipts: (receipts!.results as Record<string, unknown>[]).map((x) => ({ ...x, bounced: !!x.bounced })),
+    rentInvoices: rentInvoices!.results,
     costs: costs!.results,
     charges: charges!.results,
     furniture: furniture!.results,

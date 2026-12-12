@@ -51,6 +51,14 @@ describe("monthCell (#490 occupancy)", () => {
     expect(monthCell(l, [{ leaseId: 1, month: "2026-05", amount: 1000, bounced: false }], "2026-05").status).toBe("paid");
     expect(monthCell(l, [{ leaseId: 1, month: "2026-06", amount: 1000, bounced: true }], "2026-06")).toMatchObject({ status: "bounced", received: 0 });
   });
+  it("rent invoice decides the cell", () => {
+    const inv = (paid: number) => [{ leaseId: 1, month: "2026-04", total: 1000, paid }];
+    expect(monthCell(l, [], "2026-04", inv(400))).toMatchObject({ status: "part", due: 1000, received: 400 });
+    expect(monthCell(l, [], "2026-04", inv(1000)).status).toBe("paid");
+    expect(monthCell(l, [], "2026-04", inv(0)).status).toBe("due");
+    // the invoice wins over a receipt for the same month
+    expect(monthCell(l, [{ leaseId: 1, month: "2026-04", amount: 1000, bounced: false }], "2026-04", inv(0)).status).toBe("due");
+  });
   it("handover month counts the newer contract; open-ended contracts run on", () => {
     const two = [...l, { id: 2, unitId: 1, tenantName: "B", startDate: "2026-06-15", endDate: null, monthlyRent: 1200 }];
     expect(monthCell(two, [], "2026-06")).toMatchObject({ tenantName: "B" });
