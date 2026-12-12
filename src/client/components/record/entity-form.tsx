@@ -96,6 +96,7 @@ export function EntityFields({
   idPrefix,
   custom = {},
   hide,
+  gridClassName,
 }: {
   /** Replaces the input of a field (e.g. a client search box). */
   custom?: Record<string, (value: string, set: (v: string) => void) => ReactNode>;
@@ -108,9 +109,11 @@ export function EntityFields({
   disabled?: Record<string, boolean>;
   hints?: Record<string, string>;
   idPrefix: string;
+  /** Extra FormGrid classes, e.g. three columns on wide screens. */
+  gridClassName?: string;
 }) {
   return (
-    <FormGrid>
+    <FormGrid className={gridClassName}>
       {fields
         .filter((f) => !f.importOnly && !hide?.(f.key, values))
         .map((f) => {
@@ -199,6 +202,7 @@ export function EntityFormDialog({
   onValuesChange,
   custom,
   hide,
+  gridClassName,
 }: {
   custom?: Record<string, (value: string, set: (v: string) => void) => ReactNode>;
   hide?: (key: string, values: FormValues) => boolean;
@@ -214,6 +218,7 @@ export function EntityFormDialog({
   idPrefix?: string;
   before?: ReactNode;
   onValuesChange?: (values: FormValues, key: string) => FormValues | void;
+  gridClassName?: string;
 }) {
   const [values, setValues] = useState<FormValues>(() => toFormValues(fields, initial));
   const [error, setError] = useState<string | null>(null);
@@ -269,7 +274,7 @@ export function EntityFormDialog({
         }}
       >
         {before}
-        <EntityFields fields={fields} values={values} onChange={change} refOptions={refOptions} disabled={disabled} hints={hints} idPrefix={idPrefix} custom={custom} hide={hide} />
+        <EntityFields fields={fields} values={values} onChange={change} refOptions={refOptions} disabled={disabled} hints={hints} idPrefix={idPrefix} custom={custom} hide={hide} gridClassName={gridClassName} />
         <ErrorBox message={error} />
         <button type="submit" hidden />
       </form>

@@ -39,7 +39,7 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <div className={cn("flex flex-col gap-1", wide && "sm:col-span-2")}>
+    <div className={cn("flex flex-col gap-1", wide && "sm:col-span-2")} data-wide={wide || undefined}>
       <label htmlFor={htmlFor} className="text-xs font-medium text-ink-2">
         {required && (
           <abbr title={t("form.required")} className="me-0.5 text-danger no-underline">

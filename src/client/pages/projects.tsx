@@ -278,6 +278,8 @@ export function ProjectFormDialog({
       fields={project ? [{ key: "code", col: "code", label: `${project.division_slug === "urban-capital" ? "Landlord" : "Project"} code`, kind: "text" }, ...PROJECT_FIELDS] : PROJECT_FIELDS}
       initial={initial}
       idPrefix="project"
+      // Three fields per row on wide screens, so the whole project fits without scrolling (Dad #973).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
       submitLabel={project ? undefined : "Create project"}
       hide={(key, v) => {
         const slug = divisions.find((d) => String(d.id) === v.divisionId)?.slug;
