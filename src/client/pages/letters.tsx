@@ -35,6 +35,7 @@ interface LetterListRow {
   partyCode: string | null;
   partyType: "client" | "supplier" | null;
   projectCode: string | null;
+  projectName: string | null;
 }
 
 const letterLabel = (r: { number: string | null; revision?: number; id: number }) => (r.number ? `${r.number}${r.revision ? ` REV. ${r.revision}` : ""}` : `Draft #${r.id}`);
@@ -53,7 +54,7 @@ const columns: ListColumn<LetterListRow>[] = [
   { accessorKey: "docDate", header: "Date", cell: ({ getValue }) => formatAppDate(getValue<string>()) },
   { accessorKey: "subject", header: "Subject" },
   { accessorKey: "partyName", header: "To", cell: ({ row }) => (row.original.partyName ? `${row.original.partyCode} · ${row.original.partyName}` : "—") },
-  { accessorKey: "projectCode", header: "Project", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
+  { accessorKey: "projectCode", header: "Project name", cell: ({ row }) => (row.original.projectCode ? `${row.original.projectCode} - ${row.original.projectName}` : "—"), exportValue: (r) => (r.projectCode ? `${r.projectCode} - ${r.projectName}` : "") },
   { accessorKey: "divisionName", header: "Division" },
   { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];

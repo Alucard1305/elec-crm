@@ -51,7 +51,7 @@ const columns: ListColumn<AmcListRow>[] = [
   {
     id: "project",
     accessorKey: "projectCode",
-    header: "Project",
+    header: "Project name",
     cell: ({ row }) => (
       <Link to={`/amc/${row.original.id}`} className="font-medium text-info hover:underline">
         {row.original.projectCode} - {row.original.projectName}

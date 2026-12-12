@@ -127,7 +127,7 @@ letters.get("/letters", async (c) => {
     await pagedList(c.env.DB, {
       select: `l.id, l.number, l.revision, l.status, l.doc_date AS docDate, l.subject, d.name AS divisionName,
                COALESCE(c.name, s.name) AS partyName, COALESCE(c.code, s.code) AS partyCode, CASE WHEN l.supplier_id IS NOT NULL THEN 'supplier' WHEN l.client_id IS NOT NULL THEN 'client' END AS partyType,
-               p.code AS projectCode`,
+               p.code AS projectCode, p.description AS projectName`,
       from: `FROM letters l JOIN divisions d ON d.id = l.division_id LEFT JOIN clients c ON c.id = l.client_id LEFT JOIN suppliers s ON s.id = l.supplier_id
              LEFT JOIN projects p ON p.id = l.project_id ${w.sql}`,
       params: w.params,
