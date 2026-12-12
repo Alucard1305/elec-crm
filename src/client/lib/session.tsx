@@ -96,3 +96,8 @@ export function usePermission(moduleKey: string): "none" | "view" | "edit" {
   const { user, division } = useSession();
   return permissionFor(user, division, moduleKey);
 }
+
+/** Urban Capital workspace (Dad #848/#850/#852): one division only, and its clients are tenants. */
+export function useIsUc(): boolean {
+  return useSession().division?.slug === "urban-capital";
+}

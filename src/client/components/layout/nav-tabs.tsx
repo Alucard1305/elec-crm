@@ -9,7 +9,14 @@ import { cn } from "@/lib/cn";
 
 export function useVisibleModules(): ModuleDef[] {
   const { user, division } = useSession();
-  return useMemo(() => MODULES.filter((m) => permissionFor(user, division, m.key) !== "none" && (m.key !== "rentals" || division?.slug === "urban-capital")), [user, division]);
+  const uc = division?.slug === "urban-capital";
+  return useMemo(
+    () =>
+      MODULES.filter((m) => permissionFor(user, division, m.key) !== "none" && (m.key !== "rentals" || uc)).map((m) =>
+        uc && m.key === "clients" ? { ...m, label: "Tenants" } : m, // Dad #850
+      ),
+    [user, division, uc],
+  );
 }
 
 function isActive(path: string, pathname: string) {

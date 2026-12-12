@@ -444,11 +444,18 @@ export function DocEditorPage({ type }: { type: SalesDocType }) {
 
 function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; id?: number; initial: Record<string, unknown>; title?: string; locked?: boolean }) {
   const cfg = SALES_DOCS[type];
-  const { divisions } = useSession();
+  const { divisions, division } = useSession();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const fields = DOC_HEADER_FIELDS[type].filter((f) => f.key !== "estimateId");
-  const [values, setValues] = useState<FormValues>(() => toFormValues(DOC_HEADER_FIELDS[type], initial));
+  // Urban Capital (Dad #848/#850/#852): no division choice, always Urban Capital; the client is the tenant.
+  const uc = division?.slug === "urban-capital";
+  const fields = DOC_HEADER_FIELDS[type]
+    .filter((f) => f.key !== "estimateId" && !(uc && f.key === "divisionId"))
+    .map((f) => (uc && f.key === "clientId" ? { ...f, label: "Tenant" } : f));
+  const [values, setValues] = useState<FormValues>(() => {
+    const v = toFormValues(DOC_HEADER_FIELDS[type], initial);
+    return uc && !v.divisionId ? { ...v, divisionId: String(division!.id) } : v;
+  });
   const [lines, setLines] = useState<EditLine[]>(() => {
     const l = (initial.lines as ApiLine[] | undefined) ?? [];
     return l.length ? l.map(toEditLine) : cfg.linesTable ? [emptyLine()] : [];

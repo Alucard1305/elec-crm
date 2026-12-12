@@ -8,7 +8,7 @@ import { Building2, FolderKanban, UserRound, Plus } from "lucide-react";
 import type { ActivityItem, ClientListRow } from "@shared/types";
 import { formatAppDate, formatMoney } from "@shared/format";
 import { api } from "@/lib/api";
-import { useSession, usePermission } from "@/lib/session";
+import { useIsUc, useSession, usePermission } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,10 @@ import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { PathBar } from "@/components/record/path-bar";
 
-const columns: ListColumn<ClientListRow>[] = [
+const columns = (party: string): ListColumn<ClientListRow>[] => [
   {
     accessorKey: "code",
-    header: "Client code",
+    header: `${party} code`,
     cell: ({ row }) => (
       <Link to={`/clients/${row.original.id}`} className="font-medium text-info hover:underline">
         {row.original.code}
@@ -44,21 +44,23 @@ const columns: ListColumn<ClientListRow>[] = [
 
 export function ClientsListPage() {
   const { division } = useSession();
+  const uc = useIsUc();
+  const party = uc ? "Tenant" : "Client";
   const canEdit = usePermission("clients") === "edit";
   const [creating, setCreating] = useState(false);
   return (
     <>
     {creating && <NewClientDialog onClose={() => setCreating(false)} />}
     <DataTable<ClientListRow>
-      title="Clients"
+      title={`${party}s`}
       icon={<Building2 />}
       endpoint="/clients"
       queryKey="clients"
-      columns={columns}
+      columns={columns(party).filter((c) => !(uc && "accessorKey" in c && c.accessorKey === "divisions"))}
       initialSort={[{ id: "code", desc: false }]}
       views={[
-        { key: "all", label: "All clients", params: {} },
-        { key: "active", label: "Active clients", params: { status: "active" } },
+        { key: "all", label: `All ${party.toLowerCase()}s`, params: {} },
+        { key: "active", label: `Active ${party.toLowerCase()}s`, params: { status: "active" } },
         { key: "open", label: "With open projects", params: { openProjects: "1" } },
         { key: "qatar", label: "Clients in Qatar", params: { country: "Qatar" } },
         { key: "abroad", label: "Clients outside Qatar", params: { abroad: "1" } },
@@ -69,7 +71,7 @@ export function ClientsListPage() {
       actions={
         canEdit && (
           <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-client">
-            <Plus /> New client
+            <Plus /> New {party.toLowerCase()}
           </Button>
         )
       }
@@ -104,6 +106,7 @@ export function ClientRecordPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useSession();
+  const uc = useIsUc();
   const canEdit = usePermission("clients") === "edit";
   const [editing, setEditing] = useState(false);
   const [contact, setContact] = useState<ContactRow | "new" | null>(null);
@@ -119,7 +122,7 @@ export function ClientRecordPage() {
       header={
         <HighlightsPanel
           icon={<Building2 />}
-          objectLabel="Client"
+          objectLabel={uc ? "Tenant" : "Client"}
           title={`${c.code} · ${c.name}`}
           actions={
             <>

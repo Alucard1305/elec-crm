@@ -38,14 +38,25 @@ function DivisionChecks({ value, set }: { value: string; set: (v: string) => voi
 }
 const divisionsCustom = { divisionIds: (value: string, set: (v: string) => void) => <DivisionChecks value={value} set={set} /> };
 
+/** Urban Capital (Dad #850/#852): "Tenant" labels, no division ticks; new tenants belong to Urban Capital. */
+function useClientForm() {
+  const { division } = useSession();
+  const uc = division?.slug === "urban-capital";
+  const fields = uc
+    ? CLIENT_FIELDS.map((f) => (f.key === "code" ? { ...f, label: "Tenant code" } : f))
+    : withDivisions(CLIENT_FIELDS);
+  return { uc, party: uc ? "tenant" : "client", fields, ucId: uc ? String(division!.id) : null };
+}
+
 export function ClientEditDialog({ client: c, hasProjects, divisionIds, onClose }: { client: ClientRow; hasProjects: boolean; divisionIds: number[]; onClose: () => void }) {
   const qc = useQueryClient();
   // A prospect (EST-…) keeps its code editable: saving a real code renumbers its projects (#704).
   const lockCode = hasProjects && !String(c.code).startsWith("EST-");
+  const form = useClientForm();
   return (
     <EntityFormDialog
       title={`Edit ${c.code} · ${c.name}`}
-      fields={withDivisions(CLIENT_FIELDS)}
+      fields={form.fields}
       initial={{ ...c, divisionIds: divisionIds.join(",") }}
       custom={divisionsCustom}
       idPrefix="client"
@@ -66,18 +77,19 @@ export function NewClientDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const next = useQuery({ queryKey: ["clients-next-code"], queryFn: () => api<{ code: string }>("/clients/next-code"), staleTime: 0 });
+  const form = useClientForm();
   if (next.isLoading) return null;
   return (
     <EntityFormDialog
-      title="New client"
-      fields={withDivisions(CLIENT_FIELDS)}
+      title={`New ${form.party}`}
+      fields={form.fields}
       custom={divisionsCustom}
       initial={{ code: next.data?.code ?? "" }}
       idPrefix="client"
-      submitLabel="Create client"
+      submitLabel={`Create ${form.party}`}
       hints={{ code: "Suggested: the next free code. You can change it." }}
       onSubmit={async (json) => {
-        const r = await api<{ id: number }>("/clients", { method: "POST", json });
+        const r = await api<{ id: number }>("/clients", { method: "POST", json: form.ucId ? { ...json, divisionIds: form.ucId } : json });
         await qc.invalidateQueries({ queryKey: ["clients"] });
         navigate(`/clients/${r.id}`);
       }}
@@ -230,7 +242,7 @@ export function PrivateCard({ client: c, base = "/clients", noun = "client", que
         <input type="checkbox" checked={Boolean(c.super_admin_only)} disabled={set.isPending} onChange={(e) => set.mutate(e.target.checked)} data-testid="private-toggle" />
         Super Admin only
       </label>
-      <p className="text-muted">When ticked, only a Super Admin sees this {noun}{noun === "client" ? ", its projects and its documents" : " and its expenses"}. Admins and users do not.</p>
+      <p className="text-muted">When ticked, only a Super Admin sees this {noun}{noun === "client" ? ", its projects and its documents" : noun === "supplier" ? " and its expenses" : ""}. Admins and users do not.</p>
       <ErrorBox message={error} />
     </Card>
   );
