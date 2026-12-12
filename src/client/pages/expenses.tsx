@@ -32,6 +32,8 @@ interface ExpenseListRow {
   category: string;
   description: string;
   requestedBy: string | null;
+  expenseType: string | null;
+  location: string | null;
   amount: number;
   currency: string;
   method: string;
@@ -63,6 +65,8 @@ const columns: ListColumn<ExpenseListRow>[] = [
   { accessorKey: "category", header: "Category" },
   { accessorKey: "description", header: "Description" },
   { accessorKey: "requestedBy", header: "Requested by", cell: ({ getValue }) => getValue<string>() ?? "—" },
+  { accessorKey: "expenseType", header: "Type", cell: ({ getValue }) => getValue<string>() ?? "—" },
+  { accessorKey: "location", header: "Location", cell: ({ getValue }) => getValue<string>() ?? "—" },
   { accessorKey: "supplierName", header: "Supplier", cell: ({ getValue }) => getValue<string>() ?? "—" },
   { accessorKey: "method", header: "Paid by", cell: ({ row }) => `${methodLabel(row.original.method)}${row.original.bankName ? ` · ${row.original.bankName}` : ""}` },
   { accessorKey: "amount", header: "Amount", numeric: true, cell: ({ row }) => `${row.original.currency === "QAR" ? "" : row.original.currency + " "}${formatMoney(row.original.amount)}`, exportValue: (r) => r.amount / 100 },
@@ -370,7 +374,12 @@ export function ExpenseRecordPage() {
               { label: "Number", value: e.number ?? "Given at approval" },
               { label: "Category", value: String(e.category) },
               { label: "Description", value: String(e.description), wide: true },
+              { label: "Description 2", value: e.description_2 ? String(e.description_2) : null, wide: true },
               { label: "Requested by", value: e.requested_by ? String(e.requested_by) : null },
+              { label: "Type of expense", value: e.expense_type ? String(e.expense_type) : null },
+              { label: "Location", value: e.location ? String(e.location) : null },
+              { label: "Vehicle plate", value: e.vehicle_plate ? String(e.vehicle_plate) : null },
+              { label: "Receipt to auditors", value: e.receipt_to_auditors ? "Yes" : "No" },
               { label: "Supplier", value: e.supplier_id ? <Link to={`/suppliers/${String(e.supplier_id)}`} className="text-info hover:underline">{String(e.supplier_name)}</Link> : null },
               { label: "Supplier PO", value: e.supplier_po_id ? <Link to={`/supplier-pos/${String(e.supplier_po_id)}`} className="text-info hover:underline">{String(e.supplier_po_number ?? `Draft #${String(e.supplier_po_id)}`)}</Link> : null },
               { label: "Paid by", value: `${methodLabel(e.method)} · ${String(e.bank_name ?? "")} ${String(e.account_name ?? "")}`.trim() },

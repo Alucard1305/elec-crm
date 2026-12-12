@@ -930,6 +930,12 @@ export const expenses = sqliteTable(
     description: text("description").notNull(),
     /** Who asked for the expense, free text (Dad #901, migration 0027). */
     requestedBy: text("requested_by"),
+    /** FileMaker cash-office fields (Dad #889, migration 0028). */
+    expenseType: text("expense_type"),
+    description2: text("description_2"),
+    location: text("location"),
+    vehiclePlate: text("vehicle_plate"),
+    receiptToAuditors: integer("receipt_to_auditors", { mode: "boolean" }).notNull().default(false),
     amount: integer("amount").notNull(),
     currency: text("currency").notNull().default("QAR"),
     exchangeRateMicros: integer("exchange_rate_micros").notNull().default(1_000_000),
