@@ -73,3 +73,28 @@ describe("Elec Qatar sub-division from the list (#781, #783)", () => {
     expect(raw.prepare("SELECT tracker_division AS t FROM projects WHERE id = 1").get()).toEqual({ t: null });
   });
 });
+
+describe("project type for many projects at once (#951)", () => {
+  it("changes only the type and rejects unknown values", async () => {
+    const { Hono } = await import("hono");
+    const { projects } = await import("../../src/worker/routes/projects");
+    const { createD1 } = await import("./sqlite-adapter");
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+      INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'eq-technical', 'EQ Technical', 'EQ Technical W.L.L.');
+      INSERT INTO clients (id, code, name) VALUES (1, '10357', 'Vendome');
+      INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 1, 1, 1, '10357-1', 'AMC');
+    `);
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    const put = (type: string) => app.request("/projects/1/type", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }, { DB: d1 } as never);
+    expect((await put("bogus")).status).toBe(400);
+    expect((await put("amc")).status).toBe(200);
+    expect(raw.prepare("SELECT type, status, description FROM projects WHERE id = 1").get()).toEqual({ type: "amc", status: "open", description: "AMC" });
+  });
+});

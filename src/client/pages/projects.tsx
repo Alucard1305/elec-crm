@@ -158,6 +158,74 @@ function ProjectStatusCell({ row }: { row: ProjectListRow }) {
   );
 }
 
+type BulkField = "trackerDivision" | "type" | "status";
+const BULK: Record<BulkField, { label: string; path: string; options: { value: string; label: string }[]; of: (r: ProjectListRow) => string }> = {
+  trackerDivision: { label: "Division", path: "tracker-division", options: TRACKER_DIVISIONS.map((d) => ({ value: d, label: subLabel(d) })), of: (r) => r.trackerDivision ?? "" },
+  type: { label: "Type", path: "type", options: PROJECT_TYPES, of: (r) => r.type },
+  status: { label: "Status", path: "status", options: PROJECT_STATUSES, of: (r) => r.status },
+};
+
+/**
+ * Set Division, Type or Status for all ticked projects at once (Dad #951: "copy the first one to all").
+ * The value starts as the first ticked row's value; one call per row so permissions and history stay per project.
+ */
+function ProjectBulkEdit({ rows, done }: { rows: ProjectListRow[]; done: () => void }) {
+  const qc = useQueryClient();
+  const [field, setField] = useState<BulkField>("status");
+  const [value, setValue] = useState(BULK.status.of(rows[0]!));
+  const [saving, setSaving] = useState(false);
+  const f = BULK[field];
+  // Only Elec Qatar projects have a sub-division (Cooling, MEP...); the others keep their company.
+  const targets = field === "trackerDivision" ? rows.filter((r) => r.divisionSlug === "elec-qatar") : rows;
+  const apply = async () => {
+    setSaving(true);
+    const failed: string[] = [];
+    for (const r of targets) {
+      try {
+        await api(`/projects/${r.id}/${f.path}`, { method: "PUT", json: { [field]: value || null } });
+      } catch (err) {
+        failed.push(`${r.code}: ${err instanceof Error ? err.message : "not saved"}`);
+      }
+    }
+    await qc.invalidateQueries({ queryKey: ["projects"] });
+    setSaving(false);
+    if (failed.length) alert(`Not changed:\n${failed.join("\n")}`);
+    else done();
+  };
+  return (
+    <>
+      <select
+        aria-label="Field to set"
+        className="h-7 rounded border border-line bg-white px-1 text-xs"
+        value={field}
+        onChange={(e) => {
+          const k = e.target.value as BulkField;
+          setField(k);
+          setValue(BULK[k].of(rows[0]!));
+        }}
+      >
+        {(Object.keys(BULK) as BulkField[]).map((k) => (
+          <option key={k} value={k}>
+            {BULK[k].label}
+          </option>
+        ))}
+      </select>
+      <select aria-label="New value" className="h-7 rounded border border-line bg-white px-1 text-xs" value={value} onChange={(e) => setValue(e.target.value)}>
+        {field === "trackerDivision" && <option value="">Elec Qatar (none)</option>}
+        {f.options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <Button variant="brand" disabled={saving || targets.length === 0} onClick={apply} data-testid="bulk-apply">
+        {saving ? "Saving…" : `Apply to ${targets.length}`}
+      </Button>
+      {field === "trackerDivision" && targets.length < rows.length && <span className="text-xs text-muted">Only Elec Qatar projects have a division to set.</span>}
+    </>
+  );
+}
+
 /** New or edit project. With `clientId` preset (from a client page) the client box is fixed. */
 export function ProjectFormDialog({
   project,
@@ -263,6 +331,7 @@ export function ProjectsListPage() {
         ]}
         extraParams={{ divisionId: division?.id, clientId }}
         rowHref={(r) => `/projects/${r.id}`}
+        bulkActions={canEdit ? (rows, clear) => <ProjectBulkEdit rows={rows} done={clear} /> : undefined}
         actions={
           canEdit && (
             <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-project">

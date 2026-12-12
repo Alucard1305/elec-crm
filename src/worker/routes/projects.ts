@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { PROJECT_FIELDS, PROJECT_STATUSES, TRACKER_DIVISIONS } from "../../shared/entities";
+import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
 import { auditStatement, canEditModule, canViewModule, columnsFor, notPrivate, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
 
@@ -175,7 +175,7 @@ projects.put("/:id{[0-9]+}", async (c) => {
 
 /** Status only, changed straight from the projects list (Dad #715). */
 /** One field changed straight from the list: Status (#715) and the Elec Qatar division, e.g. Cooling (#781, #783). */
-async function quickUpdate(c: Context<AppEnv>, key: "status" | "trackerDivision", value: string | null) {
+async function quickUpdate(c: Context<AppEnv>, key: "status" | "type" | "trackerDivision", value: string | null) {
   const user = c.get("user");
   const id = Number(c.req.param("id"));
   const db = c.env.DB;
@@ -202,6 +202,14 @@ projects.put("/:id{[0-9]+}/status", async (c) => {
   const status = String(body?.status ?? "");
   if (!PROJECT_STATUSES.some((s) => s.value === status)) return c.json({ error: "Unknown status." }, 400);
   return quickUpdate(c, "status", status);
+});
+
+/** Type only, set for many projects at once from the list (Dad #951). */
+projects.put("/:id{[0-9]+}/type", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { type?: unknown } | null;
+  const type = String(body?.type ?? "");
+  if (!PROJECT_TYPES.some((t) => t.value === type)) return c.json({ error: "Unknown type." }, 400);
+  return quickUpdate(c, "type", type);
 });
 
 projects.put("/:id{[0-9]+}/tracker-division", async (c) => {
