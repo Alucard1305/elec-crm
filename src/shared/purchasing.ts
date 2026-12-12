@@ -38,6 +38,7 @@ export const EXPENSE_FIELDS: FieldDef[] = [
   { key: "ucUnitId", col: "uc_unit_id", label: "Unit (Urban Capital)", kind: "ref" },
   { key: "supplierId", col: "supplier_id", label: "Supplier (paid to)", kind: "ref", ref: "supplier" },
   { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 300, wide: true },
+  { key: "requestedBy", col: "requested_by", label: "Requested by", kind: "text", max: 80 },
   { key: "amount", col: "amount", label: "Amount", kind: "money", required: true },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: CURRENCIES.map((c) => ({ value: c, label: c })), default: "QAR" },
   { key: "method", col: "method", label: "Paid by", kind: "select", options: PAYMENT_METHODS, required: true, default: "cash" },

@@ -928,6 +928,8 @@ export const expenses = sqliteTable(
     expenseDate: text("expense_date").notNull(),
     category: text("category").notNull(),
     description: text("description").notNull(),
+    /** Who asked for the expense, free text (Dad #901, migration 0027). */
+    requestedBy: text("requested_by"),
     amount: integer("amount").notNull(),
     currency: text("currency").notNull().default("QAR"),
     exchangeRateMicros: integer("exchange_rate_micros").notNull().default(1_000_000),

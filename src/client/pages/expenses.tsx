@@ -31,6 +31,7 @@ interface ExpenseListRow {
   expenseDate: string;
   category: string;
   description: string;
+  requestedBy: string | null;
   amount: number;
   currency: string;
   method: string;
@@ -61,6 +62,7 @@ const columns: ListColumn<ExpenseListRow>[] = [
   { id: "project", accessorKey: "projectCode", header: "Project", cell: ({ row }) => `${row.original.projectCode} - ${row.original.projectName}`, exportValue: (r) => `${r.projectCode} - ${r.projectName}` },
   { accessorKey: "category", header: "Category" },
   { accessorKey: "description", header: "Description" },
+  { accessorKey: "requestedBy", header: "Requested by", cell: ({ getValue }) => getValue<string>() ?? "—" },
   { accessorKey: "supplierName", header: "Supplier", cell: ({ getValue }) => getValue<string>() ?? "—" },
   { accessorKey: "method", header: "Paid by", cell: ({ row }) => `${methodLabel(row.original.method)}${row.original.bankName ? ` · ${row.original.bankName}` : ""}` },
   { accessorKey: "amount", header: "Amount", numeric: true, cell: ({ row }) => `${row.original.currency === "QAR" ? "" : row.original.currency + " "}${formatMoney(row.original.amount)}`, exportValue: (r) => r.amount / 100 },
@@ -368,6 +370,7 @@ export function ExpenseRecordPage() {
               { label: "Number", value: e.number ?? "Given at approval" },
               { label: "Category", value: String(e.category) },
               { label: "Description", value: String(e.description), wide: true },
+              { label: "Requested by", value: e.requested_by ? String(e.requested_by) : null },
               { label: "Supplier", value: e.supplier_id ? <Link to={`/suppliers/${String(e.supplier_id)}`} className="text-info hover:underline">{String(e.supplier_name)}</Link> : null },
               { label: "Supplier PO", value: e.supplier_po_id ? <Link to={`/supplier-pos/${String(e.supplier_po_id)}`} className="text-info hover:underline">{String(e.supplier_po_number ?? `Draft #${String(e.supplier_po_id)}`)}</Link> : null },
               { label: "Paid by", value: `${methodLabel(e.method)} · ${String(e.bank_name ?? "")} ${String(e.account_name ?? "")}`.trim() },

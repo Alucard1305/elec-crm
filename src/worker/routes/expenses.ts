@@ -130,7 +130,7 @@ expenses.get("/expenses", async (c) => {
   const from = `FROM expenses e JOIN projects pr ON pr.id = e.project_id JOIN divisions d ON d.id = e.division_id LEFT JOIN suppliers s ON s.id = e.supplier_id
     LEFT JOIN bank_accounts b ON b.id = e.bank_account_id ${w.sql}`;
   const res = await pagedList(c.env.DB, {
-    select: `e.id, e.number, e.status, e.expense_date AS expenseDate, e.category, e.description, e.amount, e.currency, e.method, e.cheque_status AS chequeStatus,
+    select: `e.id, e.number, e.status, e.expense_date AS expenseDate, e.category, e.description, e.requested_by AS requestedBy, e.amount, e.currency, e.method, e.cheque_status AS chequeStatus,
              e.project_id AS projectId, pr.code AS projectCode, pr.description AS projectName, s.name AS supplierName, d.name AS divisionName, b.bank_name AS bankName`,
     from,
     params: w.params,
