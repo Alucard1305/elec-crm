@@ -17,6 +17,7 @@ import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
+import { Input } from "@/components/ui/form";
 import { DocRelatedList } from "./documents";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { PaymentsRelated } from "./payments";
@@ -273,7 +274,8 @@ export function ProjectFormDialog({
   return (
     <EntityFormDialog
       title={project ? `Edit project ${project.code}` : "New project"}
-      fields={PROJECT_FIELDS}
+      // Code shown read-only on top: it is generated, never edited (Dad #971).
+      fields={project ? [{ key: "code", col: "code", label: `${project.division_slug === "urban-capital" ? "Landlord" : "Project"} code`, kind: "text" }, ...PROJECT_FIELDS] : PROJECT_FIELDS}
       initial={initial}
       idPrefix="project"
       submitLabel={project ? undefined : "Create project"}
@@ -289,6 +291,7 @@ export function ProjectFormDialog({
         contactId: contacts.data ?? [],
       }}
       custom={{
+        code: (value) => <Input id="project-code" value={value} readOnly disabled data-testid="project-code" />,
         clientId: (value, set) => (
           <ClientPicker
             id="project-clientId"
@@ -305,7 +308,8 @@ export function ProjectFormDialog({
       onValuesChange={(v, key) => (key === "clientId" ? { ...v, contactId: "" } : undefined)}
       onSubmit={async (json) => {
         if (project) {
-          await api(`/projects/${project.id}`, { method: "PUT", json });
+          const { code: _code, ...rest } = json; // read-only, never sent
+          await api(`/projects/${project.id}`, { method: "PUT", json: rest });
           await qc.invalidateQueries({ queryKey: ["project", String(project.id)] });
         } else {
           const r = await api<{ id: number }>("/projects", { method: "POST", json });
