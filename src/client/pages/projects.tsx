@@ -305,7 +305,7 @@ export function ProjectRecordPage() {
         <HighlightsPanel
           icon={<FolderKanban />}
           objectLabel={`${p.division_slug === "urban-capital" ? "Landlord" : "Project"} · ${p.division_name}`}
-          title={`${p.code} - ${p.description}`}
+          title={p.description || p.code}
           actions={
             <>
               {canEdit && (
