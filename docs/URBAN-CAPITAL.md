@@ -16,6 +16,8 @@ and whether 0.11 QAR/kWh, 4.4 QAR/m3 and the 200 QAR allowance apply to every un
 Sources: Dad's Telegram requests #484-#498 (screenshots of his FileMaker layouts) and #523-#531
 (the field list of his FileMaker table "Urban Capital", 211 fields), all 2026-12-09.
 
+**Phase 4 (2026-12-12, migration 0025): rent invoicing (#842, #844, #846).** Rentals has a "Rent due" card: pick a date (default today + 7 days), see each contract's rent periods that started by then with no invoice yet, plus the tenant's open charges, tick and press Issue invoices. Each contract gets one numbered Urban Capital invoice of type Rent (rent for the period + open charges, no VAT), approved at once for approvers, otherwise sent for approval. Periods anchor on the contract's start day; a short last period is charged by day (rent × 12 ÷ 365 × days, to confirm with Dad). Contracts link to a Tenant record (`uc_leases.client_id`); invoices carry `uc_lease_id`, `period_start`, `period_end` with a unique index so a period cannot be invoiced twice; cancelling frees the period and its charges. Payments go through the normal Payments screen and the occupancy grid reads paid / part / due from the rent invoice. Months already recorded as rent receipts are never billed again. Not built: automatic emailing (waits on Dad's answer to "elettronicamente").
+
 ## What the FileMaker file is
 
 One flat table holds everything. A field `Type_of_Record` says what each row is (for example

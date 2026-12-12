@@ -146,3 +146,6 @@ Skipped / known limits
 Before go-live
 - Run `scripts/clear-business-data.sql` (see the README), then import in this order: clients,
   suppliers, products, projects, past invoices, past payments, employees, attendance.
+
+## After Phase 4
+- Rent invoicing (Dad #842 #844 #846), migration 0025, branch dad-rent-invoicing, not deployed (12 Dec 2026).
