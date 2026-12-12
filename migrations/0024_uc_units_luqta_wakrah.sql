@@ -10,11 +10,11 @@ ALTER TABLE `uc_units` ADD `tenant_pays_wifi` integer DEFAULT false NOT NULL;-->
 -- Each property becomes project <client>-1 of Dad's client, only if that client exists and has no such project (the demo database has neither).
 -- Amounts: QAR per month in minor units. owner_rent = Dad's untitled column (what UC pays the owner); monthly_costs = his wifi column.
 INSERT INTO `projects` (`division_id`, `client_id`, `seq`, `code`, `description`, `type`, `status`, `currency`, `uc_landlord`, `uc_ground_rent`)
-SELECT d.id, c.id, 1, '1170-1', '1170-1 - Villa Luqta 4 Units', 'other', 'open', 'QAR', 'JASSIM AL KATER', 750000
+SELECT d.id, c.id, 1, '1170-1', 'Villa Luqta 4 Units', 'other', 'open', 'QAR', 'JASSIM AL KATER', 750000
 FROM `divisions` d, `clients` c WHERE d.slug = 'urban-capital' AND c.code = '1170' AND c.status <> 'deleted'
 AND NOT EXISTS (SELECT 1 FROM `projects` WHERE `code` = '1170-1') AND NOT EXISTS (SELECT 1 FROM `projects` WHERE `client_id` = c.id AND `seq` = 1);--> statement-breakpoint
 INSERT INTO `projects` (`division_id`, `client_id`, `seq`, `code`, `description`, `type`, `status`, `currency`, `uc_landlord`, `uc_ground_rent`)
-SELECT d.id, c.id, 1, '1174-1', '1174-1 - Wakrah Building 10 Units', 'other', 'open', 'QAR', 'MOHAMMED AL QADI', 3500000
+SELECT d.id, c.id, 1, '1174-1', 'Wakrah Building 10 Units', 'other', 'open', 'QAR', 'MOHAMMED AL QADI', 3500000
 FROM `divisions` d, `clients` c WHERE d.slug = 'urban-capital' AND c.code = '1174' AND c.status <> 'deleted'
 AND NOT EXISTS (SELECT 1 FROM `projects` WHERE `code` = '1174-1') AND NOT EXISTS (SELECT 1 FROM `projects` WHERE `client_id` = c.id AND `seq` = 1);--> statement-breakpoint
 INSERT INTO `uc_units` (`project_id`, `code`, `description`, `unit_type`, `owner_rent`, `monthly_costs`, `furnished`, `tenant_pays_kahramaa`, `tenant_pays_wifi`)
