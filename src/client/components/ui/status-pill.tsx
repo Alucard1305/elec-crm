@@ -17,6 +17,7 @@ const TONES: Record<string, Tone> = {
   partially_paid: "info",
   paid: "success",
   overdue: "danger",
+  late: "danger",
   active: "success",
   inactive: "neutral",
   open: "info",

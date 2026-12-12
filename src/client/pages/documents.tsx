@@ -452,8 +452,8 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
   const fields = DOC_HEADER_FIELDS[type]
     .filter((f) => f.key !== "estimateId" && !(uc && f.key === "divisionId"))
     .map((f) => (uc && f.key === "clientId" ? { ...f, label: "Tenant" } : f))
-    // Rent invoices are issued from Rentals (#842), not typed here.
-    .map((f) => (type === "invoice" && f.key === "type" ? { ...f, options: f.options?.filter((o) => o.value !== "rent") } : f));
+    // Rent invoices are issued from Rentals (#842), not typed here; an existing one keeps its true type.
+    .map((f) => (type === "invoice" && f.key === "type" && initial.type !== "rent" ? { ...f, options: f.options?.filter((o) => o.value !== "rent") } : f));
   const [values, setValues] = useState<FormValues>(() => {
     const v = toFormValues(DOC_HEADER_FIELDS[type], initial);
     return uc && !v.divisionId ? { ...v, divisionId: String(division!.id) } : v;

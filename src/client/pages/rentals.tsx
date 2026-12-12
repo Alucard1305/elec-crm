@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Armchair, Building2, Landmark, Plus, Receipt as ReceiptIcon, ShieldCheck } from "lucide-react";
-import { CHARGE_TYPES, CHARGE_TYPE_LABEL, DEPOSIT_TYPES, MAINTENANCE_CATEGORIES, monthCell, type RentInvoice, RENT_MODES, RENT_MODE_LABEL, yearMonths, type MonthCell } from "@shared/rentals";
+import { type DueRow, CHARGE_TYPES, CHARGE_TYPE_LABEL, DEPOSIT_TYPES, MAINTENANCE_CATEGORIES, monthCell, type RentInvoice, RENT_MODES, RENT_MODE_LABEL, yearMonths, type MonthCell } from "@shared/rentals";
 import { formatAppDate, formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -14,11 +14,12 @@ import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
 import { StatusPill } from "@/components/ui/status-pill";
 import { ErrorBox } from "@/components/record/entity-form";
 import { AttachmentsCard } from "@/components/record/attachments";
+import { ClientPicker } from "@/components/record/client-picker";
 
 interface Property { id: number; code: string; description: string; landlord: string | null; groundRent: number | null }
 interface Unit { id: number; projectId: number; code: string; description: string | null; unitType: string | null; areaSqm: number | null; ownerRent: number | null; monthlyCosts: number | null; proposedRent: number | null; notes: string | null; furnished: boolean; tenantPaysKahramaa: boolean; tenantPaysWifi: boolean }
 interface Lease {
-  id: number; unitId: number; tenantName: string; nationality: string | null; qatariId: string | null; passport: string | null; mobile: string | null; email: string | null;
+  id: number; unitId: number; clientId: number | null; tenantName: string; nationality: string | null; qatariId: string | null; passport: string | null; mobile: string | null; email: string | null;
   startDate: string; endDate: string | null; monthlyRent: number; deposit: number | null; depositType: string | null; depositReturnedDate: string | null; paymentMode: string | null; notes: string | null;
 }
 interface Receipt { leaseId: number; month: string; amount: number; paidDate: string | null; mode: string | null; reference: string | null; bounced: boolean }
@@ -139,6 +140,7 @@ export function RentalsPage() {
           </div>
         )}
       </Card>
+      {d?.canEdit && nUnits > 0 && <RentDueCard data={d} onLease={setLease} />}
       {d && nUnits > 0 && <ChargesCard data={d} onOpen={setCharge} />}
       {d && nUnits > 0 && <DepositsCard data={d} onOpen={setLease} />}
       {d && d.properties.length > 0 && <FurnitureCard data={d} onOpen={setItem} />}
@@ -307,6 +309,7 @@ function LeaseModal({ lease, data, onClose }: { lease: Partial<Lease>; data: Dat
     unitId: lease.unitId ?? data.units[0]?.id ?? 0, tenantName: lease.tenantName ?? "", nationality: lease.nationality ?? "", qatariId: lease.qatariId ?? "", passport: lease.passport ?? "",
     mobile: lease.mobile ?? "", email: lease.email ?? "", startDate: lease.startDate ?? todayInQatar(), endDate: lease.endDate ?? "", monthlyRent: qar(lease.monthlyRent),
     deposit: qar(lease.deposit), depositType: lease.depositType ?? "", depositReturnedDate: lease.depositReturnedDate ?? "", paymentMode: lease.paymentMode ?? "", notes: lease.notes ?? "",
+    clientId: lease.clientId ? String(lease.clientId) : "",
   });
   const { error, setError, saving, save } = useSave(onClose);
   const set = (k: keyof typeof l, v: string | number) => setL((x) => ({ ...x, [k]: v }));
@@ -316,7 +319,7 @@ function LeaseModal({ lease, data, onClose }: { lease: Partial<Lease>; data: Dat
     if (!l.tenantName.trim()) return setError("Enter the tenant.");
     if (monthlyRent === null) return setError("Enter the monthly rent.");
     if (deposit === null && l.deposit.trim()) return setError("Check the deposit.");
-    const json = { ...l, monthlyRent, deposit, depositType: l.depositType || null, paymentMode: l.paymentMode || null };
+    const json = { ...l, monthlyRent, deposit, depositType: l.depositType || null, paymentMode: l.paymentMode || null, clientId: l.clientId ? Number(l.clientId) : null };
     void save(lease.id ? `/rentals/leases/${lease.id}` : "/rentals/leases", lease.id ? "PUT" : "POST", json);
   };
 
@@ -330,6 +333,9 @@ function LeaseModal({ lease, data, onClose }: { lease: Partial<Lease>; data: Dat
           </Select>
         </Field>
         <Field label="Tenant (person or company)" htmlFor="l-tenant" required><Input id="l-tenant" value={l.tenantName} onChange={(e) => set("tenantName", e.target.value)} /></Field>
+        <Field label="Tenant record" htmlFor="doc-l-client" hint="Link the Tenant to issue rent invoices." wide>
+          <ClientPicker id="doc-l-client" value={l.clientId} initialLabel={lease.clientId ? lease.tenantName : undefined} onChange={(v) => set("clientId", v)} />
+        </Field>
         <Field label="Nationality" htmlFor="l-nat"><Input id="l-nat" value={l.nationality} onChange={(e) => set("nationality", e.target.value)} /></Field>
         <Field label="Qatari ID" htmlFor="l-qid"><Input id="l-qid" value={l.qatariId} onChange={(e) => set("qatariId", e.target.value)} /></Field>
         <Field label="Passport" htmlFor="l-pass"><Input id="l-pass" value={l.passport} onChange={(e) => set("passport", e.target.value)} /></Field>
@@ -460,6 +466,102 @@ function MonthModal({ month, data, cells, months, onClose }: { month: string; da
         Costs QAR {qar(spent)} · Net <b className={received - spent < 0 ? "text-danger" : ""}>QAR {qar(received - spent)}</b>
       </p>
     </Modal>
+  );
+}
+
+/** Rent due (#842/#844): periods not yet invoiced up to a date; one numbered invoice per contract with its open charges. */
+function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => void }) {
+  const qc = useQueryClient();
+  const [date, setDate] = useState(() => new Date(Date.parse(todayInQatar()) + 7 * 86_400_000).toISOString().slice(0, 10));
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ issued: { leaseId: number; invoiceId: number; number: string | null }[]; skipped: { leaseId: number; reason: string }[] } | null>(null);
+  const q = useQuery({ queryKey: ["rentals", "due", date], queryFn: () => api<{ date: string; rows: DueRow[] }>(`/rentals/due?date=${date}`), retry: false });
+  if (q.error instanceof ApiError && q.error.status === 403) return null; // not allowed to invoice: no card
+  const rows = q.data?.rows ?? [];
+  const key = (r: DueRow) => `${r.leaseId}|${r.period.start}`;
+  const total = (r: DueRow) => r.period.amount + r.charges.reduce((t, c) => t + c.amount, 0);
+  const chosen = rows.filter((r) => ticked.has(key(r)) && r.clientId);
+  const label = (id: number) => { const r = rows.find((x) => x.leaseId === id); return r ? `${r.unitCode} · ${r.tenantName}` : `Contract ${id}`; };
+  const toggle = (r: DueRow) => setTicked((t) => { const n = new Set(t); if (!n.delete(key(r))) n.add(key(r)); return n; });
+  const issue = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const items = chosen.map((r) => ({ leaseId: r.leaseId, periodStart: r.period.start, chargeIds: r.charges.map((c) => c.id) }));
+      const res = await api<NonNullable<typeof result>>("/rentals/invoices", { method: "POST", json: { items } });
+      // Keep the names of the rows just issued: the refetch below drops them from the list.
+      setResult({ ...res, issued: res.issued.map((i) => ({ ...i, label: label(i.leaseId) })) } as typeof res);
+      setTicked(new Set());
+      await qc.invalidateQueries({ queryKey: ["rentals"] });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Issuing failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader icon={<ReceiptIcon />} title="Rent due" count={rows.length}
+        actions={
+          <>
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Due up to" data-testid="due-date" />
+            <Button variant="brand" onClick={() => void issue()} disabled={busy || chosen.length === 0} data-testid="due-issue">Issue invoices ({chosen.length})</Button>
+          </>
+        } />
+      <p className="px-4 pb-3 text-muted">Rent periods starting up to the date above that have no invoice yet. Open charges go on the first invoice of each contract.</p>
+      <div className="px-4 pb-3"><ErrorBox message={error} /></div>
+      {result && (
+        <div className="px-4 pb-3 text-sm" data-testid="due-result">
+          <p className="font-medium">Issued {result.issued.length}, skipped {result.skipped.length}</p>
+          <ul className="mt-1 space-y-0.5">
+            {result.issued.map((i) => (
+              <li key={i.invoiceId}>
+                {(i as { label?: string }).label}: {i.number ? <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>{i.number}</Link> : <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>sent for approval</Link>}
+              </li>
+            ))}
+            {result.skipped.map((s) => <li key={s.leaseId} className="text-danger">{label(s.leaseId)}: {s.reason}</li>)}
+          </ul>
+        </div>
+      )}
+      {q.isLoading ? <Spinner /> : q.isError ? <ErrorState message={q.error instanceof ApiError ? q.error.message : "Rent due could not be loaded."} onRetry={() => q.refetch()} /> : rows.length === 0 ? <EmptyState title="Nothing due" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead>
+              <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
+                <th className="h-8 w-10 px-4" />
+                <th className="px-3 text-start font-semibold">Unit</th>
+                <th className="px-3 text-start font-semibold">Tenant</th>
+                <th className="px-3 text-start font-semibold">Period</th>
+                <th className="px-3 text-end font-semibold">Rent</th>
+                <th className="px-3 text-end font-semibold">Charges</th>
+                <th className="px-3 text-end font-semibold">Total</th>
+                <th className="px-3 text-start font-semibold" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={key(r)} className="border-b border-line-soft" data-testid={`due-${r.leaseId}`}>
+                  <td className="h-10 px-4"><input type="checkbox" checked={ticked.has(key(r))} disabled={!r.clientId} onChange={() => toggle(r)} aria-label={`Issue ${r.unitCode}`} /></td>
+                  <td className="px-3">{r.unitCode}</td>
+                  <td className="px-3">
+                    {r.tenantName}
+                    {!r.clientId && <button className="ms-2 text-xs text-brand hover:underline" onClick={() => { const l = data.leases.find((x) => x.id === r.leaseId); if (l) onLease(l); }}>Link a Tenant first</button>}
+                  </td>
+                  <td className="px-3 whitespace-nowrap">{formatAppDate(r.period.start)} to {formatAppDate(r.period.end)}{!r.period.full && ` (${r.period.days} days)`}</td>
+                  <td className="px-3 text-end">{qar(r.period.amount)}</td>
+                  <td className="px-3 text-end">{r.charges.length ? `${qar(r.charges.reduce((t, c) => t + c.amount, 0))} (${r.charges.map((c) => CHARGE_TYPE_LABEL[c.type as (typeof CHARGE_TYPES)[number]] ?? c.type).join(", ")})` : ""}</td>
+                  <td className="px-3 text-end font-medium">{qar(total(r))}</td>
+                  <td className="px-3">{r.late && <StatusPill status="late" />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
 
