@@ -67,22 +67,23 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
     ),
     exportValue: (r) => `${r.clientCode} ${r.clientName}`,
   },
+  // Short columns never wrap, so extra width goes to name and client (Dad #964, #966).
   {
     id: "division",
     accessorKey: "divisionName",
     header: "Division",
-    cell: ({ row }) => <ProjectDivisionCell row={row.original} />,
+    cell: ({ row }) => <span className="whitespace-nowrap"><ProjectDivisionCell row={row.original} /></span>,
     exportValue: (r) => (r.trackerDivision ? `${r.divisionName} · ${subLabel(r.trackerDivision)}` : r.divisionName),
   },
-  { accessorKey: "type", header: "Type", cell: ({ getValue }) => projectTypeLabel(getValue<string>()), exportValue: (r) => projectTypeLabel(r.type) },
+  { accessorKey: "type", header: "Type", cell: ({ getValue }) => <span className="whitespace-nowrap">{projectTypeLabel(getValue<string>())}</span>, exportValue: (r) => projectTypeLabel(r.type) },
   { accessorKey: "status", header: "Status", cell: ({ row }) => <ProjectStatusCell row={row.original} />, exportValue: (r) => PROJECT_STATUSES.find((s) => s.value === r.status)?.label ?? r.status },
   {
     accessorKey: "amount",
     header: "Amount",
-    cell: ({ row }) => (row.original.amount === null ? "" : `${row.original.currency} ${formatMoney(row.original.amount)}`),
+    cell: ({ row }) => (row.original.amount === null ? "" : <span className="whitespace-nowrap">{`${row.original.currency} ${formatMoney(row.original.amount)}`}</span>),
     exportValue: (r) => (r.amount === null ? "" : `${r.currency} ${formatMoney(r.amount)}`),
   },
-  { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => formatAppDate(getValue<string>()), exportValue: (r) => r.startDate ?? "" },
+  { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" },
 ];
 
 /** "COOLING DIVISION" → "Cooling"; MEP stays an acronym. */
