@@ -48,6 +48,7 @@ export function DataTable<T extends { id: number }>({
   mobileTitle,
   mobileSubtitle,
   bulkActions,
+  compact,
 }: {
   title: string;
   icon: ReactNode;
@@ -63,6 +64,8 @@ export function DataTable<T extends { id: number }>({
   mobileSubtitle?: (row: T) => ReactNode;
   /** Shown when rows are ticked; adds a tick box to each row of the desktop table (Dad #951). */
   bulkActions?: (selected: T[], clear: () => void) => ReactNode;
+  /** 12px text and lower rows (Dad #969). */
+  compact?: boolean;
 }) {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
@@ -237,7 +240,7 @@ export function DataTable<T extends { id: number }>({
           {/* Desktop / tablet: dense table */}
           {/* Rows scroll inside a screen-high box so the column headers stay fixed on top (Dad #760). */}
           <div className="hidden max-h-[calc(100dvh-19rem)] overflow-auto md:block">
-            <table className="w-full border-collapse text-sm">
+            <table className={cn("w-full border-collapse", compact ? "text-xs [&_td]:h-6" : "text-sm")}>
               <thead className="sticky top-0 z-10 shadow-[0_1px_0_var(--color-line)]">
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id} className="border-b border-line bg-[#fafaf9]">
@@ -305,7 +308,7 @@ export function DataTable<T extends { id: number }>({
                       const col = c.columnDef as ListColumn<T>;
                       return (
                         <td key={c.id} className={cn("h-7 px-3", col.numeric && "num")}>
-                          {col.total ? col.total(rows) : i === 0 ? t("list.total") : null}
+                          {col.total ? col.total(selected.length ? selected : rows) : i === 0 ? (selected.length ? `${t("list.total")} (${selected.length})` : t("list.total")) : null}
                         </td>
                       );
                     })}

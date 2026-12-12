@@ -80,11 +80,26 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
   {
     accessorKey: "amount",
     header: "Amount",
-    cell: ({ row }) => (row.original.amount === null ? "" : <span className="whitespace-nowrap">{`${row.original.currency} ${formatMoney(row.original.amount)}`}</span>),
+    numeric: true,
+    // Currency fixed on the left, figure right-aligned (Dad #969).
+    cell: ({ row }) => (row.original.amount === null ? "" : <MoneyCell currency={row.original.currency} amount={row.original.amount} />),
     exportValue: (r) => (r.amount === null ? "" : `${r.currency} ${formatMoney(r.amount)}`),
+    // One line per currency, so QAR and EUR are never added together.
+    total: (rows) => {
+      const sums = new Map<string, number>();
+      for (const r of rows) if (r.amount !== null) sums.set(r.currency, (sums.get(r.currency) ?? 0) + r.amount);
+      return [...sums].map(([cur, sum]) => <MoneyCell key={cur} currency={cur} amount={sum} />);
+    },
   },
   { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" },
 ];
+
+const MoneyCell = ({ currency, amount }: { currency: string; amount: number }) => (
+  <span className="flex justify-between gap-2">
+    <span>{currency}</span>
+    <span>{formatMoney(amount)}</span>
+  </span>
+);
 
 /** "COOLING DIVISION" → "Cooling"; MEP stays an acronym. */
 const subLabel = (v: string) => (v === "MEP DIVISION" ? "MEP" : v.replace(/ DIVISION$/, "").replace(/\B\w+/g, (w) => w.toLowerCase()));
@@ -99,7 +114,7 @@ function ProjectDivisionCell({ row }: { row: ProjectListRow }) {
   return (
     <select
       aria-label={`Division of ${row.code}`}
-      className="h-6 rounded border border-line bg-white px-1 text-xs disabled:opacity-50"
+      className="h-5 rounded border border-line bg-white px-1 text-xs disabled:opacity-50"
       value={row.trackerDivision ?? ""}
       disabled={saving}
       onClick={(e) => e.stopPropagation()}
@@ -134,7 +149,7 @@ function ProjectStatusCell({ row }: { row: ProjectListRow }) {
   return (
     <select
       aria-label={`Status of ${row.code}`}
-      className="h-6 rounded border border-line bg-white px-1 text-xs disabled:opacity-50"
+      className="h-5 rounded border border-line bg-white px-1 text-xs disabled:opacity-50"
       value={row.status}
       disabled={saving}
       onClick={(e) => e.stopPropagation()}
@@ -332,6 +347,7 @@ export function ProjectsListPage() {
         ]}
         extraParams={{ divisionId: division?.id, clientId }}
         rowHref={(r) => `/projects/${r.id}`}
+        compact
         bulkActions={canEdit ? (rows, clear) => <ProjectBulkEdit rows={rows} done={clear} /> : undefined}
         actions={
           canEdit && (
