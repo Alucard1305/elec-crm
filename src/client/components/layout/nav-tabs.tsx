@@ -7,14 +7,21 @@ import { permissionFor, useSession } from "@/lib/session";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
+// Urban Capital only rents: no client POs (Dad #940) and no AMC (#942); tenants and landlords (#850, #915/#934).
+const UC_HIDDEN = ["client_pos", "amc"];
+const UC_LABELS: Record<string, string> = { clients: "Tenants", projects: "Landlords" };
+
 export function useVisibleModules(): ModuleDef[] {
   const { user, division } = useSession();
   const uc = division?.slug === "urban-capital";
   return useMemo(
     () =>
-      MODULES.filter((m) => permissionFor(user, division, m.key) !== "none" && (m.key !== "rentals" || uc)).map((m) =>
-        uc && m.key === "clients" ? { ...m, label: "Tenants" } : m, // Dad #850
-      ),
+      MODULES.filter(
+        (m) =>
+          permissionFor(user, division, m.key) !== "none" &&
+          (m.key !== "rentals" || (uc && user?.isSuperAdmin)) && // Rentals: Super Admins only (Dad #938)
+          !(uc && UC_HIDDEN.includes(m.key)),
+      ).map((m) => (uc && UC_LABELS[m.key] ? { ...m, label: UC_LABELS[m.key]! } : m)),
     [user, division, uc],
   );
 }

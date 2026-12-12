@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderKanban, Pencil, Plus } from "lucide-react";
@@ -45,10 +45,10 @@ export interface ProjectListRow {
 
 export const projectTypeLabel = (v: string) => PROJECT_TYPES.find((t) => t.value === v)?.label ?? v;
 
-const columns: ListColumn<ProjectListRow>[] = [
+const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
   {
     accessorKey: "code",
-    header: "Project code",
+    header: `${word} code`,
     cell: ({ row }) => (
       <Link to={`/projects/${row.original.id}`} className="font-medium whitespace-nowrap text-info hover:underline">
         {row.original.code}
@@ -238,6 +238,9 @@ export function ProjectFormDialog({
 
 export function ProjectsListPage() {
   const { division } = useSession();
+  // Urban Capital calls its projects Landlords (Dad #915/#934).
+  const word = division?.slug === "urban-capital" ? "Landlord" : "Project";
+  const columns = useMemo(() => columnsFor(word), [word]);
   const canEdit = usePermission("projects") === "edit";
   const [creating, setCreating] = useState(false);
   const [params] = useSearchParams();
@@ -246,14 +249,14 @@ export function ProjectsListPage() {
     <>
       {creating && <ProjectFormDialog onClose={() => setCreating(false)} />}
       <DataTable<ProjectListRow>
-        title="Projects"
+        title={`${word}s`}
         icon={<FolderKanban />}
         endpoint="/projects"
         queryKey="projects"
         columns={columns}
         views={[
-          { key: "open", label: "Open projects", params: { open: "1" } },
-          { key: "all", label: "All projects", params: {} },
+          { key: "open", label: `Open ${word.toLowerCase()}s`, params: { open: "1" } },
+          { key: "all", label: `All ${word.toLowerCase()}s`, params: {} },
           { key: "amc", label: "AMC projects", params: { type: "amc" } },
           { key: "completed", label: "Completed", params: { status: "completed" } },
           { key: "on_hold", label: "On hold", params: { status: "on_hold" } },
@@ -263,7 +266,7 @@ export function ProjectsListPage() {
         actions={
           canEdit && (
             <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-project">
-              <Plus /> New project
+              <Plus /> New {word.toLowerCase()}
             </Button>
           )
         }
@@ -301,7 +304,7 @@ export function ProjectRecordPage() {
       header={
         <HighlightsPanel
           icon={<FolderKanban />}
-          objectLabel={`Project · ${p.division_name}`}
+          objectLabel={`${p.division_slug === "urban-capital" ? "Landlord" : "Project"} · ${p.division_name}`}
           title={`${p.code} - ${p.description}`}
           actions={
             <>
@@ -339,7 +342,7 @@ export function ProjectRecordPage() {
         <>
           <DetailsSection
             fields={[
-              { label: "Project code", value: p.code },
+              { label: `${p.division_slug === "urban-capital" ? "Landlord" : "Project"} code`, value: p.code },
               { label: "Description", value: p.description },
               { label: "Client", value: `${p.client_code} · ${p.client_name}` },
               { label: "Division", value: p.division_name },

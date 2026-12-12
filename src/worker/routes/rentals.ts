@@ -15,7 +15,8 @@ export const rentals = new Hono<Vars>();
 // Mounted at "/", so guard only the /rentals paths. Rights are the "rentals" module's, for the Urban Capital division.
 const ucAccess = createMiddleware<Vars>(async (c, next) => {
   const uc = await c.env.DB.prepare("SELECT id FROM divisions WHERE slug = 'urban-capital'").first<{ id: number }>();
-  if (!uc || !canViewModule(c.get("user"), "rentals", uc.id)) return c.json({ error: "You cannot open Urban Capital rentals." }, 403);
+  // Rentals are for Super Admins only (Dad #938).
+  if (!uc || !c.get("user").isSuperAdmin || !canViewModule(c.get("user"), "rentals", uc.id)) return c.json({ error: "You cannot open Urban Capital rentals." }, 403);
   if (c.req.method !== "GET" && !canEditModule(c.get("user"), "rentals", uc.id)) return c.json({ error: "You can only view Urban Capital rentals." }, 403);
   c.set("ucId", uc.id);
   await next();

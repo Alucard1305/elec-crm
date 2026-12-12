@@ -134,16 +134,13 @@ describe("rentals API (#484/#488/#490)", () => {
     expect((await call("PUT", "/rentals/receipts", { leaseId: 1, month: "2026-01", amount: 1, bounced: false })).status).toBe(400);
   });
 
-  it("follows the Rentals permission for Urban Capital: hidden, view only, edit", async () => {
+  it("is for Super Admins only, whatever the Rentals permission (#938)", async () => {
     const { call, as } = setup();
     await call("POST", "/rentals/units", unit);
-    as(staff("none"));
-    expect((await call("GET", "/rentals")).status).toBe(403);
     as(staff("view"));
-    expect((await call("GET", "/rentals")).status).toBe(200);
-    expect((await call("POST", "/rentals/units", { ...unit, code: "x" })).status).toBe(403);
+    expect((await call("GET", "/rentals")).status).toBe(403);
     as(staff("edit"));
-    expect((await call("PUT", "/rentals/units/1", { ...unit, description: "renovated" })).status).toBe(200);
+    expect((await call("PUT", "/rentals/units/1", { ...unit, description: "renovated" })).status).toBe(403);
   });
 });
 
