@@ -19,13 +19,17 @@ export type DocType = (typeof DOC_TYPES)[number];
 
 export const DEFAULT_PADDING = 3;
 
-/** formatDocNumber(2026, 7, 3) → "26-007"; formatDocNumber(2026, 1002, 3) → "26-1002". */
-export function formatDocNumber(year: number, seq: number, padding: number = DEFAULT_PADDING): string {
+/** Purchase orders show the year last: "001-26" (Dad #899). */
+export const YEAR_LAST_TYPES: readonly DocType[] = ["client_po", "supplier_po"];
+
+/** formatDocNumber(2026, 7, 3) → "26-007"; formatDocNumber(2026, 1002, 3) → "26-1002"; a PO type → "007-26". */
+export function formatDocNumber(year: number, seq: number, padding: number = DEFAULT_PADDING, docType?: DocType): string {
   if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new Error(`Invalid year: ${year}`);
   if (!Number.isInteger(seq) || seq < 1) throw new Error(`Invalid sequence number: ${seq}`);
   if (!Number.isInteger(padding) || padding < 1 || padding > 8) throw new Error(`Invalid padding: ${padding}`);
   const yy = String(year % 100).padStart(2, "0");
-  return `${yy}-${String(seq).padStart(padding, "0")}`;
+  const nnn = String(seq).padStart(padding, "0");
+  return docType && YEAR_LAST_TYPES.includes(docType) ? `${nnn}-${yy}` : `${yy}-${nnn}`;
 }
 
 /** Parses "26-1002" → { yy: 26, seq: 1002 }. Returns null if it is not in YY-NNN form. */

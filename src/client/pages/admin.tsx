@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, FileSpreadsheet, Hash, History, Lock, Palette, Pencil, Plus, ShieldCheck } from "lucide-react";
-import { DOC_TYPES, formatDocNumber } from "@shared/numbering";
+import { DOC_TYPES, formatDocNumber, type DocType } from "@shared/numbering";
 import { todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -71,7 +71,7 @@ function SequenceForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const v = form.watch();
   let preview = "";
   try {
-    preview = formatDocNumber(Number(v.year), Number(v.nextNumber), Number(v.padding));
+    preview = formatDocNumber(Number(v.year), Number(v.nextNumber), Number(v.padding), v.docType as DocType);
   } catch {
     preview = "—";
   }
@@ -246,7 +246,7 @@ export function AdminPage() {
                     <td className="h-9 px-4">{s.divisionName}</td>
                     <td className="px-3">{DOC_LABELS[s.docType] ?? s.docType}</td>
                     <td className="num px-3">{s.year}</td>
-                    <td className="num px-3 font-medium">{formatDocNumber(s.year, s.nextNumber, s.padding)}</td>
+                    <td className="num px-3 font-medium">{formatDocNumber(s.year, s.nextNumber, s.padding, s.docType as DocType)}</td>
                   </tr>
                 ))}
               </tbody>

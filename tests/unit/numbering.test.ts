@@ -12,6 +12,11 @@ describe("formatDocNumber", () => {
     expect(formatDocNumber(2027, 1, 4)).toBe("27-0001");
     expect(formatDocNumber(2030, 5, 1)).toBe("30-5");
   });
+  it("puts the year last on purchase orders (#899)", () => {
+    expect(formatDocNumber(2026, 1, 3, "supplier_po")).toBe("001-26");
+    expect(formatDocNumber(2026, 1, 3, "client_po")).toBe("001-26");
+    expect(formatDocNumber(2026, 1, 3, "invoice")).toBe("26-001");
+  });
   it("rejects invalid input", () => {
     expect(() => formatDocNumber(2026, 0)).toThrow();
     expect(() => formatDocNumber(26, 1)).toThrow();
@@ -60,7 +65,7 @@ describe("allocateNumber (database)", () => {
 
   it("continues from the old system's starting number", async () => {
     await configureSequence(db, 2, "supplier_po", 2026, 986);
-    expect((await allocateNumber(db, 2, "supplier_po", 2026)).number).toBe("26-986");
+    expect((await allocateNumber(db, 2, "supplier_po", 2026)).number).toBe("986-26");
   });
 
   it("never lets the next number go backwards (no reuse)", async () => {

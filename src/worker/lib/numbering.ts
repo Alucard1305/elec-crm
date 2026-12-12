@@ -32,7 +32,7 @@ RETURNING next_number - 1 AS seq, padding`;
 export async function allocateNumber(db: SqlDatabase, divisionId: number, docType: DocType, year: number): Promise<AllocatedNumber> {
   const row = await db.prepare(ALLOCATE_SQL).bind(divisionId, docType, year).first<{ seq: number; padding: number }>();
   if (!row) throw new Error("Number allocation failed");
-  return { number: formatDocNumber(year, row.seq, row.padding), year, seq: row.seq };
+  return { number: formatDocNumber(year, row.seq, row.padding, docType), year, seq: row.seq };
 }
 
 /**
