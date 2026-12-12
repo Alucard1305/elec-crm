@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Field, FormGrid, Input, Select, Textarea } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
+import { Card, CardHeader } from "@/components/ui/card";
 import { t } from "@/lib/i18n";
 
 export type RefOption = { value: number; label: string };
@@ -203,9 +204,12 @@ export function EntityFormDialog({
   custom,
   hide,
   gridClassName,
+  inline,
 }: {
   custom?: Record<string, (value: string, set: (v: string) => void) => ReactNode>;
   hide?: (key: string, values: FormValues) => boolean;
+  /** Render as an always-open card on the page instead of a modal; Save shows once something changed (Dad #977). */
+  inline?: boolean;
   title: string;
   fields: FieldDef[];
   initial: Stored | null;
@@ -223,11 +227,14 @@ export function EntityFormDialog({
   const [values, setValues] = useState<FormValues>(() => toFormValues(fields, initial));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const change = (key: string, v: string | boolean) =>
+  const [dirty, setDirty] = useState(false);
+  const change = (key: string, v: string | boolean) => {
+    setDirty(true);
     setValues((old) => {
       const next = { ...old, [key]: v };
       return onValuesChange?.(next, key) ?? next;
     });
+  };
   const submit = async () => {
     setError(null);
     let json: Record<string, unknown>;
@@ -245,13 +252,48 @@ export function EntityFormDialog({
     setSaving(true);
     try {
       await onSubmit(json);
-      onClose();
+      if (inline) setDirty(false);
+      else onClose();
     } catch (e) {
       setError(e instanceof ApiError || e instanceof Error ? e.message : "Saving failed. Try again.");
     } finally {
       setSaving(false);
     }
   };
+  const form = (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      {before}
+      <EntityFields fields={fields} values={values} onChange={change} refOptions={refOptions} disabled={disabled} hints={hints} idPrefix={idPrefix} custom={custom} hide={hide} gridClassName={gridClassName} />
+      <ErrorBox message={error} />
+      {inline ? (
+        dirty && (
+          <div className="flex justify-end gap-2">
+            <Button type="button" onClick={() => { setValues(toFormValues(fields, initial)); setDirty(false); setError(null); }}>
+              {t("form.cancel")}
+            </Button>
+            <Button type="submit" variant="brand" disabled={saving} data-testid={`${idPrefix}-save`}>
+              {saving ? t("form.saving") : submitLabel}
+            </Button>
+          </div>
+        )
+      ) : (
+        <button type="submit" hidden />
+      )}
+    </form>
+  );
+  if (inline)
+    return (
+      <Card>
+        <CardHeader title={title} />
+        <div className="px-4 pb-4">{form}</div>
+      </Card>
+    );
   return (
     <Modal
       open
@@ -266,18 +308,7 @@ export function EntityFormDialog({
         </>
       }
     >
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        {before}
-        <EntityFields fields={fields} values={values} onChange={change} refOptions={refOptions} disabled={disabled} hints={hints} idPrefix={idPrefix} custom={custom} hide={hide} gridClassName={gridClassName} />
-        <ErrorBox message={error} />
-        <button type="submit" hidden />
-      </form>
+      {form}
     </Modal>
   );
 }

@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, Pencil, Plus } from "lucide-react";
+import { FolderKanban, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "@shared/entities";
 import { formatAppDate, formatMoney } from "@shared/format";
 import { api } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -253,8 +254,11 @@ export function ProjectFormDialog({
   preset,
   onClose,
   onCreated,
+  inline,
 }: {
   project?: Record<string, unknown> & { id: number };
+  /** The project page's Details card, always editable (Dad #977). */
+  inline?: boolean;
   preset?: { clientId: number; clientLabel: string; divisionId?: number | null };
   onClose: () => void;
   /** Called with the new project's id instead of opening the project page. */
@@ -277,7 +281,8 @@ export function ProjectFormDialog({
   const label = project ? `${project.client_code} · ${project.client_name}` : preset?.clientLabel;
   return (
     <EntityFormDialog
-      title={project ? `Edit project ${project.code}` : "New project"}
+      title={inline ? t("record.details") : project ? `Edit project ${project.code}` : "New project"}
+      inline={inline}
       fields={PROJECT_FIELDS}
       initial={initial}
       idPrefix="project"
@@ -392,7 +397,6 @@ export function ProjectRecordPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, divisions } = useSession();
-  const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["project", id], queryFn: () => api<ProjectDetail>(`/projects/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message="This project could not be loaded." onRetry={() => q.refetch()} />;
@@ -410,11 +414,6 @@ export function ProjectRecordPage() {
           title={projectName(p)}
           actions={
             <>
-              {canEdit && (
-                <Button onClick={() => setEditing(true)} data-testid="project-edit">
-                  <Pencil /> Edit
-                </Button>
-              )}
               <Button variant="brand" onClick={() => navigate(`/estimates/new?projectId=${p.id}`)} data-testid="project-new-estimate">
                 New estimate
               </Button>
@@ -442,8 +441,12 @@ export function ProjectRecordPage() {
       }
       main={
         <>
-          <DetailsSection
-            fields={[
+          {/* Editors change the details in place, no Edit button (Dad #977); others see them read-only. */}
+          {canEdit ? (
+            <ProjectFormDialog key={p.id} project={p} inline onClose={() => {}} />
+          ) : (
+            <DetailsSection
+              fields={[
               { label: `${p.division_slug === "urban-capital" ? "Landlord" : "Project"} name`, value: projectName(p) },
               { label: "Client", value: `${p.client_code} · ${p.client_name}` },
               { label: "Division", value: p.division_name },
@@ -461,11 +464,11 @@ export function ProjectRecordPage() {
               { label: "Start date", value: formatAppDate(p.start_date as string | null) || null },
               { label: "End date", value: formatAppDate(p.end_date as string | null) || null },
               { label: "Notes", value: p.notes, wide: true },
-            ]}
-          />
+              ]}
+            />
+          )}
           <ProjectProfitCard projectId={p.id} />
           <ActivityTimeline items={activity} />
-          {editing && <ProjectFormDialog project={p} onClose={() => setEditing(false)} />}
         </>
       }
       side={
