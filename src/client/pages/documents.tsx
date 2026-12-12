@@ -165,7 +165,7 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
     {
       id: "project",
       accessorKey: "projectCode",
-      header: "Project",
+      header: "Project name",
       cell: ({ row }) => (row.original.projectCode ? `${row.original.projectCode} - ${row.original.projectName}` : "—"),
       exportValue: (r) => (r.projectCode ? `${r.projectCode} - ${r.projectName}` : ""),
     },

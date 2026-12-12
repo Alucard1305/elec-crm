@@ -61,7 +61,7 @@ const columns: ListColumn<ExpenseListRow>[] = [
     exportValue: (r) => expLabel(r),
   },
   { accessorKey: "expenseDate", header: "Date", cell: ({ getValue }) => formatAppDate(getValue<string>()) },
-  { id: "project", accessorKey: "projectCode", header: "Project", cell: ({ row }) => `${row.original.projectCode} - ${row.original.projectName}`, exportValue: (r) => `${r.projectCode} - ${r.projectName}` },
+  { id: "project", accessorKey: "projectCode", header: "Project name", cell: ({ row }) => `${row.original.projectCode} - ${row.original.projectName}`, exportValue: (r) => `${r.projectCode} - ${r.projectName}` },
   { accessorKey: "category", header: "Category" },
   { accessorKey: "description", header: "Description" },
   { accessorKey: "requestedBy", header: "Requested by", cell: ({ getValue }) => getValue<string>() ?? "—" },
