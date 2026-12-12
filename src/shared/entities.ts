@@ -138,7 +138,7 @@ export const TRACKER_DIVISIONS = ["MEP DIVISION", "COOLING DIVISION", "TECHNICAL
 export const PROJECT_FIELDS: FieldDef[] = [
   { key: "clientId", col: "client_id", label: "Client", kind: "ref", ref: "client", required: true, aliases: ["client code", "client", "customer code", "codice cliente"] },
   { key: "divisionId", col: "division_id", label: "Division", kind: "ref", ref: "division", required: true, aliases: ["division", "company", "divisione"] },
-  { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
+  { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
   { key: "type", col: "type", label: "Type", kind: "select", options: PROJECT_TYPES, default: "supply", aliases: ["project type", "tipo"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
   { key: "amount", col: "amount", label: "Amount", kind: "money", aliases: ["amount", "project amount", "contract value", "project value", "importo"] },

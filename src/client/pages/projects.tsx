@@ -55,7 +55,7 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
       </Link>
     ),
   },
-  { accessorKey: "description", header: "Description" },
+  { accessorKey: "description", header: "Project name" },
   {
     id: "client",
     accessorKey: "clientName",
@@ -343,7 +343,7 @@ export function ProjectRecordPage() {
           <DetailsSection
             fields={[
               { label: `${p.division_slug === "urban-capital" ? "Landlord" : "Project"} code`, value: p.code },
-              { label: "Description", value: p.description },
+              { label: "Project name", value: p.description },
               { label: "Client", value: `${p.client_code} · ${p.client_name}` },
               { label: "Division", value: p.division_name },
               { label: "Type", value: projectTypeLabel(String(p.type)) },
