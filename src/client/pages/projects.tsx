@@ -310,8 +310,8 @@ export function ProjectFormDialog({
       onValuesChange={(v, key) => (key === "clientId" ? { ...v, contactId: "" } : undefined)}
       onSubmit={async (json) => {
         if (project) {
-          const { code: _code, ...rest } = json; // read-only, never sent
-          await api(`/projects/${project.id}`, { method: "PUT", json: rest });
+          delete json.code; // read-only, never sent
+          await api(`/projects/${project.id}`, { method: "PUT", json });
           await qc.invalidateQueries({ queryKey: ["project", String(project.id)] });
         } else {
           const r = await api<{ id: number }>("/projects", { method: "POST", json });
