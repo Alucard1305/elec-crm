@@ -44,19 +44,23 @@ export interface ProjectListRow {
   trackerDivision: string | null;
 }
 
+/** "1172-9 - Safety Valve": the project's one name everywhere (Dad #975, #979). The code is still stored for numbering and links. */
+export const projectName = (p: { code: string; description: string }) => (p.description ? `${p.code} - ${p.description}` : p.code);
+
 export const projectTypeLabel = (v: string) => PROJECT_TYPES.find((t) => t.value === v)?.label ?? v;
 
 const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
+  // Code and name are one "Project name" (Dad #975, #979); sorting still goes by code.
   {
     accessorKey: "code",
-    header: `${word} code`,
+    header: `${word} name`,
     cell: ({ row }) => (
-      <Link to={`/projects/${row.original.id}`} className="font-medium whitespace-nowrap text-info hover:underline">
-        {row.original.code}
+      <Link to={`/projects/${row.original.id}`} className="font-medium text-info hover:underline">
+        {projectName(row.original)}
       </Link>
     ),
+    exportValue: (r) => projectName(r),
   },
-  { accessorKey: "description", header: "Project name" },
   {
     id: "client",
     accessorKey: "clientName",
@@ -274,8 +278,7 @@ export function ProjectFormDialog({
   return (
     <EntityFormDialog
       title={project ? `Edit project ${project.code}` : "New project"}
-      // Code shown read-only on top: it is generated, never edited (Dad #971).
-      fields={project ? [{ key: "code", col: "code", label: `${project.division_slug === "urban-capital" ? "Landlord" : "Project"} code`, kind: "text" }, ...PROJECT_FIELDS] : PROJECT_FIELDS}
+      fields={PROJECT_FIELDS}
       initial={initial}
       idPrefix="project"
       // Three fields per row on wide screens, so the whole project fits without scrolling (Dad #973).
@@ -293,7 +296,15 @@ export function ProjectFormDialog({
         contactId: contacts.data ?? [],
       }}
       custom={{
-        code: (value) => <Input id="project-code" value={value} readOnly disabled data-testid="project-code" />,
+        // The generated code sits in front of the name, read-only: one "Project name" (Dad #971, #975, #979).
+        ...(project && {
+          description: (value: string, set: (v: string) => void) => (
+            <div className="flex items-center gap-2">
+              <span className="whitespace-nowrap font-medium" data-testid="project-code">{`${project.code} -`}</span>
+              <Input id="project-description" value={value} onChange={(e) => set(e.target.value)} data-testid="project-description" />
+            </div>
+          ),
+        }),
         clientId: (value, set) => (
           <ClientPicker
             id="project-clientId"
@@ -310,7 +321,6 @@ export function ProjectFormDialog({
       onValuesChange={(v, key) => (key === "clientId" ? { ...v, contactId: "" } : undefined)}
       onSubmit={async (json) => {
         if (project) {
-          delete json.code; // read-only, never sent
           await api(`/projects/${project.id}`, { method: "PUT", json });
           await qc.invalidateQueries({ queryKey: ["project", String(project.id)] });
         } else {
@@ -362,7 +372,7 @@ export function ProjectsListPage() {
             </Button>
           )
         }
-        mobileTitle={(r) => `${r.code} - ${r.description}`}
+        mobileTitle={projectName}
         mobileSubtitle={(r) => (
           <span className="flex items-center gap-2">
             {r.clientName} · {r.divisionName} <StatusPill status={r.status} />
@@ -397,7 +407,7 @@ export function ProjectRecordPage() {
         <HighlightsPanel
           icon={<FolderKanban />}
           objectLabel={`${p.division_slug === "urban-capital" ? "Landlord" : "Project"} · ${p.division_name}`}
-          title={p.description || p.code}
+          title={projectName(p)}
           actions={
             <>
               {canEdit && (
@@ -434,8 +444,7 @@ export function ProjectRecordPage() {
         <>
           <DetailsSection
             fields={[
-              { label: `${p.division_slug === "urban-capital" ? "Landlord" : "Project"} code`, value: p.code },
-              { label: "Project name", value: p.description },
+              { label: `${p.division_slug === "urban-capital" ? "Landlord" : "Project"} name`, value: projectName(p) },
               { label: "Client", value: `${p.client_code} · ${p.client_name}` },
               { label: "Division", value: p.division_name },
               { label: "Type", value: projectTypeLabel(String(p.type)) },
@@ -469,7 +478,7 @@ export function ProjectRecordPage() {
           <DocRelatedList type="rfq" filter={{ projectId: p.id }} newHref={`/rfqs/new?projectId=${p.id}`} />
           <DocRelatedList type="supplier_po" filter={{ projectId: p.id }} newHref={`/supplier-pos/new?projectId=${p.id}`} />
           <ExpensesRelated projectId={p.id} />
-          <AmcRelated projectId={p.id} projectLabel={`${p.code} - ${p.description}`} />
+          <AmcRelated projectId={p.id} projectLabel={projectName(p)} />
           <AttachmentsCard entityType="project" entityId={p.id} />
         </>
       }
