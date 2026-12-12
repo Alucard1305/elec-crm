@@ -141,9 +141,11 @@ r.get("/rentals", async (c) => {
     // Charges to tenants (#496): this year's, plus older ones still due.
     db
       .prepare(
-        `SELECT ch.id, ch.lease_id AS leaseId, ch.charge_date AS chargeDate, ch.month, ch.type, ch.description, ch.amount, ch.paid_date AS paidDate
+        `SELECT ch.id, ch.lease_id AS leaseId, ch.charge_date AS chargeDate, ch.month, ch.type, ch.description, ch.amount, ch.paid_date AS paidDate,
+                i.id AS invoiceId, i.number AS invoiceNumber, i.payment_status AS invoicePaymentStatus
          FROM uc_charges ch JOIN uc_leases l ON l.id = ch.lease_id JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id
-         WHERE ${seen} AND (ch.month LIKE ?2 OR ch.paid_date IS NULL) ORDER BY ch.month DESC, ch.id DESC`,
+         LEFT JOIN invoices i ON i.revision_group_id = (SELECT revision_group_id FROM invoices WHERE id = ch.invoice_id) AND i.is_latest_revision = 1
+         WHERE ${seen} AND (ch.month LIKE ?2 OR (ch.paid_date IS NULL AND COALESCE(i.payment_status, '') <> 'paid')) ORDER BY ch.month DESC, ch.id DESC`,
       )
       .bind(ucId, `${year}-%`),
     // Furniture list (#494), all years. shortcut: no paging, fine for a few hundred items; page it if the list grows past ~2,000.
@@ -319,6 +321,19 @@ const chargeBody = z.object({
   paidDate: date.nullish().or(z.literal("")).transform((v) => v || null),
 });
 
+/** Error text when the charge is on an invoice (it must be cancelled first), else null. */
+async function chargeInvoiceLock(db: D1Database, id: number) {
+  const row = await db
+    .prepare(
+      `SELECT ch.invoice_id AS invoiceId,
+              (SELECT i.number FROM invoices i WHERE i.revision_group_id = (SELECT revision_group_id FROM invoices WHERE id = ch.invoice_id) AND i.is_latest_revision = 1) AS number
+       FROM uc_charges ch WHERE ch.id = ?1`,
+    )
+    .bind(id)
+    .first<{ invoiceId: number | null; number: string | null }>();
+  return row?.invoiceId ? `This charge is on invoice ${row.number ?? "a draft invoice"}. Cancel the invoice to change it.` : null;
+}
+
 /** Charges to a tenant (#496): add, edit, mark paid (paidDate), or delete a wrong one. */
 async function saveCharge(c: Context<Vars>, id: number | null) {
   const parsed = chargeBody.safeParse(await c.req.json().catch(() => null));
@@ -331,6 +346,8 @@ async function saveCharge(c: Context<Vars>, id: number | null) {
   if (id !== null) {
     const old = await db.prepare("SELECT l.unit_id FROM uc_charges ch JOIN uc_leases l ON l.id = ch.lease_id WHERE ch.id = ?1").bind(id).first<{ unit_id: number }>();
     if (!old || !(await ucUnit(db, c.get("user"), ucId, old.unit_id))) return c.json({ error: "Charge not found." }, 404);
+    const locked = await chargeInvoiceLock(db, id);
+    if (locked) return c.json({ error: locked }, 409);
   }
   const user = c.get("user");
   const vals = [b.leaseId, b.chargeDate, b.month, b.type, b.description, b.amount, b.paidDate];
@@ -358,6 +375,8 @@ r.delete("/rentals/charges/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const old = await db.prepare("SELECT ch.lease_id, l.unit_id FROM uc_charges ch JOIN uc_leases l ON l.id = ch.lease_id WHERE ch.id = ?1").bind(id).first<{ lease_id: number; unit_id: number }>();
   if (!old || !(await ucUnit(db, c.get("user"), c.get("ucId"), old.unit_id))) return c.json({ error: "Charge not found." }, 404);
+  const locked = await chargeInvoiceLock(db, id);
+  if (locked) return c.json({ error: locked }, 409);
   await db.batch([
     db.prepare("DELETE FROM uc_charges WHERE id = ?1").bind(id),
     auditStatement(db, { userId: c.get("user").id, divisionId: c.get("ucId"), entityType: "uc_lease", entityId: old.lease_id, action: "update", summary: `Charge #${id} deleted` }),
@@ -436,12 +455,12 @@ r.get("/rentals/due", async (c) => {
   const db = c.env.DB;
   const [leases, invoiced, receipts, charges] = await db.batch([
     db.prepare(`${dueLeaseSql(user)} AND l.start_date <= ?2 ORDER BY u.code`).bind(ucId, upTo),
-    db.prepare("SELECT uc_lease_id AS leaseId, period_start AS start FROM invoices WHERE uc_lease_id IS NOT NULL AND is_latest_revision = 1 AND status <> 'cancelled'"),
+    db.prepare("SELECT uc_lease_id AS leaseId, substr(period_start, 1, 7) AS start FROM invoices WHERE uc_lease_id IS NOT NULL AND is_latest_revision = 1 AND status <> 'cancelled'"),
     db.prepare("SELECT lease_id AS leaseId, month FROM uc_rent_receipts"),
     db.prepare("SELECT id, lease_id AS leaseId, type, description, amount FROM uc_charges WHERE invoice_id IS NULL AND paid_date IS NULL ORDER BY charge_date, id"),
   ]);
   const done = new Set([
-    ...(invoiced!.results as { leaseId: number; start: string }[]).map((x) => `${x.leaseId}|${x.start}`),
+    ...(invoiced!.results as { leaseId: number; start: string }[]).map((x) => `${x.leaseId}|${x.start}`), // by month: a corrected start date must not re-offer billed months
     ...(receipts!.results as { leaseId: number; month: string }[]).map((x) => `${x.leaseId}|${x.month}`),
   ]);
   const open = charges!.results as (DueRow["charges"][number] & { leaseId: number })[];
@@ -484,12 +503,12 @@ r.post("/rentals/invoices", async (c) => {
     const period = rentPeriods(l, it.periodStart).find((p) => p.start === it.periodStart);
     if (!period) { skip(`No rent period of this contract starts on ${formatDocDate(it.periodStart)}.`); continue; }
     const [inv, rec, ch] = await db.batch([
-      db.prepare("SELECT 1 AS x FROM invoices WHERE uc_lease_id = ?1 AND period_start = ?2 AND is_latest_revision = 1 AND status <> 'cancelled'").bind(l.id, period.start),
+      db.prepare("SELECT 1 AS x FROM invoices WHERE uc_lease_id = ?1 AND substr(period_start, 1, 7) = ?2 AND is_latest_revision = 1 AND status <> 'cancelled'").bind(l.id, period.start.slice(0, 7)),
       db.prepare("SELECT 1 AS x FROM uc_rent_receipts WHERE lease_id = ?1 AND month = ?2").bind(l.id, period.start.slice(0, 7)),
       // Only open charges of this contract; any other id sent by the browser is ignored.
       db.prepare("SELECT id, type, description, amount FROM uc_charges WHERE lease_id = ?1 AND invoice_id IS NULL AND paid_date IS NULL AND id IN (SELECT value FROM json_each(?2)) ORDER BY charge_date, id").bind(l.id, JSON.stringify(it.chargeIds)),
     ]);
-    const already = `Rent from ${formatDocDate(period.start)} is already invoiced.`;
+    const already = `Rent for ${period.start.slice(0, 7)} is already invoiced.`;
     if (inv?.results?.length) { skip(already); continue; }
     if (rec?.results?.length) { skip(`Rent for ${period.start.slice(0, 7)} is already recorded as received.`); continue; }
     const charges = ch!.results as { id: number; type: string; description: string | null; amount: number }[];

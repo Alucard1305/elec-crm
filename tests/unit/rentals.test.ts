@@ -352,6 +352,38 @@ describe("rent due (#842/#844)", () => {
     const b = (await call("POST", "/rentals/invoices", { items: [{ ...item, chargeIds: [] }] })).body as Issued;
     expect(b).toEqual({ issued: [], skipped: [{ leaseId: 1, reason: "Link a Tenant first" }] });
   });
+  it("invoiced charge reports its invoice and is not due", async () => {
+    const { call, raw } = await ready();
+    await call("POST", "/rentals/charges", { leaseId: 1, chargeDate: "2026-04-01", month: "2026-04", type: "kahramaa", description: "April", amount: 22_600 });
+    const b = (await call("POST", "/rentals/invoices", { items: [item] })).body as Issued;
+    type Y = { charges: { invoiceId: number | null; invoiceNumber: string | null; invoicePaymentStatus: string | null }[] };
+    let y = (await call("GET", "/rentals?year=2026")).body as Y;
+    expect(y.charges[0]).toMatchObject({ invoiceId: b.issued[0]!.invoiceId, invoiceNumber: b.issued[0]!.number, invoicePaymentStatus: "unpaid" });
+    raw.exec("UPDATE invoices SET payment_status = 'paid'");
+    y = (await call("GET", "/rentals?year=2026")).body as Y;
+    expect(y.charges[0]!.invoicePaymentStatus).toBe("paid");
+    expect(((await call("GET", "/rentals?year=2027")).body as Y).charges).toEqual([]); // paid by invoice: does not carry into later years
+  });
+  it("invoiced charge cannot be edited or deleted", async () => {
+    const { call } = await ready();
+    const charge = { leaseId: 1, chargeDate: "2026-04-01", month: "2026-04", type: "kahramaa", description: "April", amount: 22_600 };
+    await call("POST", "/rentals/charges", charge);
+    await call("POST", "/rentals/invoices", { items: [item] });
+    expect((await call("PUT", "/rentals/charges/1", { ...charge, amount: 1 })).status).toBe(409);
+    const del = await call("DELETE", "/rentals/charges/1");
+    expect(del.status).toBe(409);
+    expect((del.body as { error: string }).error).toMatch(/^This charge is on invoice .+\. Cancel the invoice to change it\.$/);
+  });
+  it("start date change does not re-offer billed months", async () => {
+    const { call } = await ready();
+    await call("POST", "/rentals/invoices", { items: [{ ...item, chargeIds: [] }] });
+    expect((await call("PUT", "/rentals/leases/1", { ...lease, startDate: "2026-03-15", endDate: "", clientId: 3 })).status).toBe(200);
+    const d = (await call("GET", "/rentals/due?date=2026-05-20")).body as Due;
+    expect(d.rows.map((r) => r.period.start)).toEqual(["2026-04-15", "2026-05-15"]);
+    const b = (await call("POST", "/rentals/invoices", { items: [{ leaseId: 1, periodStart: "2026-03-15", chargeIds: [] }] })).body as Issued;
+    expect(b.issued).toEqual([]);
+    expect(b.skipped[0]!.reason).toMatch(/already invoiced/);
+  });
   it("view-only user gets 403", async () => {
     const { call, as } = await ready();
     as(staff("view"));

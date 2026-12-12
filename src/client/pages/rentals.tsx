@@ -24,7 +24,7 @@ interface Lease {
 }
 interface Receipt { leaseId: number; month: string; amount: number; paidDate: string | null; mode: string | null; reference: string | null; bounced: boolean }
 interface Cost { id: number; number: string | null; projectId: number; unitId: number | null; expenseDate: string; category: string; description: string; status: string; amount: number }
-interface Charge { id: number; leaseId: number; chargeDate: string; month: string; type: (typeof CHARGE_TYPES)[number]; description: string | null; amount: number; paidDate: string | null }
+interface Charge { id: number; leaseId: number; chargeDate: string; month: string; type: (typeof CHARGE_TYPES)[number]; description: string | null; amount: number; paidDate: string | null; invoiceId: number | null; invoiceNumber: string | null; invoicePaymentStatus: string | null }
 interface Furniture { id: number; projectId: number; unitId: number | null; itemDate: string; code: string | null; description: string; quantity: number; unitCost: number | null; supplier: string | null; cashRef: string | null; replacedDate: string | null; notes: string | null }
 interface Data { year: number; canEdit: boolean; properties: Property[]; units: Unit[]; leases: Lease[]; receipts: Receipt[]; rentInvoices: RentInvoice[]; costs: Cost[]; charges: Charge[]; furniture: Furniture[] }
 
@@ -482,7 +482,11 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
   if (q.error instanceof ApiError && q.error.status === 403) return null; // not allowed to invoice: no card
   const rows = q.data?.rows ?? [];
   const key = (r: DueRow) => `${r.leaseId}|${r.period.start}`;
-  const total = (r: DueRow) => r.period.amount + r.charges.reduce((t, c) => t + c.amount, 0);
+  // The server lists a contract's open charges on its earliest row; show and send them on the earliest ticked row instead (earliest row if none ticked).
+  const openCharges = (leaseId: number) => rows.find((r) => r.leaseId === leaseId && r.charges.length)?.charges ?? [];
+  const carrier = (r: DueRow) => (rows.find((x) => x.leaseId === r.leaseId && ticked.has(key(x))) ?? rows.find((x) => x.leaseId === r.leaseId))!;
+  const chargesOf = (r: DueRow) => (carrier(r) === r ? openCharges(r.leaseId) : []);
+  const total = (r: DueRow) => r.period.amount + chargesOf(r).reduce((t, c) => t + c.amount, 0);
   const chosen = rows.filter((r) => ticked.has(key(r)) && r.clientId);
   const label = (id: number) => { const r = rows.find((x) => x.leaseId === id); return r ? `${r.unitCode} · ${r.tenantName}` : `Contract ${id}`; };
   const toggle = (r: DueRow) => setTicked((t) => { const n = new Set(t); if (!n.delete(key(r))) n.add(key(r)); return n; });
@@ -490,7 +494,7 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
     setBusy(true);
     setError(null);
     try {
-      const items = chosen.map((r) => ({ leaseId: r.leaseId, periodStart: r.period.start, chargeIds: r.charges.map((c) => c.id) }));
+      const items = chosen.map((r) => ({ leaseId: r.leaseId, periodStart: r.period.start, chargeIds: chargesOf(r).map((c) => c.id) }));
       const res = await api<NonNullable<typeof result>>("/rentals/invoices", { method: "POST", json: { items } });
       // Keep the names of the rows just issued: the refetch below drops them from the list.
       setResult({ issued: res.issued.map((i) => ({ ...i, label: label(i.leaseId) })), skipped: res.skipped.map((x) => ({ ...x, label: label(x.leaseId) })) });
@@ -512,7 +516,7 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
             <Button variant="brand" onClick={() => void issue()} disabled={busy || chosen.length === 0} data-testid="due-issue">Issue invoices ({chosen.length})</Button>
           </>
         } />
-      <p className="px-4 pb-3 text-muted">Rent periods starting up to the date above that have no invoice yet. Open charges go on the first invoice of each contract.</p>
+      <p className="px-4 pb-3 text-muted">Rent periods starting up to the date above that have no invoice yet. Open charges go on the first ticked invoice of each contract.</p>
       <div className="px-4 pb-3"><ErrorBox message={error} /></div>
       {result && (
         <div className="px-4 pb-3 text-sm" data-testid="due-result">
@@ -523,7 +527,7 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
                 {i.label}: {i.number ? <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>{i.number}</Link> : <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>sent for approval</Link>}
               </li>
             ))}
-            {result.skipped.map((s) => <li key={s.leaseId} className="text-danger">{s.label}: {s.reason}</li>)}
+            {result.skipped.map((s, i) => <li key={`${s.leaseId}-${i}`} className="text-danger">{s.label}: {s.reason}</li>)}
           </ul>
         </div>
       )}
@@ -553,7 +557,7 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
                   </td>
                   <td className="px-3 whitespace-nowrap">{formatAppDate(r.period.start)} to {formatAppDate(r.period.end)}{!r.period.full && ` (${r.period.days} days)`}</td>
                   <td className="px-3 text-end">{qar(r.period.amount)}</td>
-                  <td className="px-3 text-end">{r.charges.length ? `${qar(r.charges.reduce((t, c) => t + c.amount, 0))} (${r.charges.map((c) => CHARGE_TYPE_LABEL[c.type as (typeof CHARGE_TYPES)[number]] ?? c.type).join(", ")})` : ""}</td>
+                  <td className="px-3 text-end">{chargesOf(r).length ? `${qar(chargesOf(r).reduce((t, c) => t + c.amount, 0))} (${chargesOf(r).map((c) => CHARGE_TYPE_LABEL[c.type as (typeof CHARGE_TYPES)[number]] ?? c.type).join(", ")})` : ""}</td>
                   <td className="px-3 text-end font-medium">{qar(total(r))}</td>
                   <td className="px-3">{r.late && <StatusPill status="late" />}</td>
                 </tr>
@@ -571,8 +575,10 @@ function ChargesCard({ data, onOpen }: { data: Data; onOpen: (c: Partial<Charge>
   const [openOnly, setOpenOnly] = useState(true);
   const leaseOf = (id: number) => data.leases.find((l) => l.id === id);
   const unitOf = (l?: Lease) => data.units.find((u) => u.id === l?.unitId);
-  const rows = data.charges.filter((c) => !openOnly || !c.paidDate);
-  const due = data.charges.filter((c) => !c.paidDate).reduce((t, c) => t + c.amount, 0);
+  // A charge on an invoice is billed through it: paid when the invoice is paid, never "due" on its own.
+  const isDue = (c: Charge) => !c.paidDate && !c.invoiceId;
+  const rows = data.charges.filter((c) => !openOnly || isDue(c));
+  const due = data.charges.filter(isDue).reduce((t, c) => t + c.amount, 0);
 
   return (
     <Card>
@@ -611,7 +617,10 @@ function ChargesCard({ data, onOpen }: { data: Data; onOpen: (c: Partial<Charge>
                     <td className="px-3 whitespace-nowrap">{MONTHS[Number(c.month.slice(5)) - 1]} {c.month.slice(0, 4)}</td>
                     <td className="px-3">{c.description}</td>
                     <td className="px-3 text-end">{qar(c.amount)}</td>
-                    <td className="px-3">{c.paidDate ? <StatusPill status="paid" /> : <StatusPill status="unpaid" />}</td>
+                    <td className="px-3" onClick={(e) => c.invoiceId && e.stopPropagation()}>
+                      {c.paidDate ? <StatusPill status="paid" /> : c.invoiceId && c.invoicePaymentStatus === "paid" ? <span>Paid (invoice {c.invoiceNumber ?? "draft"})</span>
+                        : c.invoiceId ? <Link className="text-brand hover:underline" to={`/invoices/${c.invoiceId}`}>On invoice {c.invoiceNumber ?? "(draft)"}</Link> : <StatusPill status="unpaid" />}
+                    </td>
                   </tr>
                 );
               })}
