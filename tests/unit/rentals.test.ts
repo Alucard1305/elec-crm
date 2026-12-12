@@ -66,6 +66,22 @@ describe("rentals API (#484/#488/#490)", () => {
     const { body } = await call("GET", "/rentals");
     expect((body as { leases: { clientId: number | null }[] }).leases[0]!.clientId).toBe(3);
   });
+  it("PUT without clientId keeps the Tenant", async () => {
+    const { call } = setup();
+    await call("POST", "/rentals/units", unit);
+    await call("POST", "/rentals/leases", { ...lease, clientId: 3 });
+    expect((await call("PUT", "/rentals/leases/1", { ...lease, notes: "edited" })).status).toBe(200);
+    const { body } = await call("GET", "/rentals");
+    expect((body as { leases: { clientId: number | null }[] }).leases[0]!.clientId).toBe(3);
+  });
+  it("PUT with clientId null clears it", async () => {
+    const { call } = setup();
+    await call("POST", "/rentals/units", unit);
+    await call("POST", "/rentals/leases", { ...lease, clientId: 3 });
+    expect((await call("PUT", "/rentals/leases/1", { ...lease, clientId: null })).status).toBe(200);
+    const { body } = await call("GET", "/rentals");
+    expect((body as { leases: { clientId: number | null }[] }).leases[0]!.clientId).toBeNull();
+  });
   it("lease refuses a Tenant of another division", async () => {
     const { call } = setup();
     await call("POST", "/rentals/units", unit);
