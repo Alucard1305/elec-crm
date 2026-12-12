@@ -178,7 +178,7 @@ export function ContactDialog({
 }
 
 /** Bottom of the client page: Delete (moves the client to the bin; Super Admin only). */
-export function ClientDeleteCard({ client: c, projectCount, base = "/clients", listPath = "/clients", noun = "client", queryKey = "clients" }: { client: ClientRow; projectCount: number; base?: string; listPath?: string; noun?: string; queryKey?: string }) {
+export function ClientDeleteCard({ client: c, projectCount, base = "/clients", listPath = "/clients", noun = "client", queryKey = "clients", inRow = false }: { client: Pick<ClientRow, "id" | "code" | "name">; projectCount: number; base?: string; listPath?: string; noun?: string; queryKey?: string; inRow?: boolean }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -187,20 +187,17 @@ export function ClientDeleteCard({ client: c, projectCount, base = "/clients", l
     mutationFn: () => api(`${base}/${c.id}`, { method: "DELETE" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [queryKey] });
-      navigate(listPath);
+      if (inRow) setOpen(false);
+      else navigate(listPath);
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : "Deleting failed. Try again."),
   });
-  return (
-    <Card className="flex flex-wrap items-center gap-3 p-4">
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">Delete this {noun}</p>
-        <p className="text-muted">It disappears from lists and search. Its history is kept.</p>
-      </div>
-      <Button variant="danger" onClick={() => setOpen(true)} data-testid="client-delete">
-        <Trash2 /> DELETE
-      </Button>
-      {open && (
+  const button = (
+    <Button variant="danger" size={inRow ? "sm" : undefined} onClick={() => setOpen(true)} data-testid="client-delete">
+      <Trash2 /> DELETE
+    </Button>
+  );
+  const modal = open && (
         <Modal
           open
           onOpenChange={setOpen}
@@ -222,7 +219,17 @@ export function ClientDeleteCard({ client: c, projectCount, base = "/clients", l
             <ErrorBox message={error} />
           </div>
         </Modal>
-      )}
+      );
+  // In a list row the clicks (also inside the dialog) must not open the record.
+  if (inRow) return <span onClick={(e) => e.stopPropagation()}>{button}{modal}</span>;
+  return (
+    <Card className="flex flex-wrap items-center gap-3 p-4">
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">Delete this {noun}</p>
+        <p className="text-muted">It disappears from lists and search. Its history is kept.</p>
+      </div>
+      {button}
+      {modal}
     </Card>
   );
 }

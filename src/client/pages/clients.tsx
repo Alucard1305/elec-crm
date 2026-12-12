@@ -42,8 +42,16 @@ const columns = (party: string): ListColumn<ClientListRow>[] => [
   { accessorKey: "updatedAt", header: "Last modified", cell: ({ getValue }) => formatAppDate(getValue<number>()), exportValue: (r) => formatAppDate(r.updatedAt) },
 ];
 
+// Dad #931: a DELETE button at the end of each tenant row (Super Admins, like the record page's Delete).
+const deleteColumn = (noun: string): ListColumn<ClientListRow> => ({
+  id: "delete",
+  header: "",
+  cell: ({ row }) => <ClientDeleteCard client={row.original} projectCount={row.original.projectCount} noun={noun} inRow />,
+  exportValue: () => "",
+});
+
 export function ClientsListPage() {
-  const { division } = useSession();
+  const { division, user } = useSession();
   const uc = useIsUc();
   const party = uc ? "Tenant" : "Client";
   const canEdit = usePermission("clients") === "edit";
@@ -56,7 +64,10 @@ export function ClientsListPage() {
       icon={<Building2 />}
       endpoint="/clients"
       queryKey="clients"
-      columns={columns(party).filter((c) => !(uc && "accessorKey" in c && c.accessorKey === "divisions"))}
+      columns={[
+        ...columns(party).filter((c) => !(uc && "accessorKey" in c && c.accessorKey === "divisions")),
+        ...(uc && user?.isSuperAdmin ? [deleteColumn(party.toLowerCase())] : []),
+      ]}
       initialSort={[{ id: "code", desc: false }]}
       views={[
         { key: "all", label: `All ${party.toLowerCase()}s`, params: {} },
