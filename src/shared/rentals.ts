@@ -1,11 +1,12 @@
 /** Urban Capital rentals (Dad #484/#488/#490): shared by the worker, the page and the tests. */
+import { addMonths } from "./purchasing";
 export const RENT_MODES = ["cash", "cheque", "transfer", "card"] as const;
 export const RENT_MODE_LABEL: Record<(typeof RENT_MODES)[number], string> = { cash: "Cash", cheque: "Cheque", transfer: "Bank transfer", card: "Card" };
 export const DEPOSIT_TYPES = ["cash", "cheque"] as const;
 /** Charges to tenants (#496), as in Dad's FileMaker "List of Charges". */
-export const CHARGE_TYPES = ["kahramaa", "wifi", "contract_fee", "damage", "paint", "cleaning", "rent", "other"] as const;
+export const CHARGE_TYPES = ["kahramaa", "wifi", "contract_fee", "damage", "paint", "cleaning", "rent", "bounced_cheque", "other"] as const;
 export const CHARGE_TYPE_LABEL: Record<(typeof CHARGE_TYPES)[number], string> = {
-  kahramaa: "Kahramaa", wifi: "Wifi", contract_fee: "Contract fee", damage: "Damage", paint: "Paint", cleaning: "Cleaning", rent: "Rent not paid", other: "Other",
+  kahramaa: "Kahramaa", wifi: "Wifi", contract_fee: "Contract fee", damage: "Damage", paint: "Paint", cleaning: "Cleaning", rent: "Rent not paid", bounced_cheque: "Bounced cheque fee", other: "Other",
 };
 /** Expense categories that are maintenance, ordinary vs extraordinary (#490). */
 export const MAINTENANCE_CATEGORIES = ["Maintenance (ordinary)", "Maintenance (extraordinary)"];
@@ -43,6 +44,31 @@ export function monthCell(leases: RentalLease[], receipts: RentalReceipt[], mont
   const received = r && !r.bounced ? r.amount : 0;
   const status = r?.bounced ? "bounced" : received >= lease.monthlyRent ? "paid" : received > 0 ? "part" : "due";
   return { status, leaseId: lease.id, tenantName: lease.tenantName, due: lease.monthlyRent, received };
+}
+
+export interface RentPeriod { start: string; end: string; days: number; full: boolean; amount: number }
+
+/** Rent for a part month (#842): yearly rent over 365 days. Kept in one place, Dad has not confirmed the formula. */
+export function prorate(monthlyRent: number, days: number): number {
+  return Math.round((monthlyRent * 12 * days) / 365);
+}
+
+const DAY = 86_400_000;
+const dayBefore = (iso: string) => new Date(Date.parse(iso) - DAY).toISOString().slice(0, 10);
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY) + 1;
+
+/** Rent periods of a contract (#842): each starts on the contract's start day and runs to the day before the next; the last is cut at the end date. Every period with start <= upTo. */
+export function rentPeriods(lease: Pick<RentalLease, "startDate" | "endDate" | "monthlyRent">, upTo: string): RentPeriod[] {
+  const out: RentPeriod[] = [];
+  for (let k = 0; ; k++) {
+    const start = addMonths(lease.startDate, k); // from the original start, not chained, so day 31 returns
+    if (start > upTo || (lease.endDate && start > lease.endDate)) return out;
+    let end = dayBefore(addMonths(lease.startDate, k + 1));
+    const full = !lease.endDate || end <= lease.endDate;
+    if (!full) end = lease.endDate!;
+    const days = daysBetween(start, end);
+    out.push({ start, end, days, full, amount: full ? lease.monthlyRent : prorate(lease.monthlyRent, days) });
+  }
 }
 
 export function yearMonths(year: number): string[] {

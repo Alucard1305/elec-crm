@@ -4,7 +4,7 @@ import type { CurrentUser } from "../../src/shared/types";
 import { rentals } from "../../src/worker/routes/rentals";
 import { expenses } from "../../src/worker/routes/expenses";
 import { attachmentsApi } from "../../src/worker/routes/attachments";
-import { monthCell } from "../../src/shared/rentals";
+import { monthCell, prorate, rentPeriods } from "../../src/shared/rentals";
 import { DocError } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
 
@@ -178,4 +178,25 @@ describe("rentals phase 3: furniture, deposits, photos (#494/#492/#498)", () => 
     as(staff("view"));
     expect((await call("GET", "/attachments?entityType=uc_lease&entityId=1")).status).toBe(200);
   });
+});
+
+describe("rentPeriods (#842)", () => {
+  it("anchors on the start day", () => {
+    const p = rentPeriods({ startDate: "2026-03-17", endDate: null, monthlyRent: 500_000 }, "2026-05-17");
+    expect(p.map((x) => [x.start, x.end])).toEqual([["2026-03-17", "2026-04-16"], ["2026-04-17", "2026-05-16"], ["2026-05-17", "2026-06-16"]]);
+    expect(p.every((x) => x.full && x.amount === 500_000)).toBe(true);
+  });
+  it("prorates a short last period by day", () => {
+    const p = rentPeriods({ startDate: "2026-03-17", endDate: "2026-04-26", monthlyRent: 365_000 }, "2026-12-31");
+    expect(p[1]).toEqual({ start: "2026-04-17", end: "2026-04-26", days: 10, full: false, amount: 120_000 });
+  });
+  it("day 31 start clamps to month end and returns to 31", () => {
+    const p = rentPeriods({ startDate: "2026-01-31", endDate: null, monthlyRent: 1 }, "2026-03-31");
+    expect(p.map((x) => x.start)).toEqual(["2026-01-31", "2026-02-28", "2026-03-31"]);
+    expect(p[0]!.end).toBe("2026-02-27");
+  });
+  it("nothing before the start", () => {
+    expect(rentPeriods({ startDate: "2026-03-17", endDate: null, monthlyRent: 1 }, "2026-03-16")).toEqual([]);
+  });
+  it("prorate", () => expect(prorate(365_000, 10)).toBe(120_000));
 });
