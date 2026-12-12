@@ -14,8 +14,8 @@
     {
       "binding": "DB",
       "database_name": "elec-crm-db",
-      // Replaced automatically by the deploy workflow (scripts/ci-prepare.mjs).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Real id so local `wrangler d1 ... --remote` (backups, queries) works; the deploy workflow still rewrites it (scripts/ci-prepare.mjs).
+      "database_id": "5602fdf7-bff8-4566-a788-9d9859c680b7",
       "migrations_dir": "migrations"
     }
   ],
