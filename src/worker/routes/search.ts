@@ -24,7 +24,7 @@ search.get("/", async (c) => {
        WHERE p.code LIKE ?1 ESCAPE '\\' AND ${notPrivate(user, "c")} ORDER BY p.code LIMIT 6`,
     ).bind(likePattern(q, "prefix")),
     db.prepare(
-      `SELECT id, code, description, brand FROM products WHERE is_active = 1 AND (code LIKE ?1 ESCAPE '\\' OR description LIKE ?2 ESCAPE '\\')
+      `SELECT id, code, description, brand FROM products WHERE is_active = 1 AND ${notPrivate(user, "products")} AND (code LIKE ?1 ESCAPE '\\' OR description LIKE ?2 ESCAPE '\\')
        ORDER BY CASE WHEN code LIKE ?1 ESCAPE '\\' THEN 0 ELSE 1 END, code LIMIT 5`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "contains")),
     db.prepare(

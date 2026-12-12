@@ -6,7 +6,8 @@ import type { ActivityItem } from "@shared/types";
 import { PRODUCT_FIELDS } from "@shared/entities";
 import { formatAppDate, formatMoney, formatQty } from "@shared/format";
 import { api } from "@/lib/api";
-import { usePermission } from "@/lib/session";
+import { usePermission, useSession } from "@/lib/session";
+import { PrivateCard } from "./client-edit";
 import { cn } from "@/lib/cn";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -36,6 +37,7 @@ export interface ProductRow {
   updatedAt: number;
   supplierName: string | null;
   supplierId: number | null;
+  superAdminOnly?: number;
 }
 
 /** Margin on the selling price, in %, or null when it cannot be computed. */
@@ -70,7 +72,8 @@ const columns: ListColumn<ProductRow>[] = [
     ),
   },
   { accessorKey: "description", header: "Description" },
-  { accessorKey: "brand", header: "Brand" },
+  // Dad #887: "Supplier" (the linked supplier, else the brand text); sorting stays on the brand text.
+  { accessorKey: "brand", header: "Supplier", cell: ({ row }) => row.original.supplierName ?? row.original.brand ?? "", exportValue: (r) => r.supplierName ?? r.brand ?? "" },
   { accessorKey: "stockQty", header: "Stock", numeric: true, cell: ({ row }) => <StockText p={row.original} />, exportValue: (r) => formatQty(r.stockQty) },
   {
     accessorKey: "costPrice",
@@ -170,6 +173,7 @@ const REASONS: Record<string, string> = {
 export function ProductRecordPage() {
   const { id } = useParams();
   const canEdit = usePermission("products") === "edit";
+  const { user } = useSession();
   const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["product", id], queryFn: () => api<ProductDetail>(`/products/${id}`) });
   if (q.isLoading) return <Spinner />;
@@ -205,7 +209,7 @@ export function ProductRecordPage() {
             fields={[
               { label: "Product code", value: p.code },
               { label: "Description", value: p.description },
-              { label: "Brand", value: p.brand },
+              { label: "Supplier / brand", value: p.brand },
               { label: "Category", value: p.category },
               { label: "Unit", value: p.unit },
               { label: "Status", value: <StatusPill status={p.isActive ? "active" : "inactive"} /> },
@@ -217,6 +221,7 @@ export function ProductRecordPage() {
               { label: "Reorder level", value: p.reorderLevel ? `${formatQty(p.reorderLevel)} ${p.unit}` : null },
             ]}
           />
+          {user.isSuperAdmin && <PrivateCard client={{ id: p.id, code: p.code, name: p.description, status: "active", super_admin_only: p.superAdminOnly ? 1 : 0 }} base="/products" noun="product" queryKey="product" />}
           <ActivityTimeline items={activity} />
           {editing && <ProductFormDialog product={p} onClose={() => setEditing(false)} />}
         </>

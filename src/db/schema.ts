@@ -401,6 +401,8 @@ export const products = sqliteTable(
     reorderLevelMilli: integer("reorder_level_milli").notNull().default(0),
     defaultSupplierId: integer("default_supplier_id").references(() => suppliers.id),
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    /** Dad #879 (migration 0022): hidden from Admins and users. */
+    superAdminOnly: integer("super_admin_only", { mode: "boolean" }).notNull().default(false),
     ...audit(),
   },
   (t) => [

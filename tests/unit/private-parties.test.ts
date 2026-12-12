@@ -70,3 +70,40 @@ describe("Super Admin only clients and suppliers (#821)", () => {
     expect((await call("/clients/2")).status).toBe(200);
   });
 });
+
+// Dad #879: products ticked "Super Admin only" are hidden from Admins and users (list, search, record).
+describe("Super Admin only products (#879)", () => {
+  it("hides them from everyone but a Super Admin", async () => {
+    const { products } = await import("../../src/worker/routes/products");
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name) VALUES (1, 's@example.com', 'Super'), (2, 'a@example.com', 'Admin');
+      INSERT INTO products (id, code, description) VALUES (1, 'P1', 'Open boiler'), (2, 'P2', 'Secret boiler');
+    `);
+    let user = superAdmin;
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      c.set("user", user);
+      await next();
+    });
+    app.route("/products", products);
+    app.route("/search", search);
+    const call = (path: string, init: RequestInit = {}) => app.request(path, init, { DB: d1 } as never);
+    const codes = async (path: string) => (((await (await call(path)).json()) as { rows?: { code: string }[]; results?: { code?: string; title?: string }[] }).rows ?? []).map((r) => r.code);
+    const put = (value: unknown) => call("/products/2/private", { method: "PUT", body: JSON.stringify({ value }), headers: { "content-type": "application/json" } });
+
+    user = admin;
+    expect((await put(true)).status).toBe(403);
+    user = superAdmin;
+    expect((await put(true)).status).toBe(200);
+    expect(await codes("/products")).toEqual(["P1", "P2"]);
+
+    user = admin;
+    expect(await codes("/products")).toEqual(["P1"]);
+    expect((await call("/products/2")).status).toBe(404);
+    const found = ((await (await call("/products/search?q=boiler")).json()) as { results: { code: string }[] }).results.map((r) => r.code);
+    expect(found).toEqual(["P1"]);
+    const global = ((await (await call("/search?q=P")).json()) as { results: { title: string }[] }).results.map((r) => r.title);
+    expect(global.some((t) => t.includes("P2"))).toBe(false);
+  });
+});

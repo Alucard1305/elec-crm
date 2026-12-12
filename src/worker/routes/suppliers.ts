@@ -92,7 +92,7 @@ suppliers.get("/:id{[0-9]+}", async (c) => {
     db.prepare("SELECT id, title, name, role, phone, email, is_primary AS isPrimary FROM supplier_contacts WHERE supplier_id = ?1 AND status = 'active' ORDER BY is_primary DESC, name").bind(id),
     db.prepare(
       `SELECT id, code, description, brand, unit, cost_price AS costPrice, cost_currency AS costCurrency, stock_qty_milli AS stockQty
-       FROM products WHERE default_supplier_id = ?1 ORDER BY code LIMIT 200`,
+       FROM products WHERE default_supplier_id = ?1 AND ${notPrivate(c.get("user"), "products")} ORDER BY code LIMIT 200`,
     ).bind(id),
     db.prepare(
       `SELECT a.id, a.action, a.summary, a.at, u.name AS userName FROM audit_log a LEFT JOIN users u ON u.id = a.user_id

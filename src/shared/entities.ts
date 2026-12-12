@@ -104,7 +104,7 @@ export const UNITS = ["PCS", "SET", "LOT", "M", "M2", "M3", "KG", "L", "BOX", "R
 export const PRODUCT_FIELDS: FieldDef[] = [
   { key: "code", col: "code", label: "Product code", kind: "code", required: true, max: 40, pattern: "^[^\\s].{0,39}$", patternMessage: "Enter the product code", aliases: ["code", "item code", "article", "article code", "part number", "part no", "sku", "codice", "codice articolo", "ref"] },
   { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 500, wide: true, aliases: ["item", "item description", "product", "product name", "name", "descrizione"] },
-  { key: "brand", col: "brand", label: "Brand", kind: "text", max: 80, aliases: ["make", "manufacturer", "marca"] },
+  { key: "brand", col: "brand", label: "Supplier / brand", kind: "text", max: 80, aliases: ["brand", "make", "manufacturer", "marca"] },
   { key: "category", col: "category", label: "Category", kind: "text", max: 80, aliases: ["group", "family", "type", "categoria"] },
   { key: "unit", col: "unit", label: "Unit", kind: "select", options: UNITS.map((u) => ({ value: u, label: u })), default: "PCS", aliases: ["uom", "unit of measure", "um", "unità"] },
   { key: "costPrice", col: "cost_price", label: "Cost price", kind: "money", default: 0, aliases: ["cost", "purchase price", "buy price", "costo", "prezzo acquisto"] },

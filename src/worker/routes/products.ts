@@ -4,7 +4,7 @@ import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
 import { PRODUCT_FIELDS } from "../../shared/entities";
 import { todayInQatar } from "../../shared/format";
-import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, schemaFor, updateWithAudit } from "../lib/entity";
+import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, notPrivate, schemaFor, updateWithAudit } from "../lib/entity";
 
 /** Products (shared by all divisions): prices, stock, brands, fast search for line items. */
 export const products = new Hono<AppEnv>();
@@ -19,7 +19,7 @@ export const COST_QAR_SQL = `CASE WHEN p.cost_currency = 'QAR' THEN p.cost_price
 
 const SELECT_ROW = `p.id, p.code, p.description, p.brand, p.category, p.unit, p.cost_price AS costPrice, p.cost_currency AS costCurrency,
   (${COST_QAR_SQL}) AS costQar, p.selling_price AS sellingPrice, p.stock_qty_milli AS stockQty, p.reorder_level_milli AS reorderLevel,
-  p.is_active AS isActive, p.updated_at AS updatedAt, s.name AS supplierName, p.default_supplier_id AS supplierId`;
+  p.is_active AS isActive, p.super_admin_only AS superAdminOnly, p.updated_at AS updatedAt, s.name AS supplierName, p.default_supplier_id AS supplierId`;
 
 const SORTABLE: Record<string, string> = {
   code: "p.code",
@@ -63,6 +63,7 @@ products.get("/", async (c) => {
   const p = parsed.data;
   const w = new Where();
   w.raw(p.inactive ? "p.is_active = 0" : "p.is_active = 1");
+  w.raw(notPrivate(c.get("user"), "p"));
   if (p.q) searchWhere(w, p.q);
   if (p.brand) w.add((n) => `p.brand = ${n(p.brand)}`);
   if (p.inStock) w.raw("p.stock_qty_milli > 0");
@@ -89,7 +90,7 @@ products.get("/", async (c) => {
 products.get("/search", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 80);
   if (!q) return c.json({ results: [] });
-  const w = new Where().raw("p.is_active = 1");
+  const w = new Where().raw("p.is_active = 1").raw(notPrivate(c.get("user"), "p"));
   searchWhere(w, q);
   const exact = w.params.length + 1;
   const prefix = w.params.length + 2;
@@ -110,6 +111,35 @@ products.get("/facets", async (c) => {
     db.prepare("SELECT category AS v, COUNT(*) AS n FROM products WHERE category IS NOT NULL AND category <> '' AND is_active = 1 GROUP BY category ORDER BY n DESC LIMIT 100"),
   ]);
   return c.json({ brands: b?.results ?? [], categories: cat?.results ?? [] });
+});
+
+/** Dad #879: a Super Admin only product answers 404 to everyone else; the tick is set by a Super Admin. */
+products.use("/:id{[0-9]+}/*", async (c, next) => {
+  if (!c.get("user").isSuperAdmin && (await c.env.DB.prepare("SELECT 1 AS x FROM products WHERE id = ?1 AND super_admin_only = 1").bind(Number(c.req.param("id"))).first())) {
+    return c.json({ error: "Product not found" }, 404);
+  }
+  await next();
+});
+products.use("/:id{[0-9]+}", async (c, next) => {
+  if (!c.get("user").isSuperAdmin && (await c.env.DB.prepare("SELECT 1 AS x FROM products WHERE id = ?1 AND super_admin_only = 1").bind(Number(c.req.param("id"))).first())) {
+    return c.json({ error: "Product not found" }, 404);
+  }
+  await next();
+});
+products.put("/:id{[0-9]+}/private", async (c) => {
+  const user = c.get("user");
+  if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can change this." }, 403);
+  const body = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
+  if (typeof body?.value !== "boolean") return c.json({ error: "value must be true or false" }, 400);
+  const id = Number(c.req.param("id"));
+  const db = c.env.DB;
+  const old = await db.prepare("SELECT code, description FROM products WHERE id = ?1").bind(id).first<{ code: string; description: string }>();
+  if (!old) return c.json({ error: "Product not found" }, 404);
+  await db.batch([
+    db.prepare("UPDATE products SET super_admin_only = ?1, updated_at = ?2, updated_by = ?3 WHERE id = ?4").bind(body.value ? 1 : 0, Date.now(), user.id, id),
+    auditStatement(db, { userId: user.id, entityType: "product", entityId: id, action: "update", summary: `${body.value ? "Made" : "Unmade"} Super Admin only: ${old.code} · ${old.description}` }),
+  ]);
+  return c.json({ ok: true });
 });
 
 products.get("/:id{[0-9]+}", async (c) => {
