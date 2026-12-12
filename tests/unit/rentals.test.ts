@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { CurrentUser } from "../../src/shared/types";
 import { rentals } from "../../src/worker/routes/rentals";
@@ -281,5 +281,73 @@ describe("rent invoices in the document engine (#842/#844)", () => {
     await runAction(d1, "invoice", id, "cancel", owner);
     expect(raw.prepare("SELECT invoice_id AS i FROM uc_charges WHERE id = 1").get()).toEqual({ i: null });
     await expect(createDoc(d1, "invoice", input(), owner, links)).resolves.toBeGreaterThan(0);
+  });
+});
+
+describe("rent due (#842/#844)", () => {
+  type Due = { date: string; rows: { leaseId: number; period: { start: string; amount: number }; late: boolean; clientId: number | null; charges: { id: number }[] }[] };
+  type Issued = { issued: { leaseId: number; invoiceId: number; number: string | null }[]; skipped: { leaseId: number; reason: string }[] };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-15T08:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+  async function ready(clientId: number | null = 3) {
+    const s = setup();
+    await s.call("POST", "/rentals/units", unit);
+    await s.call("POST", "/rentals/leases", { ...lease, startDate: "2026-03-17", endDate: "", clientId });
+    return s;
+  }
+  const item = { leaseId: 1, periodStart: "2026-03-17", chargeIds: [1] };
+
+  it("lists periods due by the date", async () => {
+    const { call } = await ready();
+    const { status, body } = await call("GET", "/rentals/due?date=2026-05-20");
+    expect(status).toBe(200);
+    const d = body as Due;
+    expect(d.date).toBe("2026-05-20");
+    expect(d.rows.map((r) => [r.period.start, r.late])).toEqual([["2026-03-17", true], ["2026-04-17", true], ["2026-05-17", false]]);
+    expect(((await call("GET", "/rentals/due")).body as Due).date).toBe("2026-05-22"); // today + 7
+  });
+  it("months with a receipt are not due", async () => {
+    const { call } = await ready();
+    await call("PUT", "/rentals/receipts", { leaseId: 1, month: "2026-03", amount: 500_000, bounced: false });
+    const d = (await call("GET", "/rentals/due?date=2026-05-20")).body as Due;
+    expect(d.rows.map((r) => r.period.start)).toEqual(["2026-04-17", "2026-05-17"]);
+  });
+  it("issues one numbered invoice per lease with charges", async () => {
+    const { call, raw } = await ready();
+    await call("POST", "/rentals/charges", { leaseId: 1, chargeDate: "2026-04-01", month: "2026-04", type: "kahramaa", description: "April", amount: 22_600 });
+    expect(((await call("GET", "/rentals/due?date=2026-05-20")).body as Due).rows.map((r) => r.charges.map((x) => x.id))).toEqual([[1], [], []]);
+    const r = await call("POST", "/rentals/invoices", { items: [item] });
+    expect(r.status).toBe(200);
+    const b = r.body as Issued;
+    expect(b.skipped).toEqual([]);
+    expect(b.issued).toHaveLength(1);
+    expect(b.issued[0]!.number).not.toBeNull();
+    expect(raw.prepare("SELECT total, type, due_date AS dueDate, status FROM invoices WHERE id = ?").get(b.issued[0]!.invoiceId)).toMatchObject({ total: 522_600, type: "rent", dueDate: "2026-03-17" });
+    expect(raw.prepare("SELECT invoice_id AS i FROM uc_charges WHERE id = 1").get()).toEqual({ i: b.issued[0]!.invoiceId });
+    const d = (await call("GET", "/rentals/due?date=2026-05-20")).body as Due;
+    expect(d.rows.map((x) => x.period.start)).toEqual(["2026-04-17", "2026-05-17"]);
+    expect(d.rows[0]!.charges).toEqual([]);
+  });
+  it("issuing twice skips", async () => {
+    const { call } = await ready();
+    expect(((await call("POST", "/rentals/invoices", { items: [{ ...item, chargeIds: [] }] })).body as Issued).issued).toHaveLength(1);
+    const b = (await call("POST", "/rentals/invoices", { items: [{ ...item, chargeIds: [] }] })).body as Issued;
+    expect(b.issued).toEqual([]);
+    expect(b.skipped).toHaveLength(1);
+  });
+  it("unlinked lease refused", async () => {
+    const { call } = await ready(null);
+    expect(((await call("GET", "/rentals/due?date=2026-05-20")).body as Due).rows[0]!.clientId).toBeNull();
+    const b = (await call("POST", "/rentals/invoices", { items: [{ ...item, chargeIds: [] }] })).body as Issued;
+    expect(b).toEqual({ issued: [], skipped: [{ leaseId: 1, reason: "Link a Tenant first" }] });
+  });
+  it("view-only user gets 403", async () => {
+    const { call, as } = await ready();
+    as(staff("view"));
+    expect((await call("GET", "/rentals/due")).status).toBe(403);
+    expect((await call("POST", "/rentals/invoices", { items: [item] })).status).toBe(403);
   });
 });

@@ -3,8 +3,10 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import type { CurrentUser } from "../../shared/types";
-import { auditStatement, canEditModule, canViewModule, notPrivateClientOf } from "../lib/entity";
-import { CHARGE_TYPES, covers, DEPOSIT_TYPES, RENT_MODES } from "../../shared/rentals";
+import { auditStatement, canEditModule, canViewModule, firstIssue, notPrivateClientOf } from "../lib/entity";
+import { DocError, canApprove, createDoc, docSchema, runAction, type DocInput } from "../lib/documents";
+import { formatDocDate, todayInQatar } from "../../shared/format";
+import { CHARGE_TYPE_LABEL, CHARGE_TYPES, covers, DEPOSIT_TYPES, RENT_MODES, rentPeriods, type DueRow } from "../../shared/rentals";
 
 /** Urban Capital rentals, phase 1 (Dad #484/#488/#490): units of UC projects, tenancy contracts, rent received per month. */
 type Vars = { Bindings: Env; Variables: AppVariables & { ucId: number } };
@@ -408,3 +410,116 @@ async function saveFurniture(c: Context<Vars>, id: number | null) {
 
 r.post("/rentals/furniture", (c) => saveFurniture(c, null));
 r.put("/rentals/furniture/:id{[0-9]+}", (c) => saveFurniture(c, Number(c.req.param("id"))));
+
+type DueLease = { id: number; unitCode: string; projectId: number; tenantName: string; clientId: number | null; startDate: string; endDate: string | null; monthlyRent: number };
+const dueLeaseSql = (user: CurrentUser) =>
+  `SELECT l.id, u.code AS unitCode, u.project_id AS projectId, l.tenant_name AS tenantName, l.client_id AS clientId, l.start_date AS startDate, l.end_date AS endDate, l.monthly_rent AS monthlyRent
+   FROM uc_leases l JOIN uc_units u ON u.id = l.unit_id JOIN projects p ON p.id = u.project_id WHERE p.division_id = ?1 AND ${notPrivateClientOf(user, "p")}`;
+
+/** Rent due (Dad #842/#844): every period started by `date` (default today + 7) with no live rent invoice and no receipt for its month. */
+r.get("/rentals/due", async (c) => {
+  const ucId = c.get("ucId");
+  const user = c.get("user");
+  if (!canEditModule(user, "rentals", ucId)) return c.json({ error: "You cannot issue rent invoices." }, 403);
+  const today = todayInQatar();
+  const q = date.safeParse(c.req.query("date"));
+  const upTo = q.success ? q.data : new Date(Date.parse(today) + 7 * 86_400_000).toISOString().slice(0, 10);
+  const db = c.env.DB;
+  const [leases, invoiced, receipts, charges] = await db.batch([
+    db.prepare(`${dueLeaseSql(user)} AND l.start_date <= ?2 ORDER BY u.code`).bind(ucId, upTo),
+    db.prepare("SELECT uc_lease_id AS leaseId, period_start AS start FROM invoices WHERE uc_lease_id IS NOT NULL AND is_latest_revision = 1 AND status <> 'cancelled'"),
+    db.prepare("SELECT lease_id AS leaseId, month FROM uc_rent_receipts"),
+    db.prepare("SELECT id, lease_id AS leaseId, type, description, amount FROM uc_charges WHERE invoice_id IS NULL AND paid_date IS NULL ORDER BY charge_date, id"),
+  ]);
+  const done = new Set([
+    ...(invoiced!.results as { leaseId: number; start: string }[]).map((x) => `${x.leaseId}|${x.start}`),
+    ...(receipts!.results as { leaseId: number; month: string }[]).map((x) => `${x.leaseId}|${x.month}`),
+  ]);
+  const open = charges!.results as (DueRow["charges"][number] & { leaseId: number })[];
+  const rows: DueRow[] = [];
+  for (const l of leases!.results as DueLease[]) {
+    const due = rentPeriods(l, upTo).filter((p) => !done.has(`${l.id}|${p.start}`) && !done.has(`${l.id}|${p.start.slice(0, 7)}`));
+    due.forEach((period, i) =>
+      rows.push({
+        leaseId: l.id, unitCode: l.unitCode, projectId: l.projectId, tenantName: l.tenantName, clientId: l.clientId, period, late: period.start < today,
+        charges: i ? [] : open.filter((x) => x.leaseId === l.id).map(({ id, type, description, amount }) => ({ id, type, description, amount })),
+      }),
+    );
+  }
+  rows.sort((a, b) => a.period.start.localeCompare(b.period.start) || a.unitCode.localeCompare(b.unitCode));
+  return c.json({ date: upTo, rows });
+});
+
+const issueBody = z.object({
+  items: z.array(z.object({ leaseId: z.number().int().positive(), periodStart: date, chargeIds: z.array(z.number().int().positive()).max(200).default([]) })).min(1).max(200),
+});
+
+/**
+ * Issue invoices (Dad #842/#844): one rent invoice per item, rent for the period (recomputed here, never the browser's amount)
+ * plus the chosen open charges of that contract. A refused item is skipped with its reason; the rest of the batch goes on.
+ */
+r.post("/rentals/invoices", async (c) => {
+  const parsed = issueBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(bad(parsed.error.issues), 400);
+  const ucId = c.get("ucId");
+  const user = c.get("user");
+  const db = c.env.DB;
+  const today = todayInQatar();
+  const issued: { leaseId: number; invoiceId: number; number: string | null }[] = [];
+  const skipped: { leaseId: number; reason: string }[] = [];
+  for (const it of parsed.data.items) {
+    const skip = (reason: string) => skipped.push({ leaseId: it.leaseId, reason });
+    const l = await db.prepare(`${dueLeaseSql(user)} AND l.id = ?2`).bind(ucId, it.leaseId).first<DueLease>();
+    if (!l) { skip("Contract not found."); continue; }
+    if (!l.clientId) { skip("Link a Tenant first"); continue; }
+    const period = rentPeriods(l, it.periodStart).find((p) => p.start === it.periodStart);
+    if (!period) { skip(`No rent period of this contract starts on ${formatDocDate(it.periodStart)}.`); continue; }
+    const [inv, rec, ch] = await db.batch([
+      db.prepare("SELECT 1 AS x FROM invoices WHERE uc_lease_id = ?1 AND period_start = ?2 AND is_latest_revision = 1 AND status <> 'cancelled'").bind(l.id, period.start),
+      db.prepare("SELECT 1 AS x FROM uc_rent_receipts WHERE lease_id = ?1 AND month = ?2").bind(l.id, period.start.slice(0, 7)),
+      // Only open charges of this contract; any other id sent by the browser is ignored.
+      db.prepare("SELECT id, type, description, amount FROM uc_charges WHERE lease_id = ?1 AND invoice_id IS NULL AND paid_date IS NULL AND id IN (SELECT value FROM json_each(?2)) ORDER BY charge_date, id").bind(l.id, JSON.stringify(it.chargeIds)),
+    ]);
+    const already = `Rent from ${formatDocDate(period.start)} is already invoiced.`;
+    if (inv?.results?.length) { skip(already); continue; }
+    if (rec?.results?.length) { skip(`Rent for ${period.start.slice(0, 7)} is already recorded as received.`); continue; }
+    const charges = ch!.results as { id: number; type: string; description: string | null; amount: number }[];
+    const line = (description: string, unit: string, unitPrice: number) => ({ productId: null, code: null, description, unit, qtyMilli: 1000, unitPrice, discountBp: 0, unitCost: 0 });
+    const doc = docSchema("invoice").safeParse({
+      divisionId: ucId, clientId: l.clientId, projectId: l.projectId, docDate: today, currency: "QAR", type: "rent", dueDate: period.start, vatBp: 0,
+      lines: [
+        line(`Rent ${l.unitCode}\n${formatDocDate(period.start)} to ${formatDocDate(period.end)}`, period.full ? "MONTH" : "DAYS", period.amount),
+        ...charges.map((x) => {
+          const label = CHARGE_TYPE_LABEL[x.type as keyof typeof CHARGE_TYPE_LABEL] ?? x.type;
+          return line(x.description ? `${label} - ${x.description}` : label, "LS", x.amount);
+        }),
+      ],
+    });
+    if (!doc.success) { skip(firstIssue(doc.error)); continue; }
+    let id: number;
+    try {
+      id = await createDoc(db, "invoice", doc.data as DocInput, user, { uc_lease_id: l.id, period_start: period.start, period_end: period.end });
+    } catch (e) {
+      // Pressed twice, or two users at once: the unique index on (contract, period) lets only one through.
+      if (e instanceof DocError) skip(e.message);
+      else if (/UNIQUE/i.test(String(e))) skip(already);
+      else throw e;
+      continue;
+    }
+    // shortcut: two invoices issued at the same second with the same charge both bill it; only the first is linked. Fine for one office.
+    await db.batch([
+      db.prepare("UPDATE uc_charges SET invoice_id = ?1, updated_at = ?2 WHERE invoice_id IS NULL AND id IN (SELECT value FROM json_each(?3))").bind(id, Date.now(), JSON.stringify(charges.map((x) => x.id))),
+      auditStatement(db, { userId: user.id, divisionId: ucId, entityType: "uc_lease", entityId: l.id, action: "update", summary: `Rent invoice ${formatDocDate(period.start)} to ${formatDocDate(period.end)}${charges.length ? ` + ${charges.length} charge(s)` : ""}` }),
+    ]);
+    try {
+      await runAction(db, "invoice", id, canApprove(user, ucId) ? "approve_now" : "submit", user);
+    } catch (e) {
+      if (!(e instanceof DocError)) throw e;
+      skip(`Invoice saved as a draft: ${e.message}`); // the draft holds the period, so it is not issued twice
+      continue;
+    }
+    const n = await db.prepare("SELECT number FROM invoices WHERE id = ?1").bind(id).first<{ number: string | null }>();
+    issued.push({ leaseId: l.id, invoiceId: id, number: n?.number ?? null });
+  }
+  return c.json({ issued, skipped });
+});

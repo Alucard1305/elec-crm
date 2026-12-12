@@ -74,3 +74,15 @@ export function rentPeriods(lease: Pick<RentalLease, "startDate" | "endDate" | "
 export function yearMonths(year: number): string[] {
   return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
 }
+
+/** One row of the Rent due screen (#842/#844): a period not yet invoiced; open charges ride on the earliest row of the contract. */
+export interface DueRow {
+  leaseId: number;
+  unitCode: string;
+  projectId: number;
+  tenantName: string;
+  clientId: number | null;
+  period: RentPeriod;
+  late: boolean;
+  charges: { id: number; type: string; description: string | null; amount: number }[];
+}
