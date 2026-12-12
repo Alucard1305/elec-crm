@@ -332,7 +332,7 @@ export function HomePage() {
           ) : dash.data ? (
             <>
               <UnpaidInvoicesCard d={dash.data} />
-              <EstimatesCard d={dash.data} />
+              {division?.slug !== "urban-capital" && <EstimatesCard d={dash.data} />} {/* UC makes no estimates (Dad #866) */}
               <AmcRemindersCard />
               <ProfitDashboardCard />
             </>
