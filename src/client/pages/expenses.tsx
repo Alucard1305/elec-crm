@@ -233,7 +233,11 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
               ucUnitId: (units.data ?? []).map((u) => ({ value: u.id, label: u.code })),
               bankAccountId: accounts.map((b) => ({ value: b.id, label: `${b.bankName} · ${b.accountName} (${b.currency})` })),
             }}
-            hints={divisionId ? {} : { bankAccountId: "Choose the project first: the account must be of the project's division." }}
+            hints={{
+              ...(divisionId ? {} : { bankAccountId: "Choose the project first: the account must be of the project's division." }),
+              // Dad #873: what counts as ordinary or extraordinary maintenance.
+              ...(isUc ? { category: "Maintenance: ordinary = small repairs (a light, a handle, the fridge); extraordinary = replacing a bed, a TV…" } : {}),
+            }}
             custom={{
               projectId: (value, set) => (
                 <ProjectPicker
