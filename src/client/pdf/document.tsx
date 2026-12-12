@@ -18,6 +18,7 @@ export interface PdfLine {
 }
 
 export interface PdfDivision {
+  slug?: string;
   name: string;
   legalName: string;
   tagline: string | null;
@@ -161,7 +162,7 @@ function Header({ d }: { d: PdfData }) {
       </View>
       <View style={{ width: 230 }}>
         {/* Room for the logo, which PageLogo draws on every page. */}
-        <View style={{ height: 58 }} />
+        <View style={{ height: logoHeight(d.division) }} />
         <View style={[s.recipient, { marginTop: 14 }]}>
           <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 11, marginBottom: 6 }}>{d.client.name}</Text>
           {d.client.address ? <Text>{d.client.address}</Text> : null}
@@ -180,11 +181,15 @@ function Header({ d }: { d: PdfData }) {
   );
 }
 
-/** The logo, top right on every page. Kept out of render(): react-pdf does not load images drawn there. */
+/** Urban Capital's logo is 20% bigger (Dad #862). */
+const logoHeight = (div: PdfDivision) => (div.slug === "urban-capital" ? 70 : 58);
+
+/** The logo, centred above the recipient box on every page (Dad #854, #893). Kept out of render(): react-pdf does not load images drawn there. */
 function PageLogo({ div }: { div: PdfDivision }) {
+  const h = logoHeight(div);
   return (
-    <View fixed style={{ position: "absolute", top: 28, right: 30, width: 200, alignItems: "flex-end" }}>
-      {div.logoUrl ? <Image src={div.logoUrl} style={{ height: 58, width: 200, objectFit: "contain", objectPosition: "right" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
+    <View fixed style={{ position: "absolute", top: 28, right: 30, width: 230, alignItems: "center" }}>
+      {div.logoUrl ? <Image src={div.logoUrl} style={{ height: h, width: 230, objectFit: "contain", objectPosition: "center" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
     </View>
   );
 }
@@ -336,7 +341,8 @@ function Bottom({ d }: { d: PdfData }) {
         // Invoices and the rest: bank details bottom left, just above the footer band; signature on the right (#747, #749, #751).
         <View style={[s.row, { marginTop: 22, justifyContent: "space-between", alignItems: "flex-end" }]}>
           {d.banks.length > 0 && <BankDetails banks={d.banks} />}
-          <OurSignature legalName={div.legalName} />
+          {/* Urban Capital invoices are online only: stamp and e-signature, no signature line (Dad #858). */}
+          {!(div.slug === "urban-capital" && d.kind === "invoice") && <OurSignature legalName={div.legalName} />}
         </View>
       )}
     </View>
@@ -414,6 +420,7 @@ export function DivisionFooter({ div }: { div: PdfDivision }) {
   ]
     .filter(Boolean)
     .join(" - ");
+  if (div.slug === "carlen") return <CarlenFooter div={div} />;
   return (
     <View style={s.footer} fixed>
       {/* The activity line above the band was removed (#613); the page number sits there instead. */}
@@ -425,6 +432,24 @@ export function DivisionFooter({ div }: { div: PdfDivision }) {
         </View>
         {div.certUrl ? <Image src={div.certUrl} style={{ width: 62, marginLeft: 6 }} /> : null}
       </View>
+    </View>
+  );
+}
+
+/** Carlen Pools (Dad #895, sample #897): activity line, then the address between two rules in Carlen blue, no band. */
+function CarlenFooter({ div }: { div: PdfDivision }) {
+  const rule = { borderTopWidth: 2, borderColor: div.accentColor };
+  const line1 = [`${div.legalName.toUpperCase()}`, div.address && `${div.address}- ${div.city ?? "Doha"} Qatar`, div.poBox && `PO Box ${div.poBox}`, div.phone && `T. ${div.phone}`].filter(Boolean).join(" - ");
+  const line2 = [div.email && `E. ${div.email}`, div.crNumber && `CR ${div.crNumber}`].filter(Boolean).join(" - ");
+  return (
+    <View style={s.footer} fixed>
+      <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 2 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
+      {div.activityLine ? <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5, marginBottom: 3 }}>{div.activityLine}</Text> : null}
+      <View style={[rule, { paddingVertical: 3 }]}>
+        <Text style={{ textAlign: "center", fontSize: 7.5 }}>{line1}</Text>
+        <Text style={{ textAlign: "center", fontSize: 7.5 }}>{line2}</Text>
+      </View>
+      <View style={rule} />
     </View>
   );
 }

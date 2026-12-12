@@ -115,6 +115,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
         : [],
     signatureBoxes: type === "delivery_note",
     division: {
+      slug: division.slug,
       name: division.name,
       legalName: division.legalName,
       tagline: division.tagline,

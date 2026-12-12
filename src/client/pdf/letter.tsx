@@ -168,6 +168,7 @@ export function letterData(l: Record<string, unknown>, division: Division): Lett
     },
     projectLabel: l.project_code ? `${String(l.project_code)} ${String(l.project_name ?? "")}`.trim() : null,
     division: {
+      slug: division.slug,
       name: division.name,
       legalName: division.legalName,
       tagline: division.tagline,
