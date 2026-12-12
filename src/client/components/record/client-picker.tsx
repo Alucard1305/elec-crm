@@ -11,14 +11,18 @@ export function ClientPicker(props: {
   initialLabel?: string;
   onChange: (id: string, row?: ClientListRow) => void;
   disabled?: boolean;
+  divisionId?: number;
+  noun?: string;
+  placeholder?: string;
 }) {
+  const { divisionId, noun = "client", placeholder = "Type client code or name…", ...rest } = props;
   return (
     <SearchPicker<ClientListRow>
-      {...props}
+      {...rest}
       endpoint="/clients"
-      extra={{ status: "active" }}
-      noun="client"
-      placeholder="Type client code or name…"
+      extra={{ status: "active", ...(divisionId ? { divisionId: String(divisionId) } : {}) }}
+      noun={noun}
+      placeholder={placeholder}
       sub={(r) => r.city ?? r.country}
     />
   );

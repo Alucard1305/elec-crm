@@ -305,6 +305,7 @@ function UnitModal({ unit, data, onClose, onLease }: { unit: Partial<Unit>; data
 }
 
 function LeaseModal({ lease, data, onClose }: { lease: Partial<Lease>; data: Data; onClose: () => void }) {
+  const { division } = useSession();
   const [l, setL] = useState({
     unitId: lease.unitId ?? data.units[0]?.id ?? 0, tenantName: lease.tenantName ?? "", nationality: lease.nationality ?? "", qatariId: lease.qatariId ?? "", passport: lease.passport ?? "",
     mobile: lease.mobile ?? "", email: lease.email ?? "", startDate: lease.startDate ?? todayInQatar(), endDate: lease.endDate ?? "", monthlyRent: qar(lease.monthlyRent),
@@ -334,7 +335,7 @@ function LeaseModal({ lease, data, onClose }: { lease: Partial<Lease>; data: Dat
         </Field>
         <Field label="Tenant (person or company)" htmlFor="l-tenant" required><Input id="l-tenant" value={l.tenantName} onChange={(e) => set("tenantName", e.target.value)} /></Field>
         <Field label="Tenant record" htmlFor="doc-l-client" hint="Link the Tenant to issue rent invoices." wide>
-          <ClientPicker id="doc-l-client" value={l.clientId} initialLabel={lease.clientId ? lease.tenantName : undefined} onChange={(v) => set("clientId", v)} />
+          <ClientPicker id="doc-l-client" divisionId={division?.id} noun="tenant" placeholder="Type Tenant code or name…" value={l.clientId} initialLabel={lease.clientId ? lease.tenantName : undefined} onChange={(v) => set("clientId", v)} />
         </Field>
         <Field label="Nationality" htmlFor="l-nat"><Input id="l-nat" value={l.nationality} onChange={(e) => set("nationality", e.target.value)} /></Field>
         <Field label="Qatari ID" htmlFor="l-qid"><Input id="l-qid" value={l.qatariId} onChange={(e) => set("qatariId", e.target.value)} /></Field>
@@ -476,7 +477,7 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ issued: { leaseId: number; invoiceId: number; number: string | null }[]; skipped: { leaseId: number; reason: string }[] } | null>(null);
+  const [result, setResult] = useState<{ issued: { leaseId: number; invoiceId: number; number: string | null; label?: string }[]; skipped: { leaseId: number; reason: string; label?: string }[] } | null>(null);
   const q = useQuery({ queryKey: ["rentals", "due", date], queryFn: () => api<{ date: string; rows: DueRow[] }>(`/rentals/due?date=${date}`), retry: false });
   if (q.error instanceof ApiError && q.error.status === 403) return null; // not allowed to invoice: no card
   const rows = q.data?.rows ?? [];
@@ -492,7 +493,7 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
       const items = chosen.map((r) => ({ leaseId: r.leaseId, periodStart: r.period.start, chargeIds: r.charges.map((c) => c.id) }));
       const res = await api<NonNullable<typeof result>>("/rentals/invoices", { method: "POST", json: { items } });
       // Keep the names of the rows just issued: the refetch below drops them from the list.
-      setResult({ ...res, issued: res.issued.map((i) => ({ ...i, label: label(i.leaseId) })) } as typeof res);
+      setResult({ issued: res.issued.map((i) => ({ ...i, label: label(i.leaseId) })), skipped: res.skipped.map((x) => ({ ...x, label: label(x.leaseId) })) });
       setTicked(new Set());
       await qc.invalidateQueries({ queryKey: ["rentals"] });
     } catch (e) {
@@ -519,10 +520,10 @@ function RentDueCard({ data, onLease }: { data: Data; onLease: (l: Lease) => voi
           <ul className="mt-1 space-y-0.5">
             {result.issued.map((i) => (
               <li key={i.invoiceId}>
-                {(i as { label?: string }).label}: {i.number ? <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>{i.number}</Link> : <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>sent for approval</Link>}
+                {i.label}: {i.number ? <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>{i.number}</Link> : <Link className="text-brand hover:underline" to={`/invoices/${i.invoiceId}`}>sent for approval</Link>}
               </li>
             ))}
-            {result.skipped.map((s) => <li key={s.leaseId} className="text-danger">{label(s.leaseId)}: {s.reason}</li>)}
+            {result.skipped.map((s) => <li key={s.leaseId} className="text-danger">{s.label}: {s.reason}</li>)}
           </ul>
         </div>
       )}
