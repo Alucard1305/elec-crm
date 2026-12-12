@@ -38,6 +38,9 @@ const unitBody = z.object({
   monthlyCosts: money.nullish(),
   proposedRent: money.nullish(),
   notes: text(20_000),
+  furnished: z.boolean().default(false),
+  tenantPaysKahramaa: z.boolean().default(false),
+  tenantPaysWifi: z.boolean().default(false),
 });
 
 const leaseBody = z
@@ -91,11 +94,12 @@ r.get("/rentals", async (c) => {
   const seen = `p.division_id = ?1 AND ${notPrivateClientOf(user, "p")}`;
   const db = c.env.DB;
   const [properties, units, leases, receipts, costs, charges, furniture] = await db.batch([
-    db.prepare(`SELECT p.id, p.code, p.description FROM projects p WHERE ${seen} ORDER BY p.code`).bind(ucId),
+    db.prepare(`SELECT p.id, p.code, p.description, p.uc_landlord AS landlord, p.uc_ground_rent AS groundRent FROM projects p WHERE ${seen} ORDER BY p.code`).bind(ucId),
     db
       .prepare(
         `SELECT u.id, u.project_id AS projectId, u.code, u.description, u.unit_type AS unitType, u.area_sqm AS areaSqm, u.owner_rent AS ownerRent,
-                u.monthly_costs AS monthlyCosts, u.proposed_rent AS proposedRent, u.notes
+                u.monthly_costs AS monthlyCosts, u.proposed_rent AS proposedRent, u.notes,
+                u.furnished, u.tenant_pays_kahramaa AS tenantPaysKahramaa, u.tenant_pays_wifi AS tenantPaysWifi
          FROM uc_units u JOIN projects p ON p.id = u.project_id WHERE ${seen} ORDER BY u.code`,
       )
       .bind(ucId),
@@ -144,7 +148,7 @@ r.get("/rentals", async (c) => {
     year,
     canEdit: canEditModule(user, "rentals", ucId),
     properties: properties!.results,
-    units: units!.results,
+    units: (units!.results as Record<string, unknown>[]).map((u) => ({ ...u, furnished: !!u.furnished, tenantPaysKahramaa: !!u.tenantPaysKahramaa, tenantPaysWifi: !!u.tenantPaysWifi })),
     leases: leases!.results,
     receipts: (receipts!.results as Record<string, unknown>[]).map((x) => ({ ...x, bounced: !!x.bounced })),
     costs: costs!.results,
@@ -165,7 +169,10 @@ r.get("/rentals/units", async (c) => {
   return c.json(results);
 });
 
-const unitValues = (b: z.infer<typeof unitBody>) => [b.projectId, b.code, b.description, b.unitType, b.areaSqm ?? null, b.ownerRent ?? null, b.monthlyCosts ?? null, b.proposedRent ?? null, b.notes];
+const unitValues = (b: z.infer<typeof unitBody>) => [
+  b.projectId, b.code, b.description, b.unitType, b.areaSqm ?? null, b.ownerRent ?? null, b.monthlyCosts ?? null, b.proposedRent ?? null, b.notes,
+  b.furnished ? 1 : 0, b.tenantPaysKahramaa ? 1 : 0, b.tenantPaysWifi ? 1 : 0,
+];
 
 async function saveUnit(c: Context<Vars>, id: number | null) {
   const parsed = unitBody.safeParse(await c.req.json().catch(() => null));
@@ -182,13 +189,13 @@ async function saveUnit(c: Context<Vars>, id: number | null) {
     id === null
       ? await db
           .prepare(
-            "INSERT INTO uc_units (project_id, code, description, unit_type, area_sqm, owner_rent, monthly_costs, proposed_rent, notes, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) RETURNING id",
+            "INSERT INTO uc_units (project_id, code, description, unit_type, area_sqm, owner_rent, monthly_costs, proposed_rent, notes, furnished, tenant_pays_kahramaa, tenant_pays_wifi, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13) RETURNING id",
           )
           .bind(...unitValues(b), user.id)
           .first<{ id: number }>()
       : await db
           .prepare(
-            "UPDATE uc_units SET project_id = ?1, code = ?2, description = ?3, unit_type = ?4, area_sqm = ?5, owner_rent = ?6, monthly_costs = ?7, proposed_rent = ?8, notes = ?9, updated_by = ?10, updated_at = ?11 WHERE id = ?12 RETURNING id",
+            "UPDATE uc_units SET project_id = ?1, code = ?2, description = ?3, unit_type = ?4, area_sqm = ?5, owner_rent = ?6, monthly_costs = ?7, proposed_rent = ?8, notes = ?9, furnished = ?10, tenant_pays_kahramaa = ?11, tenant_pays_wifi = ?12, updated_by = ?13, updated_at = ?14 WHERE id = ?15 RETURNING id",
           )
           .bind(...unitValues(b), user.id, Date.now(), id)
           .first<{ id: number }>();

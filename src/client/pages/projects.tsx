@@ -193,7 +193,12 @@ export function ProjectFormDialog({
       initial={initial}
       idPrefix="project"
       submitLabel={project ? undefined : "Create project"}
-      hide={(key, v) => key === "trackerDivision" && divisions.find((d) => String(d.id) === v.divisionId)?.slug !== "elec-qatar"}
+      hide={(key, v) => {
+        const slug = divisions.find((d) => String(d.id) === v.divisionId)?.slug;
+        if (key === "trackerDivision") return slug !== "elec-qatar";
+        if (key === "ucLandlord" || key === "ucGroundRent") return slug !== "urban-capital"; // Dad #840
+        return false;
+      }}
       hints={project ? { clientId: "The client cannot change: the project code starts with the client code." } : { description: "The project code is given automatically: client code - next number (e.g. 10357-4)." }}
       refOptions={{
         divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
@@ -342,6 +347,12 @@ export function ProjectRecordPage() {
               { label: "Status", value: <StatusPill status={p.status} /> },
               { label: "Amount", value: p.amount === null || p.amount === undefined ? null : `${p.currency} ${formatMoney(Number(p.amount))}` },
               { label: "Site / location", value: p.site_location },
+              ...(p.division_slug === "urban-capital"
+                ? [
+                    { label: "Landlord", value: p.uc_landlord as string | null },
+                    { label: "Ground rent / month", value: p.uc_ground_rent === null || p.uc_ground_rent === undefined ? null : `QAR ${formatMoney(Number(p.uc_ground_rent))}` },
+                  ]
+                : []),
               { label: "Client contact", value: contact ? [contact, p.contact_mobile ?? p.contact_phone, p.contact_email].filter(Boolean).join(" · ") : null },
               { label: "Start date", value: formatAppDate(p.start_date as string | null) || null },
               { label: "End date", value: formatAppDate(p.end_date as string | null) || null },

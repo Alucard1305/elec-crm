@@ -467,6 +467,9 @@ export const projects = sqliteTable(
     endDate: text("end_date"),
     contactId: integer("contact_id").references(() => contacts.id),
     notes: text("notes"),
+    /** Urban Capital properties (Dad #840, migration 0024): the owner and the ground rent per month (minor units). */
+    ucLandlord: text("uc_landlord"),
+    ucGroundRent: integer("uc_ground_rent"),
     ...audit(),
   },
   (t) => [
@@ -1326,6 +1329,10 @@ export const ucUnits = sqliteTable(
     monthlyCosts: integer("monthly_costs"),
     proposedRent: integer("proposed_rent"),
     notes: text("notes"),
+    /** Dad #836 (migration 0024): F/UF, and whether the tenant pays Kahramaa (K) and wifi (WF) on top of the rent. */
+    furnished: integer("furnished", { mode: "boolean" }).notNull().default(false),
+    tenantPaysKahramaa: integer("tenant_pays_kahramaa", { mode: "boolean" }).notNull().default(false),
+    tenantPaysWifi: integer("tenant_pays_wifi", { mode: "boolean" }).notNull().default(false),
     ...audit(),
   },
   (t) => [uniqueIndex("uc_units_code_idx").on(t.code)],

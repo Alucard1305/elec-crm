@@ -15,8 +15,8 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { ErrorBox } from "@/components/record/entity-form";
 import { AttachmentsCard } from "@/components/record/attachments";
 
-interface Property { id: number; code: string; description: string }
-interface Unit { id: number; projectId: number; code: string; description: string | null; unitType: string | null; areaSqm: number | null; ownerRent: number | null; monthlyCosts: number | null; proposedRent: number | null; notes: string | null }
+interface Property { id: number; code: string; description: string; landlord: string | null; groundRent: number | null }
+interface Unit { id: number; projectId: number; code: string; description: string | null; unitType: string | null; areaSqm: number | null; ownerRent: number | null; monthlyCosts: number | null; proposedRent: number | null; notes: string | null; furnished: boolean; tenantPaysKahramaa: boolean; tenantPaysWifi: boolean }
 interface Lease {
   id: number; unitId: number; tenantName: string; nationality: string | null; qatariId: string | null; passport: string | null; mobile: string | null; email: string | null;
   startDate: string; endDate: string | null; monthlyRent: number; deposit: number | null; depositType: string | null; depositReturnedDate: string | null; paymentMode: string | null; notes: string | null;
@@ -167,7 +167,14 @@ function PropertyRows({ property, units, cells, months, thisMonth, current, onUn
   return (
     <>
       <tr className="border-b border-line-soft bg-[#fafaf9]">
-        <td className="h-8 px-4 text-xs font-semibold" colSpan={15}>{property.code} · {property.description}</td>
+        <td className="h-8 px-4 text-xs font-semibold" colSpan={15}>
+          {property.code} · {property.description}
+          {(property.landlord || property.groundRent != null) && (
+            <span className="ms-2 font-normal text-muted">
+              {[property.landlord, property.groundRent != null && `ground rent QAR ${qar(property.groundRent)} / month`].filter(Boolean).join(" · ")}
+            </span>
+          )}
+        </td>
       </tr>
       {units.map((u) => {
         const now = current(u);
@@ -223,9 +230,10 @@ function UnitModal({ unit, data, onClose, onLease }: { unit: Partial<Unit>; data
   const [u, setU] = useState({
     projectId: unit.projectId ?? data.properties[0]?.id ?? 0, code: unit.code ?? "", description: unit.description ?? "", unitType: unit.unitType ?? "",
     areaSqm: unit.areaSqm?.toString() ?? "", ownerRent: qar(unit.ownerRent), monthlyCosts: qar(unit.monthlyCosts), proposedRent: qar(unit.proposedRent), notes: unit.notes ?? "",
+    furnished: unit.furnished ?? false, tenantPaysKahramaa: unit.tenantPaysKahramaa ?? false, tenantPaysWifi: unit.tenantPaysWifi ?? false,
   });
   const { error, setError, saving, save } = useSave(onClose);
-  const set = (k: keyof typeof u, v: string | number) => setU((x) => ({ ...x, [k]: v }));
+  const set = (k: keyof typeof u, v: string | number | boolean) => setU((x) => ({ ...x, [k]: v }));
   const leases = data.leases.filter((l) => l.unitId === unit.id);
   const submit = () => {
     const m = { ownerRent: money(u.ownerRent), monthlyCosts: money(u.monthlyCosts), proposedRent: money(u.proposedRent) };
@@ -253,6 +261,14 @@ function UnitModal({ unit, data, onClose, onLease }: { unit: Partial<Unit>; data
         <Field label="Proposed rent / month (QAR)" htmlFor="u-proposed"><Input id="u-proposed" inputMode="decimal" value={u.proposedRent} onChange={(e) => set("proposedRent", e.target.value)} onBlur={(e) => set("proposedRent", tidyMoney(e.target.value))} /></Field>
         <Field label="Cost of the unit / month (paid to owner)" htmlFor="u-owner"><Input id="u-owner" inputMode="decimal" value={u.ownerRent} onChange={(e) => set("ownerRent", e.target.value)} onBlur={(e) => set("ownerRent", tidyMoney(e.target.value))} /></Field>
         <Field label="Other fixed costs / month (office, Kahramaa, wifi…)" htmlFor="u-costs"><Input id="u-costs" inputMode="decimal" value={u.monthlyCosts} onChange={(e) => set("monthlyCosts", e.target.value)} onBlur={(e) => set("monthlyCosts", tidyMoney(e.target.value))} /></Field>
+        {/* Dad #836: F/UF, K, WF */}
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm sm:col-span-2" data-testid="unit-flags">
+          {([["furnished", "Furnished (F)"], ["tenantPaysKahramaa", "Tenant pays Kahramaa (K)"], ["tenantPaysWifi", "Tenant pays wifi (WF)"]] as const).map(([k, label]) => (
+            <label key={k} className="flex items-center gap-1.5">
+              <input type="checkbox" checked={u[k]} onChange={(e) => set(k, e.target.checked)} disabled={!data.canEdit} /> {label}
+            </label>
+          ))}
+        </div>
         <Field label="Notes" htmlFor="u-notes" wide><Textarea id="u-notes" rows={3} value={u.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
       </FormGrid>
       {rent != null && cost > 0 && (

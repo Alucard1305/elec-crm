@@ -148,6 +148,8 @@ export const PROJECT_FIELDS: FieldDef[] = [
     options: [{ value: "", label: "—" }, ...TRACKER_DIVISIONS.map((d) => ({ value: d, label: d }))],
     hint: "Elec Qatar only: where the project shows in the Workforce Tracker.", aliases: ["tracker division"],
   },
+  { key: "ucLandlord", col: "uc_landlord", label: "Landlord", kind: "text", max: 200, hint: "Urban Capital properties: the owner.", aliases: ["landlord", "owner", "name of landlord"] },
+  { key: "ucGroundRent", col: "uc_ground_rent", label: "Ground rent / month", kind: "money", hint: "Urban Capital properties: what UC pays the owner each month.", aliases: ["ground rent"] },
   { key: "siteLocation", col: "site_location", label: "Site / location", kind: "text", max: 200, aliases: ["site", "location", "cantiere"] },
   { key: "startDate", col: "start_date", label: "Start date", kind: "date", aliases: ["start", "date", "data inizio", "data"] },
   { key: "endDate", col: "end_date", label: "End date", kind: "date", aliases: ["end", "finish", "data fine"] },
