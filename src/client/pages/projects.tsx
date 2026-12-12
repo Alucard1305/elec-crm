@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { MoneyCell, moneyTotals } from "@/components/list/money-cell";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Spinner, ErrorState } from "@/components/ui/states";
@@ -90,22 +91,10 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
     // Currency fixed on the left, figure right-aligned (Dad #969).
     cell: ({ row }) => (row.original.amount === null ? "" : <MoneyCell currency={row.original.currency} amount={row.original.amount} />),
     exportValue: (r) => (r.amount === null ? "" : `${r.currency} ${formatMoney(r.amount)}`),
-    // One line per currency, so QAR and EUR are never added together.
-    total: (rows) => {
-      const sums = new Map<string, number>();
-      for (const r of rows) if (r.amount !== null) sums.set(r.currency, (sums.get(r.currency) ?? 0) + r.amount);
-      return [...sums].map(([cur, sum]) => <MoneyCell key={cur} currency={cur} amount={sum} />);
-    },
+    total: (rows) => moneyTotals(rows, (r) => r.amount, (r) => r.currency),
   },
   { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" },
 ];
-
-const MoneyCell = ({ currency, amount }: { currency: string; amount: number }) => (
-  <span className="flex justify-between gap-2">
-    <span>{currency}</span>
-    <span>{formatMoney(amount)}</span>
-  </span>
-);
 
 /** "COOLING DIVISION" → "Cooling"; MEP stays an acronym. */
 const subLabel = (v: string) => (v === "MEP DIVISION" ? "MEP" : v.replace(/ DIVISION$/, "").replace(/\B\w+/g, (w) => w.toLowerCase()));

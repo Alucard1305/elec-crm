@@ -51,6 +51,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { MoneyCell, moneyTotals } from "@/components/list/money-cell";
 import { StatusPill, statusLabel } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -209,6 +210,11 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
       numeric: true,
       cell: ({ row }) => money(row.original, row.original.total),
       exportValue: (r) => r.total / 100,
+      // Estimates: QAR shown on every line and a Total row at the bottom (Dad #984).
+      ...(type === "estimate" && {
+        cell: ({ row }: { row: { original: DocListRow } }) => <MoneyCell currency={row.original.currency} amount={row.original.total} />,
+        total: (rows: DocListRow[]) => moneyTotals(rows, (r) => r.total, (r) => r.currency),
+      }),
     });
   if (type === "invoice") {
     cols.push(
