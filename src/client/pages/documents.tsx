@@ -618,7 +618,7 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
                       id="doc-projectId"
                     >
                       <option value="">
-                        {clientId ? "Choose…" : "Choose the client first"}
+                        {clientId ? "Choose…" : uc ? "Choose the tenant first" : "Choose the client first"}
                       </option>
                       {projects.data?.map((p) => (
                         <option key={p.id} value={String(p.id)}>

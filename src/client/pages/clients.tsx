@@ -62,9 +62,9 @@ export function ClientsListPage() {
         { key: "all", label: `All ${party.toLowerCase()}s`, params: {} },
         { key: "active", label: `Active ${party.toLowerCase()}s`, params: { status: "active" } },
         { key: "open", label: "With open projects", params: { openProjects: "1" } },
-        { key: "qatar", label: "Clients in Qatar", params: { country: "Qatar" } },
-        { key: "abroad", label: "Clients outside Qatar", params: { abroad: "1" } },
-        { key: "inactive", label: "Inactive clients", params: { status: "inactive" } },
+        { key: "qatar", label: `${party}s in Qatar`, params: { country: "Qatar" } },
+        { key: "abroad", label: `${party}s outside Qatar`, params: { abroad: "1" } },
+        { key: "inactive", label: `Inactive ${party.toLowerCase()}s`, params: { status: "inactive" } },
       ]}
       extraParams={{ divisionId: division?.id }}
       rowHref={(r) => `/clients/${r.id}`}
@@ -137,7 +137,7 @@ export function ClientRecordPage() {
             </>
           }
           fields={[
-            { label: "Client code", value: c.code },
+            { label: uc ? "Tenant code" : "Client code", value: c.code },
             { label: "Type", value: c.type === "individual" ? "Individual" : "Company" },
             { label: "Primary contact", value: primary ? `${primary.title ?? ""} ${primary.name}`.trim() : null },
             { label: "Phone", value: c.phone },
@@ -161,7 +161,7 @@ export function ClientRecordPage() {
           <DetailsSection
             fields={[
               { label: "Name", value: c.name },
-              { label: "Client code", value: c.code },
+              { label: uc ? "Tenant code" : "Client code", value: c.code },
               { label: "Country", value: c.country },
               // Divisions of the client's projects plus those set by hand (#598, #642, #706), as in the Clients list.
               { label: "Division", value: [...new Set([...projects.map((p) => p.divisionName), ...divisions.map((d) => d.name)])].join(", ") || null },
