@@ -156,7 +156,10 @@ async function checkInput(
   if (!p) throw new DocError(400, "Choose a project.");
   if (!party?.results?.length)
     throw new DocError(400, `Choose the ${P.label.toLowerCase()}.`);
-  if (cfg.party === "client" && p.client_id !== data.clientId)
+  // Rent invoices (#842) bill the Tenant, who is not the property owner; the property must be in this division.
+  const rent = type === "invoice" && data.type === "rent";
+  if (rent && p.division_id !== Number(data.divisionId)) throw new DocError(400, "The project belongs to another division.");
+  if (cfg.party === "client" && !rent && p.client_id !== data.clientId)
     throw new DocError(400, "The project belongs to another client.");
   if (contactId) {
     const ct = contact?.results?.[0] as { party_id: number } | undefined;
@@ -530,6 +533,8 @@ export async function runAction(db: D1Database, type: SalesDocType, id: number, 
           db.prepare("UPDATE invoices SET balance = 0 WHERE id = ?1").bind(id),
           // AMC visits on this invoice (any revision) can be invoiced again.
           db.prepare("UPDATE amc_visits SET invoice_id = NULL, is_invoiced = 0 WHERE invoice_id IN (SELECT id FROM invoices WHERE revision_group_id = ?1)").bind(doc.revision_group_id ?? id),
+          // Rent charges on this invoice (#844) are due again.
+          db.prepare("UPDATE uc_charges SET invoice_id = NULL WHERE invoice_id IN (SELECT id FROM invoices WHERE revision_group_id = ?1)").bind(doc.revision_group_id ?? id),
         );
       }
       if (type === "delivery_note" && APPROVED_STATUSES.includes(doc.status)) stmts.push(...deliveryStockStatements(db, doc, "reverse", user.id));
@@ -682,6 +687,9 @@ const COPY_COLS: Record<SalesDocType, string[]> = {
     "estimate_id",
     "client_po_id",
     "amc_contract_id",
+    "uc_lease_id",
+    "period_start",
+    "period_end",
     "due_date",
     "retention_bp",
     "retention_amount",
@@ -752,15 +760,19 @@ export async function reviseDoc(db: D1Database, type: SalesDocType, id: number, 
       "Goods were already received on this PO, so it cannot be revised. Make a new PO for the changes.",
     );
   const cols = [...DOC_COPY, ...COPY_COLS[type]];
-  const row = await db
-    .prepare(
-      `INSERT INTO ${cfg.table} (${cols.join(", ")}, revision, status, is_latest_revision, created_by, updated_by)
-       SELECT ${cols.join(", ")}, revision + 1, 'draft', 1, ?2, ?2 FROM ${cfg.table} WHERE id = ?1 RETURNING id, revision`,
-    )
-    .bind(id, user.id)
-    .first<{ id: number; revision: number }>();
-  const newId = row!.id;
-  const stmts = [db.prepare(`UPDATE ${cfg.table} SET is_latest_revision = 0, updated_at = ?2 WHERE id = ?1`).bind(id, Date.now())];
+  // Old row is flagged first, in the same batch, so the rent-period unique index never sees two latest rows.
+  const [, ins] = await db.batch([
+    db.prepare(`UPDATE ${cfg.table} SET is_latest_revision = 0, updated_at = ?2 WHERE id = ?1`).bind(id, Date.now()),
+    db
+      .prepare(
+        `INSERT INTO ${cfg.table} (${cols.join(", ")}, revision, status, is_latest_revision, created_by, updated_by)
+         SELECT ${cols.join(", ")}, revision + 1, 'draft', 1, ?2, ?2 FROM ${cfg.table} WHERE id = ?1 RETURNING id, revision`,
+      )
+      .bind(id, user.id),
+  ]);
+  const row = ins!.results![0] as { id: number; revision: number };
+  const newId = row.id;
+  const stmts: D1PreparedStatement[] = [];
   if (cfg.linesTable) {
     const extra = cfg.lineCost ? ", unit_cost" : "";
     stmts.push(
@@ -773,8 +785,8 @@ export async function reviseDoc(db: D1Database, type: SalesDocType, id: number, 
     );
   }
   stmts.push(
-    auditStatement(db, { userId: user.id, divisionId: doc.division_id, entityType: type, entityId: newId, action: "create", summary: `Created REV. ${row!.revision} from ${docLabel(doc)}` }),
-    auditStatement(db, { userId: user.id, divisionId: doc.division_id, entityType: type, entityId: id, action: "update", summary: `Superseded by REV. ${row!.revision}` }),
+    auditStatement(db, { userId: user.id, divisionId: doc.division_id, entityType: type, entityId: newId, action: "create", summary: `Created REV. ${row.revision} from ${docLabel(doc)}` }),
+    auditStatement(db, { userId: user.id, divisionId: doc.division_id, entityType: type, entityId: id, action: "update", summary: `Superseded by REV. ${row.revision}` }),
   );
   await db.batch(stmts);
   return newId;

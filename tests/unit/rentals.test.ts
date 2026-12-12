@@ -5,7 +5,7 @@ import { rentals } from "../../src/worker/routes/rentals";
 import { expenses } from "../../src/worker/routes/expenses";
 import { attachmentsApi } from "../../src/worker/routes/attachments";
 import { monthCell, prorate, rentPeriods } from "../../src/shared/rentals";
-import { DocError } from "../../src/worker/lib/documents";
+import { DocError, createDoc, reviseDoc, runAction } from "../../src/worker/lib/documents";
 import { createD1 } from "./sqlite-adapter";
 
 const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
@@ -35,7 +35,7 @@ function setup() {
     const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: json === undefined ? undefined : JSON.stringify(json) }, { DB: d1 } as never);
     return { status: res.status, body: (await res.json()) as never };
   };
-  return { raw, call, as: (u: CurrentUser) => (user = u) };
+  return { raw, d1, call, as: (u: CurrentUser) => (user = u) };
 }
 
 const unit = { projectId: 1, code: "1174-1-10", description: "2 BHK, 1st floor", unitType: "2 BHK", areaSqm: 95, ownerRent: 300_000, monthlyCosts: 50_000, proposedRent: 520_000, notes: "" };
@@ -237,4 +237,44 @@ describe("rentPeriods (#842)", () => {
     expect(rentPeriods({ startDate: "2026-03-17", endDate: null, monthlyRent: 1 }, "2026-03-16")).toEqual([]);
   });
   it("prorate", () => expect(prorate(365_000, 10)).toBe(120_000));
+});
+
+describe("rent invoices in the document engine (#842/#844)", () => {
+  const input = (over: object = {}) => ({ divisionId: 4, clientId: 3, projectId: 1, docDate: "2026-12-12", currency: "QAR", discountAmount: 0, vatBp: 0, retentionBp: 0, type: "rent", lines: [{ description: "Rent 2026-03-01 to 2026-03-31", unit: "LS", qtyMilli: 1000, unitPrice: 500_000 }], ...over }) as never;
+  const links = { uc_lease_id: 1, period_start: "2026-03-01", period_end: "2026-03-31" } as never;
+  async function ready() {
+    const s = setup();
+    await s.call("POST", "/rentals/units", unit);
+    await s.call("POST", "/rentals/leases", { ...lease, clientId: 3 });
+    return s;
+  }
+
+  it("rent invoice to a tenant on the owner's property", async () => {
+    const { d1 } = await ready();
+    const id = await createDoc(d1, "invoice", input(), owner, links);
+    expect(id).toBeGreaterThan(0);
+  });
+  it("final invoice still refuses another client's project", async () => {
+    const { d1 } = await ready();
+    await expect(createDoc(d1, "invoice", input({ type: "final" }), owner)).rejects.toMatchObject({ status: 400, message: "The project belongs to another client." });
+  });
+  it("rent invoice refuses a project of another division", async () => {
+    const { d1 } = await ready();
+    await expect(createDoc(d1, "invoice", input({ divisionId: 1, projectId: 1 }), owner, links)).rejects.toMatchObject({ status: 400 });
+  });
+  it("revision keeps the period", async () => {
+    const { d1, raw } = await ready();
+    const id = await createDoc(d1, "invoice", input(), owner, links);
+    await runAction(d1, "invoice", id, "approve_now", owner);
+    const rev = await reviseDoc(d1, "invoice", id, owner);
+    expect(raw.prepare("SELECT uc_lease_id AS l, period_start AS s, period_end AS e, is_latest_revision AS r FROM invoices WHERE id = ?").get(rev)).toEqual({ l: 1, s: "2026-03-01", e: "2026-03-31", r: 1 });
+  });
+  it("cancel frees period and charges", async () => {
+    const { d1, raw } = await ready();
+    const id = await createDoc(d1, "invoice", input(), owner, links);
+    raw.exec(`INSERT INTO uc_charges (lease_id, charge_date, month, type, description, amount, invoice_id) VALUES (1, '2026-03-05', '2026-03', 'kahramaa', 'x', 22600, ${id})`);
+    await runAction(d1, "invoice", id, "cancel", owner);
+    expect(raw.prepare("SELECT invoice_id AS i FROM uc_charges WHERE id = 1").get()).toEqual({ i: null });
+    await expect(createDoc(d1, "invoice", input(), owner, links)).resolves.toBeGreaterThan(0);
+  });
 });
