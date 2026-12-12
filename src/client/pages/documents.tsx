@@ -451,7 +451,9 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
   const uc = division?.slug === "urban-capital";
   const fields = DOC_HEADER_FIELDS[type]
     .filter((f) => f.key !== "estimateId" && !(uc && f.key === "divisionId"))
-    .map((f) => (uc && f.key === "clientId" ? { ...f, label: "Tenant" } : f));
+    .map((f) => (uc && f.key === "clientId" ? { ...f, label: "Tenant" } : f))
+    // Rent invoices are issued from Rentals (#842), not typed here.
+    .map((f) => (type === "invoice" && f.key === "type" ? { ...f, options: f.options?.filter((o) => o.value !== "rent") } : f));
   const [values, setValues] = useState<FormValues>(() => {
     const v = toFormValues(DOC_HEADER_FIELDS[type], initial);
     return uc && !v.divisionId ? { ...v, divisionId: String(division!.id) } : v;
@@ -847,7 +849,7 @@ function InvoiceFromDialog({ source, sourceId, onClose }: { source: SalesDocType
       <FormGrid>
         <Field label="Invoice type" htmlFor="inv-type">
           <Select id="inv-type" value={kind} onChange={(e) => setKind(e.target.value)} data-testid="invoice-from-type">
-            {INVOICE_TYPES.filter((t) => t.value !== "amc").map((t) => (
+            {INVOICE_TYPES.filter((t) => t.value !== "amc" && t.value !== "rent").map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
               </option>

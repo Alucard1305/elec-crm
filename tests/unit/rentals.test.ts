@@ -241,7 +241,7 @@ describe("rentPeriods (#842)", () => {
 
 describe("rent invoices in the document engine (#842/#844)", () => {
   const input = (over: object = {}) => ({ divisionId: 4, clientId: 3, projectId: 1, docDate: "2026-12-12", currency: "QAR", discountAmount: 0, vatBp: 0, retentionBp: 0, type: "rent", lines: [{ description: "Rent 2026-03-01 to 2026-03-31", unit: "LS", qtyMilli: 1000, unitPrice: 500_000 }], ...over }) as never;
-  const links = { uc_lease_id: 1, period_start: "2026-03-01", period_end: "2026-03-31" } as never;
+  const links = { uc_lease_id: 1, period_start: "2026-03-01", period_end: "2026-03-31" };
   async function ready() {
     const s = setup();
     await s.call("POST", "/rentals/units", unit);
@@ -260,7 +260,11 @@ describe("rent invoices in the document engine (#842/#844)", () => {
   });
   it("rent invoice refuses a project of another division", async () => {
     const { d1 } = await ready();
-    await expect(createDoc(d1, "invoice", input({ divisionId: 1, projectId: 1 }), owner, links)).rejects.toMatchObject({ status: 400 });
+    await expect(createDoc(d1, "invoice", input({ divisionId: 1, projectId: 1 }), owner, links)).rejects.toMatchObject({ status: 400, message: "The project belongs to another division." });
+  });
+  it("generic rent invoice without a lease is refused", async () => {
+    const { d1 } = await ready();
+    await expect(createDoc(d1, "invoice", input(), owner)).rejects.toMatchObject({ status: 400, message: "Rent invoices are issued from Rentals." });
   });
   it("revision keeps the period", async () => {
     const { d1, raw } = await ready();
@@ -268,6 +272,7 @@ describe("rent invoices in the document engine (#842/#844)", () => {
     await runAction(d1, "invoice", id, "approve_now", owner);
     const rev = await reviseDoc(d1, "invoice", id, owner);
     expect(raw.prepare("SELECT uc_lease_id AS l, period_start AS s, period_end AS e, is_latest_revision AS r FROM invoices WHERE id = ?").get(rev)).toEqual({ l: 1, s: "2026-03-01", e: "2026-03-31", r: 1 });
+    expect(raw.prepare("SELECT is_latest_revision AS r FROM invoices WHERE id = ?").get(id)).toEqual({ r: 0 });
   });
   it("cancel frees period and charges", async () => {
     const { d1, raw } = await ready();

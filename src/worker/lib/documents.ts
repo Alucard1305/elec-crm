@@ -127,6 +127,7 @@ async function checkInput(
   db: D1Database,
   type: SalesDocType,
   data: DocInput,
+  leaseId: number | null = null,
 ): Promise<Checked> {
   const cfg = SALES_DOCS[type];
   const P = PARTY[cfg.party];
@@ -158,6 +159,7 @@ async function checkInput(
     throw new DocError(400, `Choose the ${P.label.toLowerCase()}.`);
   // Rent invoices (#842) bill the Tenant, who is not the property owner; the property must be in this division.
   const rent = type === "invoice" && data.type === "rent";
+  if (rent && !leaseId) throw new DocError(400, "Rent invoices are issued from Rentals.");
   if (rent && p.division_id !== Number(data.divisionId)) throw new DocError(400, "The project belongs to another division.");
   if (cfg.party === "client" && !rent && p.client_id !== data.clientId)
     throw new DocError(400, "The project belongs to another client.");
@@ -243,11 +245,11 @@ export async function createDoc(
   type: SalesDocType,
   input: DocInput,
   user: CurrentUser,
-  links: Record<string, number | null> = {},
+  links: Record<string, number | string | null> = {},
 ): Promise<number> {
   const cfg = SALES_DOCS[type];
   if (!canEditDoc(user, type, Number(input.divisionId))) throw new DocError(403, `You cannot create ${cfg.plural.toLowerCase()} in this division.`);
-  const c = await checkInput(db, type, input);
+  const c = await checkInput(db, type, input, Number(links.uc_lease_id) || null);
   const h = headerColumns(type, c);
   const linkCols = Object.keys(links).filter((k) => !h.cols.includes(k));
   const cols = [...h.cols, ...linkCols, "status", "revision", "created_by", "updated_by"];
@@ -283,7 +285,7 @@ export async function updateDoc(db: D1Database, type: SalesDocType, id: number, 
       400,
       `The ${P.label.toLowerCase()} cannot change on a revision.`,
     );
-  const c = await checkInput(db, type, input);
+  const c = await checkInput(db, type, input, Number(old.uc_lease_id) || null);
   const h = headerColumns(type, c);
   const n = h.cols.length;
   const stmts = [
