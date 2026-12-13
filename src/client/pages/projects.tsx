@@ -19,7 +19,7 @@ import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
-import { Textarea } from "@/components/ui/form";
+import { Input } from "@/components/ui/form";
 import { DocRelatedList } from "./documents";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { PaymentsRelated } from "./payments";
@@ -276,8 +276,8 @@ export function ProjectFormDialog({
       initial={initial}
       idPrefix="project"
       // Three fields per row on wide screens, so the whole project fits without scrolling (Dad #973).
-      // Project name takes two columns and two rows, with Start and End date beside it (Dad #1094).
-      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]:not(:has(#project-description))]:col-span-3 lg:[&>:has(#project-description)]:col-span-2 lg:[&>:has(#project-description)]:row-span-2"
+      // Project name: one row, two columns, Start date beside it; Status, Site / location and End date on the next row (Dad #1094, #1101).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]:not(:has(#project-description))]:col-span-3 lg:[&>:has(#project-description)]:col-span-2"
       submitLabel={project ? undefined : "Create project"}
       hide={(key, v) => {
         const slug = divisions.find((d) => String(d.id) === v.divisionId)?.slug;
@@ -294,20 +294,10 @@ export function ProjectFormDialog({
       custom={{
         // The generated code sits in front of the name, read-only: one "Project name" (Dad #971, #975, #979).
         // One box: the code is a fixed prefix inside the field, the name is typed after it (Dad #1053). The wrapper shows focus, so the inner outline is off (Dad #1075). The input fits inside the frame, so it never paints over the border (Dad #1092).
-        // The box is two rows tall and the name wraps in it; it stays one line of text, so Enter adds no line break (Dad #1094).
         description: (value: string, set: (v: string) => void) => (
-          <div className="flex min-h-16 flex-1 items-start rounded border border-line bg-white py-1.5 ps-2.5 focus-within:border-info focus-within:ring-1 focus-within:ring-info">
-            {project && <span className="whitespace-nowrap text-sm leading-5 font-medium text-ink" data-testid="project-code">{`${project.code} -`}</span>}
-            <Textarea
-              id="project-description"
-              rows={2}
-              maxLength={200}
-              className="h-full min-h-0 min-w-0 flex-1 resize-none border-0 bg-transparent py-0 ps-1.5 leading-5 focus:ring-0 focus-visible:outline-none!"
-              value={value}
-              onChange={(e) => set(e.target.value.replace(/\s*\n\s*/g, " "))}
-              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-              data-testid="project-description"
-            />
+          <div className="flex h-8 items-center rounded border border-line bg-white ps-2.5 focus-within:border-info focus-within:ring-1 focus-within:ring-info">
+            {project && <span className="whitespace-nowrap text-sm font-medium text-ink" data-testid="project-code">{`${project.code} -`}</span>}
+            <Input id="project-description" maxLength={200} className="h-full min-w-0 flex-1 border-0 bg-transparent ps-1.5 focus:ring-0 focus-visible:outline-none!" value={value} onChange={(e) => set(e.target.value)} data-testid="project-description" />
           </div>
         ),
         clientId: (value, set) => (

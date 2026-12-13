@@ -145,10 +145,11 @@ export const PROJECT_FIELDS: FieldDef[] = [
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
   { key: "contactId", col: "contact_id", label: "Client contact", kind: "ref", ref: "contact" },
   { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
-  // Start date beside the two-row Project name on the third row, End date under it on the fourth (Dad #1094).
+  // Start date beside the one-row Project name; Status, Site / location and End date on the next row (Dad #1094, #1101).
   { key: "startDate", col: "start_date", label: "Start date", kind: "date", aliases: ["start", "date", "data inizio", "data"] },
-  { key: "endDate", col: "end_date", label: "End date", kind: "date", aliases: ["end", "finish", "data fine"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
+  { key: "siteLocation", col: "site_location", label: "Site / location", kind: "text", max: 200, aliases: ["site", "location", "cantiere"] },
+  { key: "endDate", col: "end_date", label: "End date", kind: "date", aliases: ["end", "finish", "data fine"] },
   {
     key: "trackerDivision", col: "tracker_division", label: "Tracker division", kind: "select",
     options: [{ value: "", label: "—" }, ...TRACKER_DIVISIONS.map((d) => ({ value: d, label: d }))],
@@ -156,7 +157,6 @@ export const PROJECT_FIELDS: FieldDef[] = [
   },
   { key: "ucLandlord", col: "uc_landlord", label: "Landlord", kind: "text", max: 200, hint: "Urban Capital properties: the owner.", aliases: ["landlord", "owner", "name of landlord"] },
   { key: "ucGroundRent", col: "uc_ground_rent", label: "Ground rent / month", kind: "money", hint: "Urban Capital properties: what UC pays the owner each month.", aliases: ["ground rent"] },
-  { key: "siteLocation", col: "site_location", label: "Site / location", kind: "text", max: 200, aliases: ["site", "location", "cantiere"] },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks"] },
 ];
 
