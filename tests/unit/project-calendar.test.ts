@@ -3,15 +3,15 @@ import { Hono } from "hono";
 import { projects } from "../../src/worker/routes/projects";
 import { createD1 } from "./sqlite-adapter";
 
-describe("project calendar (#1090, #1097)", () => {
-  it("lists every project but the Urban Capital units, and saves, clears and reads month cells and the Division column", async () => {
+describe("project calendar (#1090, #1097, #1110)", () => {
+  it("lists open projects only, never the Urban Capital units, and saves, clears and reads month cells and the Division column", async () => {
     const { d1, raw } = createD1();
     raw.exec(`
       INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
       INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'eq-technical', 'EQ Technical', 'EQT'), (2, 'urban-capital', 'Urban Capital', 'UC');
       INSERT INTO clients (id, code, name) VALUES (1, '334', 'Waldorf'), (2, '900', 'Landlord');
       INSERT INTO projects (id, division_id, client_id, seq, code, description, status) VALUES
-        (1, 1, 1, 1, '334-1', 'Pump', 'completed'), (2, 1, 1, 2, '334-2', 'Boiler', 'open'), (3, 2, 2, 1, '900-1', 'Flat 4', 'open');
+        (1, 1, 1, 1, '334-1', 'Pump', 'open'), (2, 1, 1, 2, '334-2', 'Boiler', 'completed'), (4, 1, 1, 3, '334-3', 'Valve', 'open'), (3, 2, 2, 1, '900-1', 'Flat 4', 'open');
     `);
     const app = new Hono();
     app.use("*", async (c, next) => {
@@ -31,7 +31,7 @@ describe("project calendar (#1090, #1097)", () => {
     expect((await put(99, { year: 2027, month: 1, text: "x" })).status).toBe(404);
 
     const rows = await get(2027);
-    expect(rows.map((r) => r.id)).toEqual([1, 2]);
+    expect(rows.map((r) => r.id)).toEqual([1, 4]);
     expect(rows[0]).toMatchObject({ months: { 3: "2 pumps" }, calendarDivision: "EQ TECH" });
     expect((await get(2028))[0]).toMatchObject({ months: {}, calendarDivision: "EQ TECH" });
   });

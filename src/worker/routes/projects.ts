@@ -232,7 +232,7 @@ projects.put("/:id{[0-9]+}/tracker-division", async (c) => {
 });
 
 /**
- * Dad #1090, #1097: a Jan-Dec calendar of every project (not the Urban Capital units), with a free cell per month
+ * Dad #1090, #1097, #1110: a Jan-Dec calendar of every open project (not the Urban Capital units), with a free cell per month
  * for that month's orders and a free Division column at the end. Cells are plain text typed by hand.
  */
 projects.get("/calendar", async (c) => {
@@ -241,6 +241,7 @@ projects.get("/calendar", async (c) => {
   const user = c.get("user");
   const w = new Where();
   w.raw("d.slug <> 'urban-capital'");
+  w.raw("p.status = 'open'"); // Dad #1110: open projects only
   w.raw(notPrivate(user, "c"));
   if (!user.isSuperAdmin && user.permissions.projects) {
     const hidden = Object.entries(user.permissions.projects).filter(([, l]) => l === "none").map(([d]) => Number(d));

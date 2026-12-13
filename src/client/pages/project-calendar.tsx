@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays } from "lucide-react";
-import { todayInQatar } from "@shared/format";
+import { formatMoney, parseMoney, todayInQatar } from "@shared/format";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/form";
@@ -50,7 +50,12 @@ function Cell({ row, year, month, value, onError }: { row: CalendarRow; year: nu
   );
 }
 
-/** Dad #1090, #1097: Jan-Dec calendar of all projects, filled in by hand with each month's orders. */
+/** Sum of one month's cells in minor units; text that is not an amount ("PO pending") is left out. */
+function monthTotal(rows: CalendarRow[], month: number): number {
+  return rows.reduce((sum, r) => sum + (parseMoney(r.months[month] ?? "") ?? 0), 0);
+}
+
+/** Dad #1090, #1097, #1110: Jan-Dec calendar of the open projects, filled in by hand with each month's orders. */
 export function ProjectCalendarPage() {
   const thisYear = Number(todayInQatar().slice(0, 4));
   const [year, setYear] = useState(thisYear);
@@ -60,6 +65,7 @@ export function ProjectCalendarPage() {
     queryFn: () => api<{ rows: CalendarRow[] }>(`/projects/calendar?year=${year}`),
   });
   const rows = q.data?.rows ?? [];
+  const totals = MONTHS.map((_, i) => monthTotal(rows, i + 1));
   return (
     <div className="space-y-3">
       <Card>
@@ -87,7 +93,7 @@ export function ProjectCalendarPage() {
       ) : q.isError ? (
         <ErrorState message={q.error.message} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<CalendarDays />} title="No projects" body="Projects show here once they are created." />
+        <EmptyState icon={<CalendarDays />} title="No open projects" body="Open projects show here." />
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full border-collapse text-sm" data-testid="project-calendar">
@@ -106,7 +112,7 @@ export function ProjectCalendarPage() {
               {rows.map((r) => (
                 <tr key={`${r.id}-${year}`} className="border-b border-line">
                   <td className="sticky start-0 z-10 max-w-80 border-e border-line bg-white px-2 py-1" title={r.clientName}>
-                    <Link to={`/projects/${r.id}`} className="line-clamp-2 text-info hover:underline">
+                    <Link to={`/projects/${r.id}`} className="line-clamp-2 text-[10pt] text-info hover:underline">
                       {r.code} - {r.description}
                     </Link>
                   </td>
@@ -121,6 +127,19 @@ export function ProjectCalendarPage() {
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="bg-canvas font-semibold tabular-nums" data-testid="cal-totals">
+                <td className="sticky start-0 z-10 border-e border-line bg-canvas px-2 py-2">Totals</td>
+                {totals.map((t, i) => (
+                  <td key={i} className="border-e border-line px-1.5 py-2 text-end">
+                    {t ? formatMoney(t) : ""}
+                  </td>
+                ))}
+                <td className="whitespace-nowrap px-2 py-2" data-testid="cal-total-qar">
+                  Total QAR {formatMoney(totals.reduce((a, b) => a + b, 0))}
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </Card>
       )}
