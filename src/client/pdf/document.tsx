@@ -293,7 +293,7 @@ function Bottom({ d }: { d: PdfData }) {
             </Text>
           ))}
           {/* Notes under the statements, beside the stamp (#623, #770). */}
-          {d.remarks && (
+          {d.remarks && d.kind !== "estimate" && (
             <View style={{ marginTop: 10 }}>
               <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>Notes:</Text>
               <Text>{d.remarks}</Text>
@@ -325,9 +325,17 @@ function Bottom({ d }: { d: PdfData }) {
         </View>
       ) : d.kind === "estimate" ? (
         <>
-          {/* Signatures a bit lower, clear of the notes (#729, #741). */}
-          <View style={[s.row, { marginTop: 22, justifyContent: "space-between" }]}>
-            <OurSignature legalName={div.legalName} />
+          {/* Estimates are signed electronically: no signature of ours. The notes (sales conditions, exclusions)
+              take its place on the left; the client's acceptance sits lower on the right (Dad #1015, #1017). */}
+          <View style={[s.row, { marginTop: 14, justifyContent: "space-between", alignItems: "flex-end" }]}>
+            <View style={{ flex: 1, paddingRight: 20 }}>
+              {d.remarks && (
+                <>
+                  <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>NOTES:</Text>
+                  <Text>{d.remarks}</Text>
+                </>
+              )}
+            </View>
             <View style={{ width: 210 }}>
               <Text>Client acceptance</Text>
               <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
