@@ -6,7 +6,7 @@ import { IMPORT_CHUNK, nameKey, normalizeHeader, type ImportTarget } from "../..
 import { importInvoices, importPayments } from "./import-money";
 import { todayInQatar } from "../../shared/format";
 import { auditStatement, columnsFor, diff, firstIssue, insertStatement, schemaFor } from "../lib/entity";
-import { insertProjectStatement } from "./projects";
+import { insertProjectStatement, stripProjectCode } from "./projects";
 import { EMPLOYEE_FIELDS, parseMonth } from "../../shared/people";
 import { lockedRun } from "./people";
 
@@ -385,7 +385,7 @@ importApi.post("/:target{clients|contacts|suppliers|products|projects|invoices|p
         continue;
       }
       const base = old ? fromDb(PROJECT_FIELDS, old) : defaults(PROJECT_FIELDS);
-      const merged: Data = { ...base, ...rest, clientId: client.id, divisionId: div.id };
+      const merged: Data = { ...base, ...rest, ...(rest.description != null && { description: stripProjectCode(String(client.code), rest.description) }), clientId: client.id, divisionId: div.id };
       const v = schemas.projects.safeParse(merged);
       if (!v.success) {
         fail(line, firstIssue(v.error));

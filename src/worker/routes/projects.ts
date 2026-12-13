@@ -120,6 +120,14 @@ export function insertProject(db: D1Database, data: Row, userId: number, forceSe
   return insertProjectStatement(db, data, userId, forceSeq).first<{ id: number; code: string }>();
 }
 
+/** Dad #1071: a name typed with its project code in front ("516-1 - Panel") would show the code twice. */
+export function stripProjectCode(clientCode: string, description: unknown) {
+  const d = String(description ?? "").trim();
+  if (!d.startsWith(`${clientCode}-`)) return d;
+  const rest = d.slice(clientCode.length + 1).replace(/^\d+\s*-\s*/, "").trim();
+  return rest && rest !== d.slice(clientCode.length + 1) ? rest : d;
+}
+
 projects.post("/", async (c) => {
   const user = c.get("user");
   const parsed = projectSchema.safeParse(await c.req.json().catch(() => null));
@@ -129,6 +137,7 @@ projects.post("/", async (c) => {
   const db = c.env.DB;
   const client = await db.prepare("SELECT code FROM clients WHERE id = ?1 AND status <> 'deleted'").bind(data.clientId).first<{ code: string }>();
   if (!client) return c.json({ error: "Choose a client." }, 400);
+  data.description = stripProjectCode(client.code, data.description);
   if (data.contactId && !(await db.prepare("SELECT 1 AS x FROM contacts WHERE id = ?1 AND client_id = ?2").bind(data.contactId, data.clientId).first())) {
     return c.json({ error: "That contact belongs to another client." }, 400);
   }
@@ -158,6 +167,7 @@ projects.put("/:id{[0-9]+}", async (c) => {
     return c.json({ error: "You cannot change projects in this division." }, 403);
   }
   if (Number(data.clientId) !== Number(old.client_id)) return c.json({ error: "The client of a project cannot change (the project code starts with the client code)." }, 400);
+  data.description = stripProjectCode(String(old.code).replace(/-\d+$/, ""), data.description);
   if (data.contactId && !(await db.prepare("SELECT 1 AS x FROM contacts WHERE id = ?1 AND client_id = ?2").bind(data.contactId, old.client_id).first())) {
     return c.json({ error: "That contact belongs to another client." }, 400);
   }
