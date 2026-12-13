@@ -600,7 +600,8 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
             onChange={change}
             idPrefix="doc"
             // Short fields three per row, so more of the document fits on one screen (Dad #1019).
-            gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
+            // Estimate: Project (3rd) spans two rows so Payment terms and Delivery sit under Division and Client (Dad #1047).
+            gridClassName={`lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3${type === "estimate" && !uc ? " lg:[&>:nth-child(3)]:row-span-2" : ""}`}
             refOptions={{
               divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
               contactId: contacts.data ?? [],

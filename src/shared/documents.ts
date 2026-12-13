@@ -295,11 +295,13 @@ const INTERNAL: FieldDef = {
 
 export const DOC_HEADER_FIELDS: Record<SalesDocType, FieldDef[]> = {
   estimate: [
-    ...COMMON_FIELDS,
-    { key: "validUntil", col: "valid_until", label: "Valid until", kind: "date" },
-    SUBJECT,
+    // Payment terms under Division and Delivery under Client, beside the Project hint (Dad #1047).
+    ...COMMON_FIELDS.slice(0, 3),
     TERMS,
     { key: "deliveryTerms", col: "delivery_terms", label: "Delivery", kind: "text", max: 300 },
+    ...COMMON_FIELDS.slice(3),
+    { key: "validUntil", col: "valid_until", label: "Valid until", kind: "date" },
+    SUBJECT,
     NOTES,
     INTERNAL,
   ],
