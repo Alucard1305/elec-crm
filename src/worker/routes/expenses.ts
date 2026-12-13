@@ -116,7 +116,7 @@ expenses.get("/expenses", async (c) => {
     w.add((n) => {
       const pre = n(likePattern(p.q!, "prefix"));
       const any = n(likePattern(p.q!, "contains"));
-      return `(e.number LIKE ${pre} ESCAPE '\\' OR pr.code LIKE ${pre} ESCAPE '\\' OR e.description LIKE ${any} ESCAPE '\\' OR s.name LIKE ${any} ESCAPE '\\' OR e.cheque_number LIKE ${pre} ESCAPE '\\')`;
+      return `(e.number LIKE ${pre} ESCAPE '\\' OR e.ce_number LIKE ${pre} ESCAPE '\\' OR pr.code LIKE ${pre} ESCAPE '\\' OR e.description LIKE ${any} ESCAPE '\\' OR s.name LIKE ${any} ESCAPE '\\' OR e.cheque_number LIKE ${pre} ESCAPE '\\')`;
     });
   }
   w.raw(notPrivate(user, "s")).raw(notPrivateClientOf(user, "pr"));
@@ -125,12 +125,12 @@ expenses.get("/expenses", async (c) => {
   else if (p.view === "cheques") w.raw("e.status = 'approved' AND e.cheque_status = 'pending'");
   else if (p.view === "approved") w.raw("e.status = 'approved'");
   else w.raw("e.status <> 'cancelled'");
-  const SORT: Record<string, string> = { expenseDate: "e.expense_date", amount: "e.amount", number: "e.number_year DESC, e.number_seq", category: "e.category", project: "pr.code", description: "e.description", supplierName: "s.name", method: "e.method", status: "e.status" };
+  const SORT: Record<string, string> = { expenseDate: "e.expense_date", amount: "e.amount", number: "e.number_year DESC, e.number_seq", ceNumber: "e.ce_seq", category: "e.category", project: "pr.code", description: "e.description", supplierName: "s.name", method: "e.method", status: "e.status" };
   const order = p.sort && SORT[p.sort] ? `${SORT[p.sort]} ${p.dir === "asc" ? "ASC" : "DESC"}, e.id DESC` : "e.expense_date DESC, e.id DESC";
   const from = `FROM expenses e JOIN projects pr ON pr.id = e.project_id JOIN divisions d ON d.id = e.division_id LEFT JOIN suppliers s ON s.id = e.supplier_id
     LEFT JOIN bank_accounts b ON b.id = e.bank_account_id ${w.sql}`;
   const res = await pagedList(c.env.DB, {
-    select: `e.id, e.number, e.status, e.expense_date AS expenseDate, e.category, e.description, e.requested_by AS requestedBy, e.expense_type AS expenseType, e.location, e.amount, e.currency, e.method, e.cheque_status AS chequeStatus,
+    select: `e.id, e.number, e.ce_number AS ceNumber, e.status, e.expense_date AS expenseDate, e.category, e.description, e.requested_by AS requestedBy, e.expense_type AS expenseType, e.location, e.amount, e.currency, e.method, e.cheque_status AS chequeStatus,
              e.project_id AS projectId, pr.code AS projectCode, pr.description AS projectName, s.name AS supplierName, d.name AS divisionName, COALESCE(b.short_name, b.bank_name) AS bankName`,
     from,
     params: w.params,
@@ -243,6 +243,46 @@ expenses.put("/expenses/:id{[0-9]+}", async (c) => {
     auditStatement(db, { userId: user.id, divisionId, entityType: "expense", entityId: id, action: "update", summary: "Edited expense" }),
   ]);
   return c.json({ ok: true });
+});
+
+/** First CE number when none is used yet (Dad #990: "il prossimo numero parte da 2629"). */
+export const FIRST_CE_SEQ = 2629;
+const ceSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(200) });
+
+/** Dad #1036: gives the ticked expenses of one division the next CE number ("2629-26"), one number for the whole group. */
+expenses.post("/expenses/ce", async (c) => {
+  const user = c.get("user");
+  const b = ceSchema.safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ error: "Tick the expenses to group." }, 400);
+  const ids = [...new Set(b.data.ids)];
+  const db = c.env.DB;
+  const marks = ids.map((_, i) => `?${i + 1}`).join(", ");
+  const rows = (await db.prepare(`SELECT id, division_id, status, ce_number FROM expenses WHERE id IN (${marks})`).bind(...ids).all<{ id: number; division_id: number; status: string; ce_number: string | null }>()).results;
+  if (rows.length !== ids.length) return c.json({ error: "Expense not found." }, 404);
+  const divs = new Set(rows.map((r) => r.division_id));
+  if (divs.size > 1) return c.json({ error: "A CE number groups expenses of one division only." }, 400);
+  const div = rows[0]!.division_id;
+  if (!canEditModule(user, "expenses", div)) return c.json({ error: "You cannot change these expenses." }, 403);
+  if (rows.some((r) => r.status === "cancelled")) return c.json({ error: "Cancelled expenses cannot get a CE number." }, 409);
+  const taken = rows.find((r) => r.ce_number);
+  if (taken) return c.json({ error: `An expense already has CE number ${taken.ce_number}.` }, 409);
+  const yy = todayInQatar().slice(2, 4);
+  // One statement: the uncorrelated subquery runs once, so the whole group gets the same number and two clicks at once never share one.
+  const next = `(SELECT COALESCE(MAX(ce_seq) + 1, ${FIRST_CE_SEQ}) FROM expenses)`;
+  const n = ids.length;
+  const done = (
+    await db
+      .prepare(
+        `UPDATE expenses SET ce_seq = ${next}, ce_number = ${next} || '-' || ?${n + 1}, updated_at = ?${n + 2}, updated_by = ?${n + 3}
+         WHERE id IN (${marks}) AND ce_number IS NULL AND status <> 'cancelled' RETURNING id, ce_number`,
+      )
+      .bind(...ids, yy, Date.now(), user.id)
+      .all<{ id: number; ce_number: string }>()
+  ).results;
+  if (!done.length) return c.json({ error: "These expenses changed meanwhile; reload and try again." }, 409);
+  const ce = done[0]!.ce_number;
+  await db.batch(done.map((r) => auditStatement(db, { userId: user.id, divisionId: div, entityType: "expense", entityId: r.id, action: "update", summary: `Grouped in CE ${ce}` })));
+  return c.json({ ceNumber: ce, count: done.length });
 });
 
 const actionSchema = z.object({

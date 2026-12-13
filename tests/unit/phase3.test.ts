@@ -339,6 +339,20 @@ describe("expenses", () => {
     expect(balance(raw, 2)).toBe(0);
   });
 
+  it("groups expenses under one CE number that keeps counting", async () => {
+    const { call, raw } = setupPhase3();
+    const ids: number[] = [];
+    for (let i = 0; i < 4; i++) ids.push((await call("POST", "/expenses", exp)).body.id!);
+    const yy = new Date().toISOString().slice(2, 4);
+    const first = await call("POST", "/expenses/ce", { ids: ids.slice(0, 3) });
+    expect(first.body).toEqual({ ceNumber: `2629-${yy}`, count: 3 });
+    expect(raw.prepare("SELECT DISTINCT ce_number AS c FROM expenses WHERE id IN (?, ?, ?)").all(...ids.slice(0, 3))).toEqual([{ c: `2629-${yy}` }]);
+    expect((await call("POST", "/expenses/ce", { ids: [ids[2], ids[3]] })).status).toBe(409); // already grouped
+    expect((await call("POST", "/expenses/ce", { ids: [ids[3]] })).body.ceNumber).toBe(`2630-${yy}`);
+    const list = (await call("GET", `/expenses?q=2630`)).body.rows as { id: number; ceNumber: string }[];
+    expect(list.map((r) => [r.id, r.ceNumber])).toEqual([[ids[3], `2630-${yy}`]]);
+  });
+
   it("posts cheques when cleared and counts payments on the supplier PO", async () => {
     const { call, raw } = setupPhase3();
     const po = await call("POST", "/docs/supplier_po", { divisionId: 2, supplierId: 1, projectId: 1, docDate: "2026-11-18", currency: "QAR", lines: [{ ...line, unitPrice: 95000 }] });

@@ -931,6 +931,9 @@ export const expenses = sqliteTable(
     category: text("category").notNull(),
     description: text("description").notNull(),
     /** Who asked for the expense, free text (Dad #901, migration 0027). */
+    /** Dad #1036: CE group number ("2629-26"), shared by the cash expenses paid together. */
+    ceNumber: text("ce_number"),
+    ceSeq: integer("ce_seq"),
     requestedBy: text("requested_by"),
     /** FileMaker cash-office fields (Dad #889, migration 0028). */
     expenseType: text("expense_type"),
@@ -963,6 +966,7 @@ export const expenses = sqliteTable(
     index("expenses_division_idx").on(t.divisionId),
     index("expenses_project_idx").on(t.projectId),
     index("expenses_supplier_idx").on(t.supplierId),
+    index("expenses_ce_seq_idx").on(t.ceSeq),
     index("expenses_spo_idx").on(t.supplierPoId),
     index("expenses_bank_idx").on(t.bankAccountId),
     index("expenses_date_idx").on(t.expenseDate),

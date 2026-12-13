@@ -27,6 +27,7 @@ import { AttachmentsCard } from "@/components/record/attachments";
 interface ExpenseListRow {
   id: number;
   number: string | null;
+  ceNumber: string | null;
   status: string;
   expenseDate: string;
   category: string;
@@ -52,14 +53,15 @@ const methodLabel = (m: string) => PAYMENT_METHODS.find((x) => x.value === m)?.l
 
 const columns: ListColumn<ExpenseListRow>[] = [
   {
-    accessorKey: "number",
-    header: "Number",
+    // Dad #1002: the list shows the CE group number; the expense's own number stays on its page.
+    accessorKey: "ceNumber",
+    header: "CE number",
     cell: ({ row }) => (
       <Link to={`/expenses/${row.original.id}`} className="font-medium whitespace-nowrap text-info hover:underline">
-        {expLabel(row.original)}
+        {row.original.ceNumber ?? "—"}
       </Link>
     ),
-    exportValue: (r) => expLabel(r),
+    exportValue: (r) => r.ceNumber ?? "",
   },
   { accessorKey: "expenseDate", header: "Date", cell: ({ getValue }) => formatAppDate(getValue<string>()) },
   { id: "project", accessorKey: "projectCode", header: "Project name", cell: ({ row }) => `${row.original.projectCode} - ${row.original.projectName}`, exportValue: (r) => `${r.projectCode} - ${r.projectName}` },
@@ -103,6 +105,7 @@ export function ExpensesListPage() {
       ]}
       extraParams={{ divisionId: division?.id, projectId: params.get("projectId") ?? undefined, supplierId: params.get("supplierId") ?? undefined }}
       rowHref={(r) => `/expenses/${r.id}`}
+      bulkActions={canEdit ? (rows, clear) => <AssignCe rows={rows} done={clear} /> : undefined}
       actions={
         canEdit && (
           <Button variant="neutral" onClick={() => navigate("/expenses/new")} data-testid="new-expense">
@@ -110,13 +113,42 @@ export function ExpensesListPage() {
           </Button>
         )
       }
-      mobileTitle={(r) => `${expLabel(r)} · ${r.projectCode}`}
+      mobileTitle={(r) => `${r.ceNumber ? `CE ${r.ceNumber}` : expLabel(r)} · ${r.projectCode}`}
       mobileSubtitle={(r) => (
         <span className="flex flex-wrap items-center gap-2">
           {formatAppDate(r.expenseDate)} · {r.currency} {formatMoney(r.amount)} <StatusPill status={r.status} />
         </span>
       )}
     />
+  );
+}
+
+/** Dad #1036: the ticked expenses get the next CE number together (one transfer to the cash office). */
+function AssignCe({ rows, done }: { rows: ExpenseListRow[]; done: () => void }) {
+  const qc = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const open = rows.filter((r) => !r.ceNumber && r.status !== "cancelled");
+  const assign = async () => {
+    if (!confirm(`Give the ${open.length} ticked expenses one new CE number?`)) return;
+    setSaving(true);
+    try {
+      const r = await api<{ ceNumber: string }>("/expenses/ce", { method: "POST", json: { ids: open.map((x) => x.id) } });
+      await qc.invalidateQueries({ queryKey: ["expenses"] });
+      alert(`CE ${r.ceNumber} given to ${open.length} expenses.`);
+      done();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Not saved");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <>
+      <Button variant="brand" disabled={saving || open.length === 0} onClick={() => void assign()} data-testid="assign-ce">
+        {saving ? "Saving…" : `Assign CE number (${open.length})`}
+      </Button>
+      {open.length < rows.length && <span className="text-xs text-muted">Expenses with a CE number already are left out.</span>}
+    </>
   );
 }
 
@@ -374,6 +406,7 @@ export function ExpenseRecordPage() {
             ...(e.uc_unit_code ? [{ label: "Unit", value: String(e.uc_unit_code) }] : []),
             { label: "Date", value: formatAppDate(String(e.expense_date)) },
             { label: "Amount", value: <span className="font-semibold">{money}</span> },
+            ...(e.ce_number ? [{ label: "CE number", value: String(e.ce_number) }] : []),
             { label: "Status", value: <StatusPill status={e.status} /> },
           ]}
         />
@@ -402,6 +435,7 @@ export function ExpenseRecordPage() {
           ) : (
           <DetailsSection
             fields={[
+              { label: "CE number", value: (e.ce_number as string | null) ?? "Not grouped yet" },
               { label: "Number", value: e.number ?? "Given at approval" },
               { label: "Category", value: String(e.category) },
               { label: "Description", value: String(e.description), wide: true },
