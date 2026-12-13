@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Factory, Package, Pencil, Plus, UserRound } from "lucide-react";
+import { Factory, Package, Plus, UserRound } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { SUPPLIER_CONTACT_FIELDS, SUPPLIER_FIELDS } from "@shared/entities";
 import { formatAppDate, formatMoney, formatQty } from "@shared/format";
@@ -54,14 +54,17 @@ const columns: ListColumn<SupplierListRow>[] = [
   { accessorKey: "updatedAt", header: "Last modified", cell: ({ getValue }) => formatAppDate(getValue<number>()), exportValue: (r) => formatAppDate(r.updatedAt) },
 ];
 
-function SupplierFormDialog({ supplier, onClose }: { supplier?: ClientRow; onClose: () => void }) {
+function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRow; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const next = useQuery({ queryKey: ["suppliers-next-code"], queryFn: () => api<{ code: string }>("/suppliers/next-code"), enabled: !supplier, staleTime: 0 });
   if (!supplier && next.isLoading) return null;
   return (
     <EntityFormDialog
-      title={supplier ? `Edit ${supplier.code} · ${supplier.name}` : "New supplier"}
+      title={inline ? "Details" : supplier ? `Edit ${supplier.code} · ${supplier.name}` : "New supplier"}
+      inline={inline}
+      // Short fields three per row (Dad #1019).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
       fields={SUPPLIER_FIELDS}
       initial={supplier ?? { code: next.data?.code ?? "" }}
       idPrefix="supplier"
@@ -131,7 +134,6 @@ export function SupplierRecordPage() {
   const { id } = useParams();
   const { user } = useSession();
   const canEdit = usePermission("suppliers") === "edit";
-  const [editing, setEditing] = useState(false);
   const [contact, setContact] = useState<ContactRow | "new" | null>(null);
   const q = useQuery({ queryKey: ["supplier", id], queryFn: () => api<SupplierDetail>(`/suppliers/${id}`) });
   if (q.isLoading) return <Spinner />;
@@ -147,11 +149,6 @@ export function SupplierRecordPage() {
           title={`${s.code} · ${s.name}`}
           actions={
             <>
-              {canEdit && (
-                <Button onClick={() => setEditing(true)} data-testid="supplier-edit">
-                  <Pencil /> Edit
-                </Button>
-              )}
               <Button variant="brand" disabled title="Arrives in Phase 3">
                 New RFQ
               </Button>
@@ -168,6 +165,10 @@ export function SupplierRecordPage() {
       }
       main={
         <>
+          {/* Editors change the details in place, no Edit button (Dad #1010, as projects #977). */}
+          {canEdit ? (
+            <SupplierFormDialog key={String(s.updated_at ?? s.id)} supplier={s} inline onClose={() => {}} />
+          ) : (
           <DetailsSection
             fields={[
               { label: "Name", value: s.name },
@@ -185,10 +186,10 @@ export function SupplierRecordPage() {
               { label: "Notes", value: s.notes, wide: true },
             ]}
           />
+          )}
           <ActivityTimeline items={activity} />
           {user.isSuperAdmin && <PrivateCard client={s} base="/suppliers" noun="supplier" queryKey="supplier" />}
           {user.isSuperAdmin && <ClientDeleteCard client={s} projectCount={0} base="/suppliers" listPath="/suppliers" noun="supplier" queryKey="suppliers" />}
-          {editing && <SupplierFormDialog supplier={s} onClose={() => setEditing(false)} />}
           {contact && (
             <ContactDialog
               base={`/suppliers/${s.id}`}

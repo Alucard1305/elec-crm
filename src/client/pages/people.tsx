@@ -74,7 +74,7 @@ const employeeColumns: ListColumn<EmployeeListRow>[] = [
   { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];
 
-function EmployeeFormDialog({ employee, onClose }: { employee?: Record<string, unknown> & { id: number }; onClose: () => void }) {
+function EmployeeFormDialog({ employee, onClose, inline }: { employee?: Record<string, unknown> & { id: number }; onClose: () => void; inline?: boolean }) {
   const { divisions, division } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -82,7 +82,10 @@ function EmployeeFormDialog({ employee, onClose }: { employee?: Record<string, u
   if (!employee && next.isLoading) return null;
   return (
     <EntityFormDialog
-      title={employee ? `Edit ${String(employee.employee_number)} · ${String(employee.name)}` : "New employee"}
+      title={inline ? "Details" : employee ? `Edit ${String(employee.employee_number)} · ${String(employee.name)}` : "New employee"}
+      inline={inline}
+      // Short fields three per row (Dad #1019).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
       fields={EMPLOYEE_FIELDS}
       initial={employee ?? { employee_number: next.data?.employeeNumber ?? "", division_id: division?.id ?? null }}
       idPrefix="employee"
@@ -163,7 +166,6 @@ interface EmployeeDetail {
 
 export function EmployeeRecordPage() {
   const { id } = useParams();
-  const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["employee", id], queryFn: () => api<EmployeeDetail>(`/employees/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message={q.error instanceof Error ? q.error.message : "This employee could not be loaded."} onRetry={() => q.refetch()} />;
@@ -173,20 +175,12 @@ export function EmployeeRecordPage() {
   const str = (k: string) => (e[k] ? String(e[k]) : null);
   return (
     <>
-      {editing && <EmployeeFormDialog employee={e} onClose={() => setEditing(false)} />}
       <RecordLayout
         header={
           <HighlightsPanel
             icon={<IdCard />}
             objectLabel={`Employee · ${String(e.division_name)}`}
             title={<span data-testid="employee-title">{`${String(e.employee_number)} · ${String(e.name)}`}</span>}
-            actions={
-              canEdit && (
-                <Button onClick={() => setEditing(true)} data-testid="employee-edit">
-                  <Pencil /> Edit
-                </Button>
-              )
-            }
             fields={[
               { label: "Job title", value: str("job_title") ?? "—" },
               { label: "Monthly pay", value: <span className="font-semibold">QAR {formatMoney(gross)}</span> },
@@ -197,6 +191,10 @@ export function EmployeeRecordPage() {
         }
         main={
           <>
+            {/* Editors change the details in place, no Edit button (Dad #1010, as projects #977). */}
+            {canEdit ? (
+              <EmployeeFormDialog key={String(e.updated_at ?? e.id)} employee={e} inline onClose={() => {}} />
+            ) : (
             <DetailsSection
               fields={[
                 { label: "Nationality", value: str("nationality") },
@@ -211,6 +209,7 @@ export function EmployeeRecordPage() {
                 { label: "Bank", value: [str("bank_name"), str("iban")].filter(Boolean).join(" · ") || <span className="text-danger">No IBAN: needed for the bank transfer file</span>, wide: true },
               ]}
             />
+            )}
             <Card>
               <CardHeader icon={<CalendarDays />} title="Attendance" count={attendance.length} />
               {attendance.length === 0 ? (

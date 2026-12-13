@@ -48,14 +48,18 @@ function useClientForm() {
   return { uc, party: uc ? "tenant" : "client", fields, ucId: uc ? String(division!.id) : null };
 }
 
-export function ClientEditDialog({ client: c, hasProjects, divisionIds, onClose }: { client: ClientRow; hasProjects: boolean; divisionIds: number[]; onClose: () => void }) {
+/** inline: the client page's Details card, always editable (Dad #1010). */
+export function ClientEditDialog({ client: c, hasProjects, divisionIds, onClose, inline }: { client: ClientRow; hasProjects: boolean; divisionIds: number[]; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   // A prospect (EST-…) keeps its code editable: saving a real code renumbers its projects (#704).
   const lockCode = hasProjects && !String(c.code).startsWith("EST-");
   const form = useClientForm();
   return (
     <EntityFormDialog
-      title={`Edit ${c.code} · ${c.name}`}
+      title={inline ? "Details" : `Edit ${c.code} · ${c.name}`}
+      inline={inline}
+      // Short fields three per row (Dad #1019).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
       fields={form.fields}
       initial={{ ...c, divisionIds: divisionIds.join(",") }}
       custom={divisionsCustom}

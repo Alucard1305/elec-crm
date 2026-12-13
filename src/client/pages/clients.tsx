@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
 import { ProjectFormDialog } from "./projects";
 import { ClientDeleteCard, ClientEditDialog, ContactDialog, NewClientDialog, PrivateCard, type ContactRow } from "./client-edit";
 import { Building2, FolderKanban, UserRound, Plus } from "lucide-react";
@@ -119,7 +118,6 @@ export function ClientRecordPage() {
   const { user } = useSession();
   const uc = useIsUc();
   const canEdit = usePermission("clients") === "edit";
-  const [editing, setEditing] = useState(false);
   const [contact, setContact] = useState<ContactRow | "new" | null>(null);
   const [newProject, setNewProject] = useState(false);
   const canAddProject = usePermission("projects") === "edit";
@@ -137,11 +135,6 @@ export function ClientRecordPage() {
           title={`${c.code} · ${c.name}`}
           actions={
             <>
-              {canEdit && (
-                <Button onClick={() => setEditing(true)} data-testid="client-edit">
-                  <Pencil /> Edit
-                </Button>
-              )}
               <Button variant="brand" onClick={() => navigate(`/estimates/new?clientId=${c.id}`)} data-testid="client-new-estimate">
                 New estimate
               </Button>
@@ -169,6 +162,10 @@ export function ClientRecordPage() {
       }
       main={
         <>
+          {/* Editors change the details in place, no Edit button (Dad #1010, as projects #977). */}
+          {canEdit ? (
+            <ClientEditDialog key={String(c.updated_at ?? c.id)} client={c} hasProjects={projects.length > 0} divisionIds={divisions.map((d) => d.id)} onClose={() => {}} inline />
+          ) : (
           <DetailsSection
             fields={[
               { label: "Name", value: c.name },
@@ -192,12 +189,12 @@ export function ClientRecordPage() {
               { label: "Notes", value: c.notes, wide: true },
             ]}
           />
+          )}
           <ActivityTimeline items={activity} />
           {user.isSuperAdmin && <PrivateCard client={c} />}
           {user.isSuperAdmin && <ClientDeleteCard client={c} projectCount={projects.length} />}
           {newProject && <ProjectFormDialog preset={{ clientId: c.id, clientLabel: `${c.code} · ${c.name}` }} onClose={() => setNewProject(false)} />}
           {contact && <ContactDialog base={`/clients/${c.id}`} queryKey={["client", String(c.id)]} contact={contact === "new" ? null : contact} onClose={() => setContact(null)} />}
-          {editing && <ClientEditDialog client={c} hasProjects={projects.length > 0} divisionIds={divisions.map((d) => d.id)} onClose={() => setEditing(false)} />}
         </>
       }
       side={

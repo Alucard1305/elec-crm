@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownUp, Package, Pencil, Plus } from "lucide-react";
+import { ArrowDownUp, Package, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PRODUCT_FIELDS } from "@shared/entities";
 import { formatAppDate, formatMoney, formatQty } from "@shared/format";
@@ -87,13 +87,16 @@ const columns: ListColumn<ProductRow>[] = [
   { id: "supplier", accessorKey: "supplierName", header: "Supplier" },
 ];
 
-function ProductFormDialog({ product, onClose }: { product?: ProductRow; onClose: () => void }) {
+function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const suppliers = useQuery({ queryKey: ["supplier-options"], queryFn: () => api<RefOption[]>("/suppliers/options") });
   return (
     <EntityFormDialog
-      title={product ? `Edit ${product.code}` : "New product"}
+      title={inline ? "Details" : product ? `Edit ${product.code}` : "New product"}
+      inline={inline}
+      // Short fields three per row (Dad #1019).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
       fields={PRODUCT_FIELDS}
       initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive) } : null}
       idPrefix="product"
@@ -174,7 +177,6 @@ export function ProductRecordPage() {
   const { id } = useParams();
   const canEdit = usePermission("products") === "edit";
   const { user } = useSession();
-  const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["product", id], queryFn: () => api<ProductDetail>(`/products/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message="This product could not be loaded." onRetry={() => q.refetch()} />;
@@ -187,13 +189,6 @@ export function ProductRecordPage() {
           icon={<Package />}
           objectLabel={p.brand ? `Product · ${p.brand}` : "Product"}
           title={`${p.code} · ${p.description}`}
-          actions={
-            canEdit && (
-              <Button onClick={() => setEditing(true)} data-testid="product-edit">
-                <Pencil /> Edit
-              </Button>
-            )
-          }
           fields={[
             { label: "Selling price", value: `QAR ${formatMoney(p.sellingPrice)}` },
             { label: "Cost", value: cost },
@@ -205,6 +200,10 @@ export function ProductRecordPage() {
       }
       main={
         <>
+          {/* Editors change the details in place, no Edit button (Dad #1010, as projects #977). */}
+          {canEdit ? (
+            <ProductFormDialog key={String(p.updatedAt ?? p.id)} product={p} inline onClose={() => {}} />
+          ) : (
           <DetailsSection
             fields={[
               { label: "Product code", value: p.code },
@@ -221,9 +220,9 @@ export function ProductRecordPage() {
               { label: "Reorder level", value: p.reorderLevel ? `${formatQty(p.reorderLevel)} ${p.unit}` : null },
             ]}
           />
+          )}
           {user.isSuperAdmin && <PrivateCard client={{ id: p.id, code: p.code, name: p.description, status: "active", super_admin_only: p.superAdminOnly ? 1 : 0 }} base="/products" noun="product" queryKey="product" />}
           <ActivityTimeline items={activity} />
-          {editing && <ProductFormDialog product={p} onClose={() => setEditing(false)} />}
         </>
       }
       side={
