@@ -432,24 +432,31 @@ export function DocEditorPage({ type }: { type: SalesDocType }) {
     <DocEditor
       type={type}
       id={d.doc.id}
-      initial={{
-        ...d.doc,
-        clientLabel: `${d.doc.client_code} · ${d.doc.client_name}`,
-        projectLabel: d.doc.project_code
-          ? `${d.doc.project_code} - ${d.doc.project_name}`
-          : "",
-        lines: d.lines,
-        discountAmount: d.doc.discount_amount,
-        vatBp: d.doc.vat_bp,
-        retentionBp: d.doc.retention_bp,
-      }}
+      initial={docEditorInitial(d)}
       title={`Edit ${SALES_DOCS[type].label.toLowerCase()} ${docLabel(d.doc)}`}
       locked={!EDITABLE_STATUSES.includes(d.doc.status)}
     />
   );
 }
 
-function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; id?: number; initial: Record<string, unknown>; title?: string; locked?: boolean }) {
+const docEditorInitial = (d: DocDetail): Record<string, unknown> => ({
+  ...d.doc,
+  clientLabel: `${d.doc.client_code} · ${d.doc.client_name}`,
+  projectLabel: d.doc.project_code ? `${d.doc.project_code} - ${d.doc.project_name}` : "",
+  lines: d.lines,
+  discountAmount: d.doc.discount_amount,
+  vatBp: d.doc.vat_bp,
+  retentionBp: d.doc.retention_bp,
+});
+
+/** A draft's record page: the editor in place of the details, Save once something changed (Dad #1010). Cancel starts it again. */
+function InlineDocEditor({ type, d }: { type: SalesDocType; d: DocDetail }) {
+  const [round, setRound] = useState(0);
+  return <DocEditor key={`${round}-${String(d.doc.updated_at ?? "")}`} type={type} id={d.doc.id} initial={docEditorInitial(d)} title="Details" inline onCancel={() => setRound((r) => r + 1)} />;
+}
+
+function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { type: SalesDocType; id?: number; initial: Record<string, unknown>; title?: string; locked?: boolean; inline?: boolean; onCancel?: () => void }) {
+  const [dirty, setDirty] = useState(false);
   const cfg = SALES_DOCS[type];
   const { divisions, division } = useSession();
   const navigate = useNavigate();
@@ -560,7 +567,8 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
       if (id) {
         await api(`/docs/${type}/${id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["doc", type] });
-        navigate(`${cfg.path}/${id}`);
+        if (inline) setDirty(false);
+        else navigate(`${cfg.path}/${id}`);
       } else {
         const r = await api<{ id: number }>(`/docs/${type}`, { method: "POST", json: { ...json, links } });
         navigate(`${cfg.path}/${r.id}`);
@@ -579,7 +587,16 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
 
   const projectLabel = (p: ProjectOption) => `${p.code} - ${p.description}`;
   return (
-    <div className="mx-auto max-w-6xl space-y-3 pb-20">
+    <div
+      className={inline ? "space-y-3" : "mx-auto max-w-6xl space-y-3 pb-20"}
+      // Any typing, choice or line button marks the draft changed, so Save shows (inline only).
+      onInputCapture={() => setDirty(true)}
+      onChangeCapture={() => setDirty(true)}
+      onClickCapture={(e) => {
+        const b = (e.target as HTMLElement).closest("button");
+        if (b && !b.closest("[data-savebar]")) setDirty(true);
+      }}
+    >
       <Card>
         <CardHeader icon={DOC_ICONS[type]} title={title ?? `New ${cfg.label.toLowerCase()}`} />
         {typeof initial.sourceLabel === "string" && <p className="px-4 pb-2 text-sm text-muted">From {initial.sourceLabel}.</p>}
@@ -715,15 +732,17 @@ function DocEditor({ type, id, initial, title, locked }: { type: SalesDocType; i
         </Card>
       )}
 
-      <div className="sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card/95 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-[var(--radius-card)] sm:border">
-        <div className="me-auto min-w-0 flex-1">
-          <ErrorBox message={error} />
+      {(!inline || dirty || error) && (
+        <div data-savebar className="sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card/95 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-[var(--radius-card)] sm:border">
+          <div className="me-auto min-w-0 flex-1">
+            <ErrorBox message={error} />
+          </div>
+          <Button onClick={() => (inline ? onCancel?.() : navigate(-1))}>Cancel</Button>
+          <Button variant="brand" onClick={save} disabled={saving} data-testid="doc-save">
+            {saving ? "Saving…" : "Save draft"}
+          </Button>
         </div>
-        <Button onClick={() => navigate(-1)}>Cancel</Button>
-        <Button variant="brand" onClick={save} disabled={saving} data-testid="doc-save">
-          {saving ? "Saving…" : "Save draft"}
-        </Button>
-      </div>
+      )}
 
       {newProject && (
         <ProjectFormDialog
@@ -1513,7 +1532,6 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
       </Button>,
     );
   if (editable) {
-    btn("edit", <><Pencil /> Edit</>, () => navigate(`${cfg.path}/${d.id}/edit`));
     btn("submit", <><Send /> Submit for approval</>, () => void quick("submit"), data.canApprove ? "neutral" : "brand");
     if (data.canApprove) btn("approve-now", <><Check /> Approve now</>, () => void quick("approve_now"), "brand");
   }
@@ -1679,7 +1697,9 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               </Link>
             </p>
           )}
-          <DetailsSection
+          {/* Drafts open editable in place, no Edit button (Dad #1010). */}
+          {editable && <InlineDocEditor type={type} d={data} />}
+          {!editable && <DetailsSection
             fields={[
               { label: "Number", value: d.number ? `${d.number} · REV. ${d.revision}` : "Given at approval" },
               { label: "Division", value: d.division_name },
@@ -1747,8 +1767,8 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               { label: "Internal notes", value: d.internal_notes as string, wide: true },
               { label: "Approved", value: d.approved_at ? `${formatAppDateTime(Number(d.approved_at))} by ${d.approved_by_name ?? "—"}` : null },
             ]}
-          />
-          {cfg.linesTable && (
+          />}
+          {cfg.linesTable && !editable && (
             <Card className="overflow-hidden">
               <CardHeader title={cfg.prices ? "Lines" : "Items delivered"} count={lines.length} />
               <div className="overflow-x-auto">
