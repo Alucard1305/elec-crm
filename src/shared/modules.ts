@@ -27,7 +27,7 @@ export const MODULES: ModuleDef[] = [
   { key: "suppliers", label: "Suppliers", path: "/suppliers", phase: 1, perDivision: false },
   { key: "rfqs", label: "RFQs", path: "/rfqs", phase: 3, perDivision: true },
   { key: "supplier_pos", label: "Supplier POs", path: "/supplier-pos", phase: 3, perDivision: true },
-  { key: "expenses", label: "Expenses", path: "/expenses", phase: 3, perDivision: true },
+  { key: "expenses", label: "Cash Expenses", path: "/expenses", phase: 3, perDivision: true },
   { key: "amc", label: "AMC", path: "/amc", phase: 3, perDivision: true },
   { key: "employees", label: "Employees", path: "/employees", phase: 4, perDivision: true },
   { key: "letters", label: "Letters", path: "/letters", phase: 4, perDivision: true },

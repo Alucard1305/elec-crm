@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Coins, Pencil, Plus, Send, Undo2, X } from "lucide-react";
+import { Ban, Check, Coins, Plus, Send, Undo2, X } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PAYMENT_METHODS } from "@shared/documents";
 import { EXPENSE_FIELDS } from "@shared/purchasing";
@@ -12,7 +12,7 @@ import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill, statusLabel } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Textarea } from "@/components/ui/form";
+import { Field, Select, Textarea } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { ErrorState, Spinner } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
@@ -47,6 +47,7 @@ interface ExpenseListRow {
 }
 
 const expLabel = (r: { number: string | null; id: number }) => r.number ?? `Draft #${r.id}`;
+const EXPENSE_TYPES = ["Running", "Asset", "Fixed"];
 const methodLabel = (m: string) => PAYMENT_METHODS.find((x) => x.value === m)?.label ?? m;
 
 const columns: ListColumn<ExpenseListRow>[] = [
@@ -89,13 +90,13 @@ export function ExpensesListPage() {
   const canEdit = permissionFor(user, division, "expenses") === "edit";
   return (
     <DataTable<ExpenseListRow>
-      title="Expenses"
+      title="Cash Expenses"
       icon={<Coins />}
       endpoint="/expenses"
       queryKey="expenses"
       columns={columns}
       views={[
-        { key: "all", label: "All expenses", params: {} },
+        { key: "all", label: "All cash expenses", params: {} },
         { key: "cheques", label: "Cheques not cleared", params: { view: "cheques" } },
         { key: "drafts", label: "Drafts and rejected", params: { view: "drafts" } },
         { key: "pending", label: "Waiting for approval", params: { view: "pending" } },
@@ -105,7 +106,7 @@ export function ExpensesListPage() {
       actions={
         canEdit && (
           <Button variant="neutral" onClick={() => navigate("/expenses/new")} data-testid="new-expense">
-            <Plus /> New expense
+            <Plus /> New cash expense
           </Button>
         )
       }
@@ -154,20 +155,21 @@ export function ExpenseEditorPage() {
   const e = detail.data!.expense;
   if (!["draft", "rejected"].includes(e.status)) return <ErrorState message="Only draft expenses can be changed. Cancel an approved expense and record it again." />;
   return (
-    <ExpenseEditor
-      id={e.id}
-      initial={{ ...e, projectLabel: `${e.project_code} - ${e.project_name}`, supplierPoId: e.supplier_po_id, supplierPoLabel: e.supplier_po_number }}
-    />
+    <ExpenseEditor id={e.id} initial={editorInitial(e)} />
   );
 }
 
-function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, unknown> }) {
+/** inline: the record page's Details card, always editable; Save shows once something changed (Dad #1010). */
+const editorInitial = (e: ExpenseDetail["expense"]) => ({ ...e, projectLabel: `${String(e.project_code)} - ${String(e.project_name)}`, supplierPoId: e.supplier_po_id, supplierPoLabel: e.supplier_po_number });
+
+function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<string, unknown>; inline?: boolean }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [values, setValues] = useState(() => toFormValues(EXPENSE_FIELDS, initial));
   const [divisionId, setDivisionId] = useState<number | null>(((initial.division_id ?? initial.divisionId) as number | undefined) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const banks = useQuery({ queryKey: ["banks", "all"], queryFn: () => api<{ rows: BankRow[] }>("/banks") });
   const suppliers = useQuery({ queryKey: ["supplier-options"], queryFn: () => api<RefOption[]>("/suppliers/options") });
   // Urban Capital (#490): a cost can name a unit of the property.
@@ -181,7 +183,8 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
   const method = String(values.method);
   const accounts = (banks.data?.rows ?? []).filter((b) => b.status === "active" && (!divisionId || b.divisionId === divisionId) && (method === "cash" ? b.kind === "cash" : b.kind !== "cash"));
 
-  const change = (key: string, v: string | boolean) =>
+  const change = (key: string, v: string | boolean) => {
+    setDirty(true);
     setValues((old) => {
       const next = { ...old, [key]: v };
       if (key === "bankAccountId") {
@@ -191,6 +194,7 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
       if (key === "method") next.bankAccountId = "";
       return next;
     });
+  };
 
   const save = async () => {
     setError(null);
@@ -209,7 +213,8 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
       if (id) {
         await api(`/expenses/${id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["expense"] });
-        navigate(`/expenses/${id}`);
+        if (inline) setDirty(false);
+        else navigate(`/expenses/${id}`);
       } else {
         const r = await api<{ id: number }>("/expenses", { method: "POST", json });
         navigate(`/expenses/${r.id}`);
@@ -224,9 +229,9 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
 
   const fields = EXPENSE_FIELDS.filter((f) => (method === "cheque" || (f.key !== "chequeNumber" && f.key !== "chequeDate")) && (isUc || f.key !== "ucUnitId"));
   return (
-    <div className="mx-auto max-w-4xl space-y-3 pb-20">
+    <div className={inline ? "space-y-3" : "mx-auto max-w-6xl space-y-3 pb-20"}>
       <Card>
-        <CardHeader icon={<Coins />} title={id ? `Edit expense ${expLabel({ number: (initial.number as string | null) ?? null, id })}` : "New expense"} />
+        <CardHeader icon={<Coins />} title={inline ? "Details" : id ? `Edit cash expense ${expLabel({ number: (initial.number as string | null) ?? null, id })}` : "New cash expense"} />
         {supplierPoId && <p className="px-4 pb-2 text-sm text-muted">Pays supplier PO {String(initial.supplierPoLabel ?? supplierPoId)}. It counts once in the project cost (the PO is already a cost).</p>}
         <div className="px-4 pb-4">
           <EntityFields
@@ -234,6 +239,8 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
             values={values}
             onChange={change}
             idPrefix="exp"
+            // Short fields three per row, so the whole expense fits on one screen (Dad #992, #1006).
+            gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
             refOptions={{
               supplierId: suppliers.data ?? [],
               ucUnitId: (units.data ?? []).map((u) => ({ value: u.id, label: u.code })),
@@ -245,6 +252,18 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
               ...(isUc ? { category: "Maintenance: ordinary = small repairs (a light, a handle, the fridge); extraordinary = replacing a bed, a TV…" } : {}),
             }}
             custom={{
+              // Dad #1008: Running / Asset / Fixed; an older free-text type stays in the list.
+              expenseType: (value, set) => (
+                <Select id="exp-expenseType" value={value} onChange={(ev) => set(ev.target.value)}>
+                  <option value="">—</option>
+                  {EXPENSE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                  {value && !EXPENSE_TYPES.includes(value) && <option value={value}>{value}</option>}
+                </Select>
+              ),
               projectId: (value, set) => (
                 <ProjectPicker
                   id="exp-projectId"
@@ -261,15 +280,26 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
           />
         </div>
       </Card>
+      {(!inline || dirty) && (
       <div className="sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card/95 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-[var(--radius-card)] sm:border">
         <div className="me-auto min-w-0 flex-1">
           <ErrorBox message={error} />
         </div>
-        <Button onClick={() => navigate(-1)}>Cancel</Button>
+        <Button
+          onClick={() => {
+            if (!inline) return navigate(-1);
+            setValues(toFormValues(EXPENSE_FIELDS, initial));
+            setDirty(false);
+            setError(null);
+          }}
+        >
+          Cancel
+        </Button>
         <Button variant="brand" onClick={() => void save()} disabled={saving} data-testid="expense-save">
           {saving ? "Saving…" : "Save draft"}
         </Button>
       </div>
+      )}
     </div>
   );
 }
@@ -280,7 +310,6 @@ function ExpenseEditor({ id, initial }: { id?: number; initial: Record<string, u
 
 export function ExpenseRecordPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -317,7 +346,6 @@ export function ExpenseRecordPage() {
     );
   const editable = ["draft", "rejected"].includes(e.status) && canEdit;
   if (editable) {
-    btn("edit", <><Pencil /> Edit</>, () => navigate(`/expenses/${e.id}/edit`));
     btn("submit", <><Send /> Submit for approval</>, () => void act("submit"), canApprove ? "neutral" : "brand");
     if (canApprove) btn("approve-now", <><Check /> Approve now</>, () => void act("approve_now"), "brand");
   }
@@ -338,8 +366,8 @@ export function ExpenseRecordPage() {
       header={
         <HighlightsPanel
           icon={<Coins />}
-          objectLabel={`Expense · ${String(e.division_name)}`}
-          title={<span data-testid="expense-title">{`Expense ${label}`}</span>}
+          objectLabel={`Cash Expense · ${String(e.division_name)}`}
+          title={<span data-testid="expense-title">{`Cash Expense ${label}`}</span>}
           actions={<>{actions}</>}
           fields={[
             { label: "Project", value: <Link to={`/projects/${String(e.project_id)}`} className="text-info hover:underline">{`${String(e.project_code)} - ${String(e.project_name)}`}</Link> },
@@ -369,6 +397,9 @@ export function ExpenseRecordPage() {
               <strong>Rejected:</strong> {String(e.rejection_comment)}. Edit the draft and submit it again.
             </p>
           ) : null}
+          {editable ? (
+            <ExpenseEditor key={String(e.updated_at ?? e.id)} id={e.id} initial={editorInitial(e)} inline />
+          ) : (
           <DetailsSection
             fields={[
               { label: "Number", value: e.number ?? "Given at approval" },
@@ -393,6 +424,7 @@ export function ExpenseRecordPage() {
               { label: "Approved", value: e.approved_at ? `${formatAppDateTime(Number(e.approved_at))} by ${String(e.approved_by_name ?? "—")}` : null },
             ]}
           />
+          )}
           <Card>
             <CardHeader icon={<Check />} title="Approval history" count={approvals.length} />
             {approvals.length === 0 ? (
