@@ -48,7 +48,6 @@ export function DataTable<T extends { id: number }>({
   mobileTitle,
   mobileSubtitle,
   bulkActions,
-  compact,
 }: {
   title: string;
   icon: ReactNode;
@@ -62,10 +61,8 @@ export function DataTable<T extends { id: number }>({
   initialSort?: SortingState;
   mobileTitle: (row: T) => ReactNode;
   mobileSubtitle?: (row: T) => ReactNode;
-  /** Shown when rows are ticked; adds a tick box to each row of the desktop table (Dad #951). */
+  /** Extra buttons shown when rows are ticked (Dad #951). Every list can tick rows to omit them (Dad #986). */
   bulkActions?: (selected: T[], clear: () => void) => ReactNode;
-  /** 12px text and lower rows (Dad #969). */
-  compact?: boolean;
 }) {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
@@ -90,7 +87,9 @@ export function DataTable<T extends { id: number }>({
     queryFn: () => api<Paged<T>>(`${endpoint}${qs(params)}`),
     placeholderData: keepPreviousData,
   });
-  const rows = useMemo(() => query.data?.rows ?? [], [query.data]);
+  // Omit (FileMaker's Cmd+T, Dad #986): ticked rows leave the screen until "Show all". Nothing is deleted.
+  const [omitted, setOmitted] = useState<Set<number>>(new Set());
+  const rows = useMemo(() => (query.data?.rows ?? []).filter((r) => !omitted.has(r.id)), [query.data, omitted]);
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   // Only rows on the current page count, so a new page, view or search never acts on hidden rows.
   const selected = rows.filter((r) => ticked.has(r.id));
@@ -173,8 +172,14 @@ export function DataTable<T extends { id: number }>({
       <div className="flex flex-wrap items-center gap-2 border-y border-line-soft bg-[#fafaf9] px-4 py-2">
         <p className="w-full text-xs text-muted sm:w-auto" aria-live="polite">
           {t("list.showing", { from: formatNumber(from), to: formatNumber(to), total: formatNumber(total) })}
+          {omitted.size > 0 && ` · ${formatNumber(omitted.size)} omitted`}
           {query.isFetching && !query.isLoading ? " · …" : ""}
         </p>
+        {omitted.size > 0 && (
+          <Button variant="neutral" onClick={() => setOmitted(new Set())} data-testid="show-omitted">
+            Show all
+          </Button>
+        )}
         <div className="relative ms-auto min-w-0 flex-1 basis-40 sm:w-64 sm:flex-none">
           <Search className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
@@ -218,10 +223,21 @@ export function DataTable<T extends { id: number }>({
         <Button size="icon" aria-label={t("list.export")} title={t("list.export")} onClick={exportCsv} disabled={!rows.length}>
           <Download />
         </Button>
-        {bulkActions && selected.length > 0 && (
+        {selected.length > 0 && (
           <div className="flex w-full flex-wrap items-center gap-2 rounded border border-info/30 bg-[#d8e6fe] px-2 py-1 text-sm" data-testid="bulk-bar">
             <span className="font-medium">{selected.length} selected</span>
-            {bulkActions(selected, clearTicked)}
+            {bulkActions?.(selected, clearTicked)}
+            <Button
+              variant="neutral"
+              onClick={() => {
+                setOmitted((o) => new Set([...o, ...selected.map((r) => r.id)]));
+                clearTicked();
+              }}
+              title="Hide these rows from the list (nothing is deleted)"
+              data-testid="omit-rows"
+            >
+              Omit
+            </Button>
             <Button variant="neutral" onClick={clearTicked}>
               Clear
             </Button>
@@ -240,20 +256,18 @@ export function DataTable<T extends { id: number }>({
           {/* Desktop / tablet: dense table */}
           {/* Rows scroll inside a screen-high box so the column headers stay fixed on top (Dad #760). */}
           <div className="hidden max-h-[calc(100dvh-19rem)] overflow-auto md:block">
-            <table className={cn("w-full border-collapse", compact ? "text-xs [&_td]:h-6" : "text-sm")}>
+            <table className="w-full border-collapse text-xs [&_td]:h-6">
               <thead className="sticky top-0 z-10 shadow-[0_1px_0_var(--color-line)]">
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id} className="border-b border-line bg-[#fafaf9]">
-                    {bulkActions && (
-                      <th scope="col" className="h-7 w-8 ps-3">
-                        <input
-                          type="checkbox"
-                          aria-label="Select all rows on this page"
-                          checked={selected.length === rows.length}
-                          onChange={(e) => setTicked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
-                        />
-                      </th>
-                    )}
+                    <th scope="col" className="h-7 w-8 ps-3">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all rows on this page"
+                        checked={rows.length > 0 && selected.length === rows.length}
+                        onChange={(e) => setTicked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
+                      />
+                    </th>
                     {hg.headers.map((h) => {
                       const col = h.column.columnDef as ListColumn<T>;
                       const sorted = h.column.getIsSorted();
@@ -287,11 +301,9 @@ export function DataTable<T extends { id: number }>({
                       if (rowHref && !(e.target as HTMLElement).closest("a,button,select,input")) navigate(rowHref(r.original));
                     }}
                   >
-                    {bulkActions && (
-                      <td className="h-7 w-8 ps-3">
-                        <input type="checkbox" aria-label={`Select row ${r.index + 1}`} checked={ticked.has(r.original.id)} onChange={() => toggle(r.original.id)} />
-                      </td>
-                    )}
+                    <td className="h-7 w-8 ps-3">
+                      <input type="checkbox" aria-label={`Select row ${r.index + 1}`} checked={ticked.has(r.original.id)} onChange={() => toggle(r.original.id)} />
+                    </td>
                     {r.getVisibleCells().map((c) => (
                       <td key={c.id} className={cn("h-7 px-3", (c.column.columnDef as ListColumn<T>).numeric && "num")}>
                         {flexRender(c.column.columnDef.cell, c.getContext())}
@@ -303,7 +315,7 @@ export function DataTable<T extends { id: number }>({
               {hasTotals && (
                 <tfoot>
                   <tr className="bg-[#fafaf9] font-semibold">
-                    {bulkActions && <td />}
+                    <td />
                     {table.getVisibleLeafColumns().map((c, i) => {
                       const col = c.columnDef as ListColumn<T>;
                       return (

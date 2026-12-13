@@ -357,7 +357,6 @@ export function ProjectsListPage() {
         ]}
         extraParams={{ divisionId: division?.id, clientId }}
         rowHref={(r) => `/projects/${r.id}`}
-        compact
         bulkActions={canEdit ? (rows, clear) => <ProjectBulkEdit rows={rows} done={clear} /> : undefined}
         actions={
           canEdit && (
