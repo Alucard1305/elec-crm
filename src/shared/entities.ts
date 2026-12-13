@@ -138,8 +138,9 @@ export const TRACKER_DIVISIONS = ["MEP DIVISION", "COOLING DIVISION", "TECHNICAL
 export const PROJECT_FIELDS: FieldDef[] = [
   { key: "clientId", col: "client_id", label: "Client", kind: "ref", ref: "client", required: true, aliases: ["client code", "client", "customer code", "codice cliente"] },
   { key: "divisionId", col: "division_id", label: "Division", kind: "ref", ref: "division", required: true, aliases: ["division", "company", "divisione"] },
-  { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
+  // Client, Division and Type share the first row of the three-column form (Dad #1019).
   { key: "type", col: "type", label: "Type", kind: "select", options: PROJECT_TYPES, default: "supply", aliases: ["project type", "tipo"] },
+  { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
   { key: "amount", col: "amount", label: "Amount", kind: "money", aliases: ["amount", "project amount", "contract value", "project value", "importo"] },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
