@@ -13,43 +13,21 @@ import { useSession } from "@/lib/session";
 
 export type ClientRow = Record<string, string | number | null> & { id: number; code: string; name: string; status: string };
 
-/** Edit every client field in one form (Salesforce-style edit modal). */
-/** Division checkboxes (#706): divisions set by hand, stored as "1,3" in the form. */
-const DIVISIONS_FIELD: FieldDef = { key: "divisionIds", col: "division_ids", label: "Division", kind: "text", hint: "The divisions of its projects always show too." };
-const withDivisions = (fields: FieldDef[]) => fields.flatMap((f) => (f.key === "country" ? [f, DIVISIONS_FIELD] : [f]));
-
-function DivisionChecks({ value, set }: { value: string; set: (v: string) => void }) {
-  const { divisions } = useSession();
-  const ids = value ? value.split(",") : [];
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 py-1" data-testid="client-divisions">
-      {divisions.map((d) => (
-        <label key={d.id} className="flex items-center gap-1.5 text-sm">
-          <input
-            type="checkbox"
-            checked={ids.includes(String(d.id))}
-            onChange={(e) => set((e.target.checked ? [...ids, String(d.id)] : ids.filter((x) => x !== String(d.id))).join(","))}
-          />
-          {d.name}
-        </label>
-      ))}
-    </div>
-  );
-}
-const divisionsCustom = { divisionIds: (value: string, set: (v: string) => void) => <DivisionChecks value={value} set={set} /> };
-
 /** Urban Capital (Dad #850/#852): "Tenant" labels, no division ticks; new tenants belong to Urban Capital. */
 function useClientForm() {
   const { division } = useSession();
   const uc = division?.slug === "urban-capital";
   const fields = uc
     ? CLIENT_FIELDS.map((f) => (f.key === "code" ? { ...f, label: "Tenant code" } : f))
-    : withDivisions(CLIENT_FIELDS);
+    : CLIENT_FIELDS;
   return { uc, party: uc ? "tenant" : "client", fields, ucId: uc ? String(division!.id) : null };
 }
 
-/** inline: the client page's Details card, always editable (Dad #1010). */
-export function ClientEditDialog({ client: c, hasProjects, divisionIds, onClose, inline }: { client: ClientRow; hasProjects: boolean; divisionIds: number[]; onClose: () => void; inline?: boolean }) {
+/**
+ * inline: the client page's Details card, always editable (Dad #1010).
+ * No Division ticks on the form (Dad #1105): divisions set earlier (#706) stay stored and still decide who sees the client (#779).
+ */
+export function ClientEditDialog({ client: c, hasProjects, onClose, inline }: { client: ClientRow; hasProjects: boolean; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   // A prospect (EST-…) keeps its code editable: saving a real code renumbers its projects (#704).
   const lockCode = hasProjects && !String(c.code).startsWith("EST-");
@@ -58,14 +36,14 @@ export function ClientEditDialog({ client: c, hasProjects, divisionIds, onClose,
     <EntityFormDialog
       title={inline ? "Details" : `Edit ${c.code} · ${c.name}`}
       inline={inline}
-      // Short fields three per row (Dad #1019).
-      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
+      // Short fields three per row (Dad #1019); Address two columns wide, Currency beside it under Country (Dad #1105, #1107).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]:not(:has(#client-address))]:col-span-3 lg:[&>:has(#client-address)]:col-span-2"
       fields={form.fields}
-      initial={{ ...c, divisionIds: divisionIds.join(",") }}
-      custom={divisionsCustom}
+      initial={c}
       idPrefix="client"
       disabled={{ code: lockCode }}
-      hints={lockCode ? { code: "Locked: project codes start with it." } : hasProjects ? { code: "Prospect: a new code renumbers its projects." } : {}}
+      // No note under Client code (Dad #1105), except the prospect warning: a new code renumbers its projects.
+      hints={hasProjects && !lockCode ? { code: "Prospect: a new code renumbers its projects." } : { code: "" }}
       onSubmit={async (json) => {
         await api(`/clients/${c.id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["client", String(c.id)] });
@@ -87,7 +65,6 @@ export function NewClientDialog({ onClose }: { onClose: () => void }) {
     <EntityFormDialog
       title={`New ${form.party}`}
       fields={form.fields}
-      custom={divisionsCustom}
       initial={{ code: next.data?.code ?? "" }}
       idPrefix="client"
       submitLabel={`Create ${form.party}`}

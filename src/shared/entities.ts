@@ -55,8 +55,9 @@ export const CLIENT_FIELDS: FieldDef[] = [
   { key: "code", col: "code", label: "Client code", kind: "code", required: true, max: 10, pattern: "^([0-9]{1,10}|EST-[0-9]{1,6})$", patternMessage: "The client code must be a number, or EST-001 for a prospect", hint: "A number, or EST-001 for a prospect who has not ordered yet. Unique across all divisions.", aliases: ["client code", "code", "customer code", "client no", "client number", "codice", "codice cliente", "id"] },
   { key: "type", col: "type", label: "Type", kind: "select", options: [{ value: "company", label: "Company" }, { value: "individual", label: "Individual" }], default: "company" },
   { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese", "nazione"] },
-  { key: "currency", col: "currency", label: "Default currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
+  // Address under Client code, two columns wide; Currency beside it under Country (Dad #1105, #1107).
   { key: "address", col: "address", label: "Address", kind: "text", max: 300, wide: true, aliases: ["street", "indirizzo", "address 1"] },
+  { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["default currency", "valuta"] },
   { key: "city", col: "city", label: "City", kind: "text", max: 80, aliases: ["town", "città", "citta"] },
   { key: "poBox", col: "po_box", label: "PO Box", kind: "text", max: 40, aliases: ["p.o. box", "po box", "p.o.box", "pobox", "box"] },
   { key: "phone", col: "phone", label: "Phone", kind: "phone", max: 60, aliases: ["tel", "telephone", "phone number", "telefono"] },
