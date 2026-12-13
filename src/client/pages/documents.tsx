@@ -465,6 +465,7 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
   const fields = DOC_HEADER_FIELDS[type]
     .filter((f) => f.key !== "estimateId" && !(uc && f.key === "divisionId"))
     .map((f) => (uc && f.key === "clientId" ? { ...f, label: "Tenant" } : f))
+    .map((f) => (type === "estimate" && f.key === "projectId" ? { ...f, label: "Project name" } : f)) // Dad #1077
     // Rent invoices are issued from Rentals (#842), not typed here; an existing one keeps its true type.
     .map((f) => (type === "invoice" && f.key === "type" && initial.type !== "rent" ? { ...f, options: f.options?.filter((o) => o.value !== "rent") } : f));
   const [values, setValues] = useState<FormValues>(() => {
@@ -608,7 +609,8 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
               supplierId: supplierOptions.data ?? [],
               supplierContactId: supplierContacts.data ?? [],
             }}
-            hints={{ projectId: "Every document belongs to a project (e.g. 10357-4 - AMC VENDOME 2026)." }}
+            // No note under Project on an estimate: its box shows the name on two lines instead (Dad #1077).
+            hints={type === "estimate" ? {} : { projectId: "Every document belongs to a project (e.g. 10357-4 - AMC VENDOME 2026)." }}
             disabled={{ clientId: !!id && Number(initial.revision) > 0 }}
             custom={{
               clientId: (value, set) => (
@@ -633,7 +635,18 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
                   />
                 ) : (
                   <div className="flex gap-2">
+                    {/* Estimate: the chosen name wraps onto two lines; the real select sits invisible on top (Dad #1077). */}
+                    <div className={type === "estimate" ? "group relative min-w-0 flex-1" : "contents"}>
+                    {type === "estimate" && (
+                      <div aria-hidden className={`line-clamp-2 min-h-14 w-full rounded border border-line bg-white px-2.5 py-1.5 pe-7 text-sm group-focus-within:border-info group-focus-within:ring-1 group-focus-within:ring-info ${clientId ? "text-ink" : "bg-canvas text-muted"}`}>
+                        {(() => {
+                          const p = projects.data?.find((x) => String(x.id) === value);
+                          return p ? projectLabel(p) : clientId ? "Choose…" : uc ? "Choose the tenant first" : "Choose the client first";
+                        })()}
+                      </div>
+                    )}
                     <Select
+                      className={type === "estimate" ? "absolute inset-0 h-full cursor-pointer opacity-0 focus-visible:outline-none!" : undefined}
                       value={value}
                       onChange={(e) => set(e.target.value)}
                       disabled={!clientId}
@@ -650,6 +663,7 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
                         </option>
                       ))}
                     </Select>
+                    </div>
                     <Button
                       type="button"
                       disabled={!clientId}
