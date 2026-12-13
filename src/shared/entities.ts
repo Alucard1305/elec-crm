@@ -140,6 +140,8 @@ export const PROJECT_FIELDS: FieldDef[] = [
   { key: "divisionId", col: "division_id", label: "Division", kind: "ref", ref: "division", required: true, aliases: ["division", "company", "divisione"] },
   // Client, Division and Type share the first row of the three-column form (Dad #1019).
   { key: "type", col: "type", label: "Type", kind: "select", options: PROJECT_TYPES, default: "supply", aliases: ["project type", "tipo"] },
+  // Dad #1043: under Type, in the space beside the Client hint (projects.tsx places it in column 3).
+  { key: "contactId", col: "contact_id", label: "Client contact", kind: "ref", ref: "contact" },
   { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
   { key: "amount", col: "amount", label: "Amount", kind: "money", aliases: ["amount", "project amount", "contract value", "project value", "importo"] },
@@ -154,7 +156,6 @@ export const PROJECT_FIELDS: FieldDef[] = [
   { key: "siteLocation", col: "site_location", label: "Site / location", kind: "text", max: 200, aliases: ["site", "location", "cantiere"] },
   { key: "startDate", col: "start_date", label: "Start date", kind: "date", aliases: ["start", "date", "data inizio", "data"] },
   { key: "endDate", col: "end_date", label: "End date", kind: "date", aliases: ["end", "finish", "data fine"] },
-  { key: "contactId", col: "contact_id", label: "Client contact", kind: "ref", ref: "contact" },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks"] },
 ];
 
