@@ -11,7 +11,8 @@ describe("bank short names (#996, #998)", () => {
       INSERT INTO bank_accounts (id, division_id, kind, bank_name, account_name) VALUES
         (1, 1, 'bank', 'COMMERCIAL BANK OF QATAR', 'E Q TECHNICAL'),
         (2, 2, 'bank', 'QATAR NATION ABANK', 'CARLEN POOLS'),
-        (3, 1, 'cash', 'Cash', 'Petty Cash');
+        (3, 1, 'cash', 'Cash', 'Petty Cash'),
+        (4, 1, 'bank', 'Qatar National Bank', 'Elec Qatar');
     `);
     const sql = fs.readFileSync(path.resolve(__dirname, "../../migrations/0029_bank_short_name.sql"), "utf8");
     raw.exec(sql.split("\n").filter((l) => !l.startsWith("ALTER")).join("\n"));
@@ -19,6 +20,7 @@ describe("bank short names (#996, #998)", () => {
       { id: 1, bank_name: "COMMERCIAL BANK OF QATAR", short_name: "CBQ" },
       { id: 2, bank_name: "QATAR NATIONAL BANK", short_name: "QNB" },
       { id: 3, bank_name: "Cash", short_name: null },
+      { id: 4, bank_name: "Qatar National Bank", short_name: "QNB" },
     ]);
   });
 });
