@@ -282,6 +282,9 @@ function Bottom({ d }: { d: PdfData }) {
     ...(d.bottomNote ? [`Note: ${d.bottomNote}`] : []), // right under "VAT IS NOT…" (#613)
     ...(d.approved ? ["This document is electronically signed."] : []),
   ].map((n) => `- ${n}`);
+  // Estimates and invoices: no signature lines, the stamp sits on the right level with the bank details (Dad #1081, #1083).
+  const stampByBank = d.kind === "estimate" || d.kind === "invoice";
+  const stamp = d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginLeft: "auto", marginRight: 30 }} /> : null;
   // Pinned to the bottom of the last page, close to the footer band, even when it moves to page 2 (Dad #766).
   return (
     <View wrap={false} style={{ marginTop: "auto", paddingTop: 6 }}>
@@ -312,7 +315,7 @@ function Bottom({ d }: { d: PdfData }) {
               ))}
             </View>
           )}
-          {d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30, ...(d.kind === "invoice" && { marginTop: 14, marginBottom: -16 }) }} /> : null}
+          {!stampByBank && d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30 }} /> : null}
         </View>
       </View>
       {d.signatureBoxes ? (
@@ -325,32 +328,24 @@ function Bottom({ d }: { d: PdfData }) {
         </View>
       ) : d.kind === "estimate" ? (
         <>
-          {/* Estimates are signed electronically: no signature of ours. The notes (sales conditions, exclusions)
-              take its place on the left; the client's acceptance sits lower on the right (Dad #1015, #1017). */}
-          <View style={[s.row, { marginTop: 14, justifyContent: "space-between", alignItems: "flex-end" }]}>
-            <View style={{ flex: 1, paddingRight: 20 }}>
-              {d.remarks && (
-                <>
-                  <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>NOTES:</Text>
-                  <Text>{d.remarks}</Text>
-                </>
-              )}
+          {/* Estimates are signed electronically: no signature lines (Dad #1015, #1083). The notes (sales conditions, exclusions) on the left. */}
+          {d.remarks && (
+            <View style={{ marginTop: 14 }}>
+              <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>NOTES:</Text>
+              <Text>{d.remarks}</Text>
             </View>
-            <View style={{ width: 210 }}>
-              <Text>Client acceptance</Text>
-              <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
-                <Text style={{ fontSize: 7.5 }}>Name, signature, stamp and date</Text>
-              </View>
-            </View>
+          )}
+          <View style={[s.row, { marginTop: 8, alignItems: "flex-end" }]}>
+            {d.banks.length > 0 && <BankDetails banks={d.banks} />}
+            {stamp}
           </View>
-          {d.banks.length > 0 && <BankDetails banks={d.banks} />}
         </>
       ) : (
         // Invoices and the rest: bank details bottom left, just above the footer band; signature on the right (#747, #749, #751).
+        // Invoices have no signature line, only the stamp level with the bank (Dad #858, #1081).
         <View style={[s.row, { marginTop: 22, justifyContent: "space-between", alignItems: "flex-end" }]}>
           {d.banks.length > 0 && <BankDetails banks={d.banks} />}
-          {/* Urban Capital invoices are online only: stamp and e-signature, no signature line (Dad #858). */}
-          {!(div.slug === "urban-capital" && d.kind === "invoice") && <OurSignature legalName={div.legalName} />}
+          {d.kind === "invoice" ? stamp : <OurSignature legalName={div.legalName} />}
         </View>
       )}
     </View>
