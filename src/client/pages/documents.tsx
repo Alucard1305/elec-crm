@@ -1538,7 +1538,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
     }
     if (data.canEdit) btn("recall", <><Undo2 /> Recall</>, () => void quick("recall"));
   }
-  if (approved || d.status === "submitted" || EDITABLE_STATUSES.includes(d.status)) {
+  if (type !== "client_po" && (approved || d.status === "submitted" || EDITABLE_STATUSES.includes(d.status))) {
     btn("pdf", <><FileDown /> {pdfBusy ? "Preparing…" : "PDF"}</>, () => void openPdf());
   }
   if (approved && latest) btn("email", <><Mail /> Email</>, () => setEmailing(true));
@@ -1764,6 +1764,8 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               { label: "Approved", value: d.approved_at ? `${formatAppDateTime(Number(d.approved_at))} by ${d.approved_by_name ?? "—"}` : null },
             ]}
           />}
+          {/* The client's PO PDF and product photos take the main column (Dad #1061). */}
+          {type === "client_po" && <AttachmentsCard entityType={type} entityId={d.id} title="Client's PO (PDF) and product photos" />}
           {cfg.linesTable && !editable && (
             <Card className="overflow-hidden">
               <CardHeader title={cfg.prices ? "Lines" : "Items delivered"} count={lines.length} />
@@ -1966,13 +1968,11 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
       }
       side={
         <>
-          <AttachmentsCard
+          {type !== "client_po" && <AttachmentsCard
             entityType={type}
             entityId={d.id}
             title={
-              type === "client_po"
-                ? "Client PO scan and files"
-                : type === "delivery_note"
+              type === "delivery_note"
                   ? "Signed copy and files"
                   : type === "rfq"
                     ? "Supplier's offer and files"
@@ -1980,7 +1980,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
                       ? "Signed PO, supplier invoice and files"
                       : "Files"
             }
-          />
+          />}
           <RelatedList
             icon={<History />}
             title="Revisions"
