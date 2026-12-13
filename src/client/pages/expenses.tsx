@@ -161,6 +161,7 @@ interface BankRow {
   divisionId: number;
   kind: string;
   bankName: string;
+  shortName: string | null;
   accountName: string;
   currency: string;
   status: string;
@@ -276,7 +277,7 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
             refOptions={{
               supplierId: suppliers.data ?? [],
               ucUnitId: (units.data ?? []).map((u) => ({ value: u.id, label: u.code })),
-              bankAccountId: accounts.map((b) => ({ value: b.id, label: `${b.bankName} · ${b.accountName} (${b.currency})` })),
+              bankAccountId: accounts.map((b) => ({ value: b.id, label: `${b.shortName ? `${b.shortName} · ` : ""}${b.bankName} · ${b.accountName} (${b.currency})` })),
             }}
             hints={{
               ...(divisionId ? {} : { bankAccountId: "Choose the project first: the account must be of the project's division." }),
