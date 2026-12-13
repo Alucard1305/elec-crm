@@ -98,7 +98,7 @@ const s = StyleSheet.create({
   th: { fontSize: 8.5, paddingVertical: 4, paddingHorizontal: 3 },
   td: { paddingVertical: 3, paddingHorizontal: 3, fontSize: 9 },
   num: { textAlign: "right" },
-  totalsBox: { borderWidth: 0.75, borderColor: LINE, borderRadius: 6, backgroundColor: "#f6f6f6", paddingVertical: 4, paddingHorizontal: 10, width: 210 },
+  totalsBox: { borderWidth: 0.75, borderColor: LINE, borderRadius: 6, backgroundColor: "#f6f6f6", paddingVertical: 4, paddingHorizontal: 10, width: 150 }, // shorter box, half the gap between label and amount (Dad #1086)
   watermark: {
     position: "absolute",
     top: 330,
