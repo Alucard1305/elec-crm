@@ -184,12 +184,12 @@ function Header({ d }: { d: PdfData }) {
 /** Urban Capital's logo is 20% bigger (Dad #862). */
 const logoHeight = (div: PdfDivision) => (div.slug === "urban-capital" ? 70 : 58);
 
-/** The logo, centred above the recipient box on every page (Dad #854, #893). Kept out of render(): react-pdf does not load images drawn there. */
+/** The logo, right-aligned above the recipient box on every page (Dad #854, #893, #1088). Kept out of render(): react-pdf does not load images drawn there. */
 function PageLogo({ div }: { div: PdfDivision }) {
   const h = logoHeight(div);
   return (
-    <View fixed style={{ position: "absolute", top: 28, right: 30, width: 230, alignItems: "center" }}>
-      {div.logoUrl ? <Image src={div.logoUrl} style={{ height: h, width: 230, objectFit: "contain", objectPosition: "center" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
+    <View fixed style={{ position: "absolute", top: 28, right: 30, width: 230, alignItems: "flex-end" }}>
+      {div.logoUrl ? <Image src={div.logoUrl} style={{ height: h, width: 230, objectFit: "contain", objectPosition: "right" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
     </View>
   );
 }
