@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, Plus } from "lucide-react";
+import { CalendarDays, FolderKanban, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "@shared/entities";
 import { formatAppDate, formatMoney } from "@shared/format";
@@ -348,6 +348,7 @@ export function ProjectsListPage() {
   const columns = useMemo(() => columnsFor(word), [word]);
   const canEdit = usePermission("projects") === "edit";
   const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const clientId = params.get("clientId") ?? undefined;
   return (
@@ -370,11 +371,19 @@ export function ProjectsListPage() {
         rowHref={(r) => `/projects/${r.id}`}
         bulkActions={canEdit ? (rows, clear) => <ProjectBulkEdit rows={rows} done={clear} /> : undefined}
         actions={
-          canEdit && (
-            <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-project">
-              <Plus /> New {word.toLowerCase()}
-            </Button>
-          )
+          <>
+            {/* Jan-Dec calendar of all projects, filled in by hand (Dad #1090, #1097). Not for the Urban Capital units. */}
+            {division?.slug !== "urban-capital" && (
+              <Button variant="neutral" onClick={() => navigate("/projects/calendar")} data-testid="project-calendar-open">
+                <CalendarDays /> Calendar
+              </Button>
+            )}
+            {canEdit && (
+              <Button variant="neutral" onClick={() => setCreating(true)} data-testid="new-project">
+                <Plus /> New {word.toLowerCase()}
+              </Button>
+            )}
+          </>
         }
         mobileTitle={projectName}
         mobileSubtitle={(r) => (

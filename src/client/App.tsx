@@ -10,6 +10,7 @@ import { AdminPage } from "@/pages/admin";
 import { UserAccessPage } from "@/pages/admin-users";
 import { ImportPage } from "@/pages/admin-import";
 import { ProjectRecordPage, ProjectsListPage } from "@/pages/projects";
+import { ProjectCalendarPage } from "@/pages/project-calendar";
 import { ProductRecordPage, ProductsListPage } from "@/pages/products";
 import { SupplierRecordPage, SuppliersListPage } from "@/pages/suppliers";
 import { LoginPage } from "@/pages/login";
@@ -80,6 +81,7 @@ function SignedInApp() {
             <Route path="clients" element={<ClientsListPage />} />
             <Route path="clients/:id" element={<ClientRecordPage />} />
             <Route path="projects" element={<ProjectsListPage />} />
+            <Route path="projects/calendar" element={<ProjectCalendarPage />} />
             <Route path="projects/:id" element={<ProjectRecordPage />} />
             <Route path="products" element={<ProductsListPage />} />
             <Route path="products/:id" element={<ProductRecordPage />} />

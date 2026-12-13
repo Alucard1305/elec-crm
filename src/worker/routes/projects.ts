@@ -230,3 +230,73 @@ projects.put("/:id{[0-9]+}/tracker-division", async (c) => {
   if (v !== null && !(TRACKER_DIVISIONS as readonly string[]).includes(v)) return c.json({ error: "Unknown division." }, 400);
   return quickUpdate(c, "trackerDivision", v);
 });
+
+/**
+ * Dad #1090, #1097: a Jan-Dec calendar of every project (not the Urban Capital units), with a free cell per month
+ * for that month's orders and a free Division column at the end. Cells are plain text typed by hand.
+ */
+projects.get("/calendar", async (c) => {
+  const year = Number(c.req.query("year"));
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return c.json({ error: "Invalid year" }, 400);
+  const user = c.get("user");
+  const w = new Where();
+  w.raw("d.slug <> 'urban-capital'");
+  w.raw(notPrivate(user, "c"));
+  if (!user.isSuperAdmin && user.permissions.projects) {
+    const hidden = Object.entries(user.permissions.projects).filter(([, l]) => l === "none").map(([d]) => Number(d));
+    if (hidden.length) w.raw(`p.division_id NOT IN (${hidden.join(",")})`);
+  }
+  const db = c.env.DB;
+  const [rows, cells] = await db.batch([
+    db.prepare(
+      `SELECT p.id, p.code, p.description, p.division_id AS divisionId, p.calendar_division AS calendarDivision, c.name AS clientName
+       FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id ${w.sql}
+       ORDER BY c.code, p.seq, p.id`,
+    ).bind(...w.params),
+    db.prepare("SELECT project_id AS projectId, month, text FROM project_calendar WHERE year = ?1").bind(year),
+  ]);
+  const months = new Map<number, Record<number, string>>();
+  for (const r of (cells?.results ?? []) as { projectId: number; month: number; text: string }[]) {
+    months.set(r.projectId, { ...months.get(r.projectId), [r.month]: r.text });
+  }
+  return c.json({
+    rows: ((rows?.results ?? []) as Record<string, unknown>[]).map((r) => ({
+      ...r,
+      months: months.get(Number(r.id)) ?? {},
+      canEdit: canEditModule(user, "projects", Number(r.divisionId)),
+    })),
+  });
+});
+
+const calendarCell = z.object({
+  year: z.number().int().min(2000).max(2100),
+  /** 1-12 for a month; 0 for the free Division column. */
+  month: z.number().int().min(0).max(12),
+  text: z.string().trim().max(200),
+});
+
+projects.put("/:id{[0-9]+}/calendar", async (c) => {
+  const parsed = calendarCell.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const { year, month, text } = parsed.data;
+  const id = Number(c.req.param("id"));
+  const user = c.get("user");
+  const db = c.env.DB;
+  const p = await db.prepare("SELECT division_id FROM projects WHERE id = ?1").bind(id).first<{ division_id: number }>();
+  if (!p) return c.json({ error: "Project not found" }, 404);
+  if (!canEditModule(user, "projects", p.division_id)) return c.json({ error: "You cannot change projects in this division." }, 403);
+  if (month === 0) {
+    await db.prepare("UPDATE projects SET calendar_division = ?2 WHERE id = ?1").bind(id, text || null).run();
+  } else if (!text) {
+    await db.prepare("DELETE FROM project_calendar WHERE project_id = ?1 AND year = ?2 AND month = ?3").bind(id, year, month).run();
+  } else {
+    await db
+      .prepare(
+        `INSERT INTO project_calendar (project_id, year, month, text, updated_by) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (project_id, year, month) DO UPDATE SET text = excluded.text, updated_by = excluded.updated_by, updated_at = unixepoch() * 1000`,
+      )
+      .bind(id, year, month, text, user.id)
+      .run();
+  }
+  return c.json({ ok: true });
+});

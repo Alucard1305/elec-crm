@@ -470,6 +470,8 @@ export const projects = sqliteTable(
     /** Urban Capital properties (Dad #840, migration 0024): the owner and the ground rent per month (minor units). */
     ucLandlord: text("uc_landlord"),
     ucGroundRent: integer("uc_ground_rent"),
+    /** Free Division text in the monthly calendar, e.g. "EQ TECH" (Dad #1097, migration 0032). */
+    calendarDivision: text("calendar_division"),
     ...audit(),
   },
   (t) => [
@@ -479,6 +481,20 @@ export const projects = sqliteTable(
     index("projects_status_idx").on(t.status),
     index("projects_contact_idx").on(t.contactId),
   ],
+);
+
+/** Dad #1090, #1097: free text per project and month in the Jan-Dec project calendar (migration 0032). */
+export const projectCalendar = sqliteTable(
+  "project_calendar",
+  {
+    projectId: integer("project_id").notNull().references(() => projects.id),
+    year: integer("year").notNull(),
+    month: integer("month").notNull(),
+    text: text("text").notNull(),
+    updatedBy: integer("updated_by").references(() => users.id),
+    updatedAt: integer("updated_at").notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.year, t.month] })],
 );
 
 export const amcContracts = sqliteTable(

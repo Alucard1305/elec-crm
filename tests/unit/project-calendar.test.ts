@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { Hono } from "hono";
+import { projects } from "../../src/worker/routes/projects";
+import { createD1 } from "./sqlite-adapter";
+
+describe("project calendar (#1090, #1097)", () => {
+  it("lists every project but the Urban Capital units, and saves, clears and reads month cells and the Division column", async () => {
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+      INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'eq-technical', 'EQ Technical', 'EQT'), (2, 'urban-capital', 'Urban Capital', 'UC');
+      INSERT INTO clients (id, code, name) VALUES (1, '334', 'Waldorf'), (2, '900', 'Landlord');
+      INSERT INTO projects (id, division_id, client_id, seq, code, description, status) VALUES
+        (1, 1, 1, 1, '334-1', 'Pump', 'completed'), (2, 1, 1, 2, '334-2', 'Boiler', 'open'), (3, 2, 2, 1, '900-1', 'Flat 4', 'open');
+    `);
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    const env = { DB: d1 } as never;
+    const put = (id: number, body: object) => app.request(`/projects/${id}/calendar`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, env);
+    const get = async (year: number) => ((await (await app.request(`/projects/calendar?year=${year}`, {}, env)).json()) as { rows: { id: number; months: Record<string, string>; calendarDivision: string | null }[] }).rows;
+
+    expect((await put(1, { year: 2027, month: 3, text: "  2 pumps  " })).status).toBe(200);
+    expect((await put(1, { year: 2027, month: 4, text: "valves" })).status).toBe(200);
+    expect((await put(1, { year: 2027, month: 4, text: "" })).status).toBe(200);
+    expect((await put(1, { year: 2027, month: 0, text: "EQ TECH" })).status).toBe(200);
+    expect((await put(1, { year: 2027, month: 13, text: "x" })).status).toBe(400);
+    expect((await put(99, { year: 2027, month: 1, text: "x" })).status).toBe(404);
+
+    const rows = await get(2027);
+    expect(rows.map((r) => r.id)).toEqual([1, 2]);
+    expect(rows[0]).toMatchObject({ months: { 3: "2 pumps" }, calendarDivision: "EQ TECH" });
+    expect((await get(2028))[0]).toMatchObject({ months: {}, calendarDivision: "EQ TECH" });
+  });
+});
