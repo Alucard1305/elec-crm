@@ -456,7 +456,6 @@ function InlineDocEditor({ type, d }: { type: SalesDocType; d: DocDetail }) {
 }
 
 function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { type: SalesDocType; id?: number; initial: Record<string, unknown>; title?: string; locked?: boolean; inline?: boolean; onCancel?: () => void }) {
-  const [dirty, setDirty] = useState(false);
   const cfg = SALES_DOCS[type];
   const { divisions, division } = useSession();
   const navigate = useNavigate();
@@ -480,6 +479,10 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
   const [discount, setDiscount] = useState(() => (initial.discountAmount ? formatMoney(Number(initial.discountAmount)) : ""));
   const [vat, setVat] = useState(() => pctText(initial.vatBp));
   const [retention, setRetention] = useState(() => pctText(initial.retentionBp));
+  // Inline: Save shows once anything differs from how the draft opened (a saved draft reopens with a new key).
+  const current = JSON.stringify([values, lines, discount, vat, retention]);
+  const [opened] = useState(current);
+  const dirty = current !== opened;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [newProject, setNewProject] = useState(false);
@@ -567,8 +570,7 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
       if (id) {
         await api(`/docs/${type}/${id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["doc", type] });
-        if (inline) setDirty(false);
-        else navigate(`${cfg.path}/${id}`);
+        if (!inline) navigate(`${cfg.path}/${id}`);
       } else {
         const r = await api<{ id: number }>(`/docs/${type}`, { method: "POST", json: { ...json, links } });
         navigate(`${cfg.path}/${r.id}`);
@@ -587,16 +589,7 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
 
   const projectLabel = (p: ProjectOption) => `${p.code} - ${p.description}`;
   return (
-    <div
-      className={inline ? "space-y-3" : "mx-auto max-w-6xl space-y-3 pb-20"}
-      // Any typing, choice or line button marks the draft changed, so Save shows (inline only).
-      onInputCapture={() => setDirty(true)}
-      onChangeCapture={() => setDirty(true)}
-      onClickCapture={(e) => {
-        const b = (e.target as HTMLElement).closest("button");
-        if (b && !b.closest("[data-savebar]")) setDirty(true);
-      }}
-    >
+    <div className={inline ? "space-y-3" : "mx-auto max-w-6xl space-y-3 pb-20"}>
       <Card>
         <CardHeader icon={DOC_ICONS[type]} title={title ?? `New ${cfg.label.toLowerCase()}`} />
         {typeof initial.sourceLabel === "string" && <p className="px-4 pb-2 text-sm text-muted">From {initial.sourceLabel}.</p>}
@@ -606,6 +599,8 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
             values={values}
             onChange={change}
             idPrefix="doc"
+            // Short fields three per row, so more of the document fits on one screen (Dad #1019).
+            gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
             refOptions={{
               divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
               contactId: contacts.data ?? [],
@@ -733,7 +728,7 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
       )}
 
       {(!inline || dirty || error) && (
-        <div data-savebar className="sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card/95 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-[var(--radius-card)] sm:border">
+        <div className="sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card/95 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-[var(--radius-card)] sm:border">
           <div className="me-auto min-w-0 flex-1">
             <ErrorBox message={error} />
           </div>
