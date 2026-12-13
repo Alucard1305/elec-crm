@@ -40,7 +40,7 @@ core.get("/home/summary", async (c) => {
        FROM projects GROUP BY division_id`,
     ),
     db.prepare(
-      `SELECT b.id, b.division_id AS divisionId, d.name AS divisionName, b.kind, b.bank_name AS bankName, b.account_name AS accountName,
+      `SELECT b.id, b.division_id AS divisionId, d.name AS divisionName, b.kind, b.bank_name AS bankName, b.short_name AS shortName, b.account_name AS accountName,
               b.currency, b.opening_balance + COALESCE((SELECT SUM(t.amount) FROM bank_transactions t WHERE t.bank_account_id = b.id AND t.status = 'posted'), 0) AS balance,
               COALESCE((SELECT rate_micros FROM exchange_rates r WHERE r.currency = b.currency ORDER BY effective_date DESC LIMIT 1), 1000000) AS rateMicros
        FROM bank_accounts b JOIN divisions d ON d.id = b.division_id

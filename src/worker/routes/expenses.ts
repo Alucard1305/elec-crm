@@ -131,7 +131,7 @@ expenses.get("/expenses", async (c) => {
     LEFT JOIN bank_accounts b ON b.id = e.bank_account_id ${w.sql}`;
   const res = await pagedList(c.env.DB, {
     select: `e.id, e.number, e.status, e.expense_date AS expenseDate, e.category, e.description, e.requested_by AS requestedBy, e.expense_type AS expenseType, e.location, e.amount, e.currency, e.method, e.cheque_status AS chequeStatus,
-             e.project_id AS projectId, pr.code AS projectCode, pr.description AS projectName, s.name AS supplierName, d.name AS divisionName, b.bank_name AS bankName`,
+             e.project_id AS projectId, pr.code AS projectCode, pr.description AS projectName, s.name AS supplierName, d.name AS divisionName, COALESCE(b.short_name, b.bank_name) AS bankName`,
     from,
     params: w.params,
     orderBy: order,
@@ -183,7 +183,7 @@ expenses.get("/expenses/:id{[0-9]+}", async (c) => {
     db
       .prepare(
         `SELECT e.*, ${privateExpr("s", "pr")} AS is_private, pr.code AS project_code, pr.description AS project_name, d.name AS division_name, s.name AS supplier_name, s.code AS supplier_code,
-                b.bank_name, b.account_name, b.kind AS account_kind, o.number AS supplier_po_number, uu.code AS uc_unit_code, us.name AS submitted_by_name, ua.name AS approved_by_name
+                b.bank_name, b.short_name, b.account_name, b.kind AS account_kind, o.number AS supplier_po_number, uu.code AS uc_unit_code, us.name AS submitted_by_name, ua.name AS approved_by_name
          FROM expenses e JOIN projects pr ON pr.id = e.project_id JOIN divisions d ON d.id = e.division_id LEFT JOIN suppliers s ON s.id = e.supplier_id
          LEFT JOIN bank_accounts b ON b.id = e.bank_account_id LEFT JOIN supplier_purchase_orders o ON o.id = e.supplier_po_id
          LEFT JOIN uc_units uu ON uu.id = e.uc_unit_id LEFT JOIN users us ON us.id = e.submitted_by LEFT JOIN users ua ON ua.id = e.approved_by WHERE e.id = ?1`,

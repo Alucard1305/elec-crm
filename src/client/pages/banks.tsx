@@ -20,6 +20,7 @@ interface BankAccount {
   divisionName: string;
   kind: "bank" | "cash";
   bankName: string;
+  shortName: string | null;
   accountName: string;
   accountNumber: string | null;
   iban: string | null;
@@ -114,7 +115,7 @@ export function BanksPage() {
                 <div className="flex items-start gap-3">
                   <span className="grid size-9 shrink-0 place-items-center rounded bg-[var(--div-primary)] text-[var(--div-on-primary)] [&_svg]:size-4">{b.kind === "cash" ? <Banknote /> : <Landmark />}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{b.bankName}</p>
+                    <p className="truncate font-semibold">{b.shortName ? `${b.shortName} · ${b.bankName}` : b.bankName}</p>
                     <p className="truncate text-xs text-muted">
                       {b.accountName}
                       {b.accountNumber ? ` · ${b.accountNumber}` : ""} · {b.divisionName}
@@ -147,6 +148,7 @@ function AccountForm({ account, onClose }: { account: BankAccount | null; onClos
     divisionId: String(account?.divisionId ?? division?.id ?? divisions[0]?.id ?? ""),
     kind: account?.kind ?? "bank",
     bankName: account?.bankName ?? "",
+    shortName: account?.shortName ?? "",
     accountName: account?.accountName ?? "",
     accountNumber: account?.accountNumber ?? "",
     iban: account?.iban ?? "",
@@ -166,7 +168,7 @@ function AccountForm({ account, onClose }: { account: BankAccount | null; onClos
     setBusy(true);
     setError(null);
     try {
-      const json = { ...f, divisionId: Number(f.divisionId), openingBalance: opening, accountNumber: f.accountNumber || null, iban: f.iban || null, swift: f.swift || null, openingDate: f.openingDate || null };
+      const json = { ...f, divisionId: Number(f.divisionId), openingBalance: opening, accountNumber: f.accountNumber || null, iban: f.iban || null, swift: f.swift || null, shortName: f.shortName || null, openingDate: f.openingDate || null };
       await api(account ? `/banks/${account.id}` : "/banks", { method: account ? "PUT" : "POST", json });
       await qc.invalidateQueries({ queryKey: ["banks"] });
       await qc.invalidateQueries({ queryKey: ["bank"] });
@@ -211,6 +213,11 @@ function AccountForm({ account, onClose }: { account: BankAccount | null; onClos
           <Field label={f.kind === "cash" ? "Name" : "Bank"} htmlFor="b-bank" required>
             <Input id="b-bank" value={f.bankName} onChange={set("bankName")} placeholder={f.kind === "cash" ? "Petty cash" : "QNB"} data-testid="bank-name" />
           </Field>
+          {f.kind === "bank" && (
+            <Field label="Short name" htmlFor="b-short" hint="Shown in Paid by and on the home page, e.g. CBQ or QNB.">
+              <Input id="b-short" value={f.shortName} onChange={set("shortName")} maxLength={12} placeholder="CBQ" data-testid="bank-short-name" />
+            </Field>
+          )}
           <Field label="Account name" htmlFor="b-accname" required>
             <Input id="b-accname" value={f.accountName} onChange={set("accountName")} data-testid="bank-account-name" />
           </Field>

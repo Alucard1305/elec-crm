@@ -703,6 +703,8 @@ export const bankAccounts = sqliteTable(
     /** bank | cash */
     kind: text("kind").notNull().default("bank"),
     bankName: text("bank_name").notNull(),
+    /** e.g. CBQ, QNB (Dad #996). */
+    shortName: text("short_name"),
     accountName: text("account_name").notNull(),
     accountNumber: text("account_number"),
     iban: text("iban"),

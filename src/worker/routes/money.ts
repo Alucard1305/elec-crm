@@ -23,7 +23,7 @@ const BALANCE = `b.opening_balance + COALESCE((SELECT SUM(t.amount) FROM bank_tr
 money.get("/banks", async (c) => {
   const divisionId = Number(c.req.query("divisionId")) || null;
   const { results } = await c.env.DB.prepare(
-    `SELECT b.id, b.division_id AS divisionId, d.name AS divisionName, b.kind, b.bank_name AS bankName, b.account_name AS accountName,
+    `SELECT b.id, b.division_id AS divisionId, d.name AS divisionName, b.kind, b.bank_name AS bankName, b.short_name AS shortName, b.account_name AS accountName,
             b.account_number AS accountNumber, b.iban, b.swift, b.currency, b.opening_balance AS openingBalance, b.opening_date AS openingDate,
             b.show_on_documents AS showOnDocuments, b.status, ${BALANCE} AS balance, ${FX("b.currency")} AS rateMicros,
             (SELECT COUNT(*) FROM payments_received p WHERE p.bank_account_id = b.id AND p.status = 'approved' AND p.cheque_status = 'pending') AS pendingCheques,
@@ -42,6 +42,7 @@ const bankSchema = z.object({
   divisionId: z.number().int().positive(),
   kind: z.enum(["bank", "cash"]),
   bankName: z.string().trim().min(1, "Enter the bank name").max(120),
+  shortName: z.string().trim().max(12).nullable().optional(),
   accountName: z.string().trim().min(1, "Enter the account name").max(120),
   accountNumber: z.string().trim().max(60).nullable().optional(),
   iban: z.string().trim().max(40).nullable().optional(),
@@ -62,10 +63,10 @@ money.post("/banks", async (c) => {
   const db = c.env.DB;
   const row = await db
     .prepare(
-      `INSERT INTO bank_accounts (division_id, kind, bank_name, account_name, account_number, iban, swift, currency, opening_balance, opening_date, show_on_documents, status, created_by, updated_by)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13) RETURNING id`,
+      `INSERT INTO bank_accounts (division_id, kind, bank_name, account_name, account_number, iban, swift, currency, opening_balance, opening_date, show_on_documents, status, created_by, updated_by, short_name)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14) RETURNING id`,
     )
-    .bind(v.divisionId, v.kind, v.bankName, v.accountName, v.accountNumber ?? null, v.iban ?? null, v.swift ?? null, v.currency, v.openingBalance, v.openingDate ?? null, v.showOnDocuments ? 1 : 0, v.status, user.id)
+    .bind(v.divisionId, v.kind, v.bankName, v.accountName, v.accountNumber ?? null, v.iban ?? null, v.swift ?? null, v.currency, v.openingBalance, v.openingDate ?? null, v.showOnDocuments ? 1 : 0, v.status, user.id, v.shortName || null)
     .first<{ id: number }>();
   await auditStatement(db, { userId: user.id, divisionId: v.divisionId, entityType: "bank_account", entityId: row!.id, action: "create", summary: `Created account ${v.bankName} · ${v.accountName}` }).run();
   return c.json({ id: row!.id }, 201);
@@ -86,9 +87,9 @@ money.put("/banks/:id{[0-9]+}", async (c) => {
     db
       .prepare(
         `UPDATE bank_accounts SET division_id = ?1, kind = ?2, bank_name = ?3, account_name = ?4, account_number = ?5, iban = ?6, swift = ?7, currency = ?8,
-           opening_balance = ?9, opening_date = ?10, show_on_documents = ?11, status = ?12, updated_at = ?13, updated_by = ?14 WHERE id = ?15`,
+           opening_balance = ?9, opening_date = ?10, show_on_documents = ?11, status = ?12, updated_at = ?13, updated_by = ?14, short_name = ?16 WHERE id = ?15`,
       )
-      .bind(v.divisionId, v.kind, v.bankName, v.accountName, v.accountNumber ?? null, v.iban ?? null, v.swift ?? null, v.currency, v.openingBalance, v.openingDate ?? null, v.showOnDocuments ? 1 : 0, v.status, Date.now(), user.id, id),
+      .bind(v.divisionId, v.kind, v.bankName, v.accountName, v.accountNumber ?? null, v.iban ?? null, v.swift ?? null, v.currency, v.openingBalance, v.openingDate ?? null, v.showOnDocuments ? 1 : 0, v.status, Date.now(), user.id, id, v.shortName || null),
     auditStatement(db, { userId: user.id, divisionId: v.divisionId, entityType: "bank_account", entityId: id, action: "update", summary: `Edited account ${v.bankName} · ${v.accountName}` }),
   ]);
   return c.json({ ok: true });
@@ -100,7 +101,7 @@ money.get("/banks/:id{[0-9]+}", async (c) => {
   const [acc, txns, cheques] = await db.batch([
     db
       .prepare(
-        `SELECT b.id, b.division_id AS divisionId, d.name AS divisionName, b.kind, b.bank_name AS bankName, b.account_name AS accountName, b.account_number AS accountNumber,
+        `SELECT b.id, b.division_id AS divisionId, d.name AS divisionName, b.kind, b.bank_name AS bankName, b.short_name AS shortName, b.account_name AS accountName, b.account_number AS accountNumber,
                 b.iban, b.swift, b.currency, b.opening_balance AS openingBalance, b.opening_date AS openingDate, b.show_on_documents AS showOnDocuments, b.status, ${BALANCE} AS balance
          FROM bank_accounts b JOIN divisions d ON d.id = b.division_id WHERE b.id = ?1`,
       )
@@ -355,7 +356,7 @@ money.get("/payments", async (c) => {
   const from = `FROM payments_received p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id JOIN bank_accounts b ON b.id = p.bank_account_id ${w.sql}`;
   const res = await pagedList(c.env.DB, {
     select: `p.id, p.number, p.status, p.payment_date AS paymentDate, p.method, p.cheque_number AS chequeNumber, p.cheque_date AS chequeDate, p.cheque_status AS chequeStatus,
-             p.amount, p.currency, p.reference, p.client_id AS clientId, c.code AS clientCode, c.name AS clientName, d.name AS divisionName, b.bank_name AS bankName,
+             p.amount, p.currency, p.reference, p.client_id AS clientId, c.code AS clientCode, c.name AS clientName, d.name AS divisionName, COALESCE(b.short_name, b.bank_name) AS bankName,
              (SELECT COALESCE(SUM(amount), 0) FROM payment_allocations WHERE payment_id = p.id) AS allocated`,
     from,
     params: w.params,

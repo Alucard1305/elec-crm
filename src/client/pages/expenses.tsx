@@ -413,7 +413,7 @@ export function ExpenseRecordPage() {
               { label: "Receipt to auditors", value: e.receipt_to_auditors ? "Yes" : "No" },
               { label: "Supplier", value: e.supplier_id ? <Link to={`/suppliers/${String(e.supplier_id)}`} className="text-info hover:underline">{String(e.supplier_name)}</Link> : null },
               { label: "Supplier PO", value: e.supplier_po_id ? <Link to={`/supplier-pos/${String(e.supplier_po_id)}`} className="text-info hover:underline">{String(e.supplier_po_number ?? `Draft #${String(e.supplier_po_id)}`)}</Link> : null },
-              { label: "Paid by", value: `${methodLabel(e.method)} · ${String(e.bank_name ?? "")} ${String(e.account_name ?? "")}`.trim() },
+              { label: "Paid by", value: e.short_name ? `${methodLabel(e.method)} · ${String(e.short_name)}` : `${methodLabel(e.method)} · ${String(e.bank_name ?? "")} ${String(e.account_name ?? "")}`.trim() },
               ...(e.method === "cheque"
                 ? [
                     { label: "Cheque", value: `${String(e.cheque_number)} of ${formatAppDate(String(e.cheque_date))}` },
