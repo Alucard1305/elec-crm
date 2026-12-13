@@ -20,6 +20,7 @@ import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 import { EntityFormDialog, ErrorBox } from "@/components/record/entity-form";
 import { AttachmentsCard } from "@/components/record/attachments";
+import { loadChunk } from "@/lib/chunk";
 
 /** "1250" (hours × 100) → "12.5" */
 const hours = (centi: number | null | undefined) => (centi ? String(centi / 100) : "0");
@@ -667,7 +668,7 @@ interface RunDetail {
 
 /** Bank-transfer Excel file: one row per employee with IBAN and net pay. */
 async function downloadBankFile(d: RunDetail) {
-  const { default: writeXlsxFile } = await import("write-excel-file");
+  const { default: writeXlsxFile } = await loadChunk(() => import("write-excel-file"));
   const ref = `SALARY ${monthLabel(d.run.month).toUpperCase()}`;
   const bold = { fontWeight: "bold" as const };
   const rows = [

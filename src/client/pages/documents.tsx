@@ -82,6 +82,7 @@ import {
   type ApiLine,
   type EditLine,
 } from "@/components/doc/line-grid";
+import { loadChunk } from "@/lib/chunk";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { ProjectFormDialog } from "./projects";
 
@@ -1272,7 +1273,7 @@ export function EmailDialog({ type, docId, onClose, onSent }: { type: SalesDocTy
     setError(null);
     try {
       // The PDF goes with the email as a file (Dad #594): attached when sent from here, downloaded for the email app.
-      const pdf = type === "letter" ? await (await import("@/pdf/letter")).openLetterPdf(docId) : await (await import("@/pdf/open")).openDocumentPdf(type, docId);
+      const pdf = type === "letter" ? await (await loadChunk(() => import("@/pdf/letter"))).openLetterPdf(docId) : await (await loadChunk(() => import("@/pdf/open"))).openDocumentPdf(type, docId);
       const attachment = draft?.canSend ? { fileName: pdf.fileName, base64: await blobBase64(await (await fetch(pdf.url)).blob()) } : undefined;
       const r = await api<{ status: string; url: string; mailto: string | null }>(`/docs/${type}/${docId}/email`, {
         method: "POST",
@@ -1477,7 +1478,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
     setPdfBusy(true);
     setError(null);
     try {
-      const { openDocumentPdf } = await import("@/pdf/open");
+      const { openDocumentPdf } = await loadChunk(() => import("@/pdf/open"));
       setPdfView(await openDocumentPdf(type, d.id));
     } catch (e) {
       setError((e as Error).message || "The PDF could not be made.");

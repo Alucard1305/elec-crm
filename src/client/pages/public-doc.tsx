@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Division } from "@shared/types";
 import type { SalesDocType } from "@shared/documents";
 import type { DocPayload } from "@/pdf/open";
+import { loadChunk } from "@/lib/chunk";
 
 /** What a client sees when opening a secure document link (no login). */
 export function PublicDocPage({ token }: { token: string }) {
@@ -15,12 +16,12 @@ export function PublicDocPage({ token }: { token: string }) {
         if (!res.ok) throw new Error(body?.error ?? "This link is not valid.");
         const payload = body as DocPayload & { type: SalesDocType | "letter"; division: Division };
         if (payload.type === "letter") {
-          const { renderLetter, letterFileName } = await import("@/pdf/letter");
+          const { renderLetter, letterFileName } = await loadChunk(() => import("@/pdf/letter"));
           url = URL.createObjectURL(await renderLetter(payload.doc, payload.division));
           setState({ url, fileName: letterFileName(payload.doc), division: payload.division });
           return;
         }
-        const { renderPdf, pdfFileName } = await import("@/pdf/open");
+        const { renderPdf, pdfFileName } = await loadChunk(() => import("@/pdf/open"));
         const blob = await renderPdf(payload.type, payload, payload.division);
         url = URL.createObjectURL(blob);
         setState({ url, fileName: pdfFileName(payload.type, payload.doc), division: payload.division });

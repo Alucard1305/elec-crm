@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { EmptyState } from "@/components/ui/states";
 import { ErrorBox } from "@/components/record/entity-form";
+import { loadChunk } from "@/lib/chunk";
 
 type Cell = string | number | boolean | Date | null;
 interface Sheet {
@@ -26,7 +27,7 @@ const LIST_PATH: Record<ImportTarget, string> = { clients: "/clients", contacts:
 async function readFile(file: File): Promise<Cell[][]> {
   const name = file.name.toLowerCase();
   if (name.endsWith(".xlsx")) {
-    const { readSheet } = await import("read-excel-file/browser");
+    const { readSheet } = await loadChunk(() => import("read-excel-file/browser"));
     return (await readSheet(file)) as Cell[][];
   }
   if (name.endsWith(".xls") || name.endsWith(".fmp12")) {
@@ -40,7 +41,7 @@ async function readFile(file: File): Promise<Cell[][]> {
     // FileMaker on Mac exports "Macintosh" text by default.
     text = new TextDecoder("macintosh").decode(buf);
   }
-  const Papa = (await import("papaparse")).default;
+  const Papa = (await loadChunk(() => import("papaparse"))).default;
   const res = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: "greedy", delimiter: name.endsWith(".tab") ? "\t" : "" });
   return res.data;
 }

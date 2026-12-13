@@ -17,6 +17,7 @@ import { Field, FormGrid, Input, Select, Textarea } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState, Spinner } from "@/components/ui/states";
 import { ErrorBox } from "@/components/record/entity-form";
+import { loadChunk } from "@/lib/chunk";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Saving failed. Try again.");
 
@@ -584,7 +585,7 @@ async function exportEverything(onProgress: (msg: string) => void) {
     "Passwords, login sessions and secure-link codes are not included.",
     `Exported ${new Date().toLocaleString("en-GB")}.`,
   ].map((value) => [{ value }]);
-  const { default: writeXlsxFile } = await import("write-excel-file");
+  const { default: writeXlsxFile } = await loadChunk(() => import("write-excel-file"));
   await writeXlsxFile([readMe, ...sheets] as never, { sheets: ["Read me", ...tables.map((t) => t.slice(0, 31))], fileName: `CRM-export-${new Date().toISOString().slice(0, 10)}.xlsx` });
 }
 

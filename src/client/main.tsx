@@ -3,15 +3,11 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
 import "./styles.css";
+import { reloadForNewVersion } from "./lib/chunk";
 
-// A tab opened before a deploy asks for code files that no longer exist (the PDF maker, the Excel reader):
-// reload once to get the new ones. The timestamp stops a reload loop if the file is really missing.
+// Vite's own signal for a missing code file after a deploy (see lib/chunk.ts).
 window.addEventListener("vite:preloadError", (e) => {
-  const last = Number(sessionStorage.getItem("chunkReload") ?? 0);
-  if (Date.now() - last < 60_000) return;
-  e.preventDefault();
-  sessionStorage.setItem("chunkReload", String(Date.now()));
-  window.location.reload();
+  if (reloadForNewVersion()) e.preventDefault();
 });
 
 const queryClient = new QueryClient({

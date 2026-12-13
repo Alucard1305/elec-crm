@@ -22,6 +22,7 @@ import { ErrorBox, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { EmailDialog, PdfPreview } from "./documents";
+import { loadChunk } from "@/lib/chunk";
 
 interface LetterListRow {
   id: number;
@@ -461,7 +462,7 @@ export function LetterRecordPage() {
   const showPdf = async () => {
     setError(null);
     try {
-      const { openLetterPdf } = await import("@/pdf/letter");
+      const { openLetterPdf } = await loadChunk(() => import("@/pdf/letter"));
       setPdfView(await openLetterPdf(l.id));
     } catch (e) {
       setError((e as Error).message);
