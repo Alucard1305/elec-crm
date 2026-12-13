@@ -144,7 +144,7 @@ export const PROJECT_FIELDS: FieldDef[] = [
   { key: "amount", col: "amount", label: "Amount", kind: "money", aliases: ["amount", "project amount", "contract value", "project value", "importo"] },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
   { key: "contactId", col: "contact_id", label: "Client contact", kind: "ref", ref: "contact" },
-  { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
+  { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
   {
     key: "trackerDivision", col: "tracker_division", label: "Tracker division", kind: "select",

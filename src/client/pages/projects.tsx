@@ -284,7 +284,8 @@ export function ProjectFormDialog({
         if (key === "ucLandlord" || key === "ucGroundRent") return slug !== "urban-capital"; // Dad #840
         return false;
       }}
-      hints={project ? { clientId: "The client cannot change: the project code starts with the client code." } : { description: "The project code is given automatically: client code - next number (e.g. 10357-4)." }}
+      // No notes under Client and Project name on an existing project (Dad #1055).
+      hints={project ? {} : { description: "The project code is given automatically: client code - next number (e.g. 10357-4)." }}
       refOptions={{
         divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
         contactId: contacts.data ?? [],
