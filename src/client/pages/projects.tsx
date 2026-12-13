@@ -276,8 +276,7 @@ export function ProjectFormDialog({
       initial={initial}
       idPrefix="project"
       // Three fields per row on wide screens, so the whole project fits without scrolling (Dad #973).
-      // Client (1st) spans two rows, Client contact (4th) goes in column 3 under Type (Dad #1043).
-      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3 lg:[&>:nth-child(1)]:row-span-2 lg:[&>:nth-child(4)]:col-start-3"
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
       submitLabel={project ? undefined : "Create project"}
       hide={(key, v) => {
         const slug = divisions.find((d) => String(d.id) === v.divisionId)?.slug;

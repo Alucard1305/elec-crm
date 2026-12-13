@@ -140,12 +140,12 @@ export const PROJECT_FIELDS: FieldDef[] = [
   { key: "divisionId", col: "division_id", label: "Division", kind: "ref", ref: "division", required: true, aliases: ["division", "company", "divisione"] },
   // Client, Division and Type share the first row of the three-column form (Dad #1019).
   { key: "type", col: "type", label: "Type", kind: "select", options: PROJECT_TYPES, default: "supply", aliases: ["project type", "tipo"] },
-  // Dad #1043: under Type, in the space beside the Client hint (projects.tsx places it in column 3).
+  // Second row: Amount under Client, Currency under Division (Dad #1057), Client contact under Type (Dad #1043).
+  { key: "amount", col: "amount", label: "Amount", kind: "money", aliases: ["amount", "project amount", "contract value", "project value", "importo"] },
+  { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
   { key: "contactId", col: "contact_id", label: "Client contact", kind: "ref", ref: "contact" },
   { key: "description", col: "description", label: "Project name", kind: "text", required: true, max: 200, wide: true, hint: "e.g. AMC VENDOME 2026", aliases: ["description", "project", "project name", "name", "title", "object", "descrizione", "oggetto"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
-  { key: "amount", col: "amount", label: "Amount", kind: "money", aliases: ["amount", "project amount", "contract value", "project value", "importo"] },
-  { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
   {
     key: "trackerDivision", col: "tracker_division", label: "Tracker division", kind: "select",
     options: [{ value: "", label: "—" }, ...TRACKER_DIVISIONS.map((d) => ({ value: d, label: d }))],
