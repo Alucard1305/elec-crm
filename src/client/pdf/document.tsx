@@ -312,7 +312,7 @@ function Bottom({ d }: { d: PdfData }) {
               ))}
             </View>
           )}
-          {d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30 }} /> : null}
+          {d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30, ...(d.kind === "invoice" && { marginTop: 14, marginBottom: -16 }) }} /> : null}
         </View>
       </View>
       {d.signatureBoxes ? (
