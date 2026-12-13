@@ -294,9 +294,10 @@ export function ProjectFormDialog({
         // The generated code sits in front of the name, read-only: one "Project name" (Dad #971, #975, #979).
         ...(project && {
           description: (value: string, set: (v: string) => void) => (
-            <div className="flex items-center gap-2">
-              <span className="whitespace-nowrap font-medium" data-testid="project-code">{`${project.code} -`}</span>
-              <Input id="project-description" value={value} onChange={(e) => set(e.target.value)} data-testid="project-description" />
+            // One box: the code is a fixed prefix inside the field, the name is typed after it (Dad #1053).
+            <div className="flex h-8 items-center rounded border border-line bg-white ps-2.5 focus-within:border-info focus-within:ring-1 focus-within:ring-info">
+              <span className="whitespace-nowrap text-sm font-medium text-ink" data-testid="project-code">{`${project.code} -`}</span>
+              <Input id="project-description" className="border-0 ps-1.5 focus:ring-0" value={value} onChange={(e) => set(e.target.value)} data-testid="project-description" />
             </div>
           ),
         }),
