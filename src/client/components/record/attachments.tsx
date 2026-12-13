@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Image as ImageIcon, Paperclip, Upload, X } from "lucide-react";
+import { FileText, Paperclip, Upload, X } from "lucide-react";
 import { formatAppDate } from "@shared/format";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -96,7 +96,14 @@ export function AttachmentsCard({ entityType, entityId, title = "Files" }: { ent
         }
         renderItem={(r) => (
           <span className="flex items-center gap-2">
-            <span className="text-muted [&_svg]:size-4">{r.contentType?.startsWith("image/") ? <ImageIcon /> : <FileText />}</span>
+            {/* Photos show as a thumbnail, not only a file name (Dad #1079). */}
+            {r.contentType?.startsWith("image/") ? (
+              <a href={`/api/attachments/${r.id}/file`} target="_blank" rel="noreferrer" className="shrink-0">
+                <img src={`/api/attachments/${r.id}/file`} alt={r.fileName} loading="lazy" className="size-16 rounded border border-line object-cover" />
+              </a>
+            ) : (
+              <span className="text-muted [&_svg]:size-4"><FileText /></span>
+            )}
             <a href={`/api/attachments/${r.id}/file`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 hover:underline">
               <span className="block truncate text-info">{r.fileName}</span>
               <span className="block truncate text-xs text-muted">
