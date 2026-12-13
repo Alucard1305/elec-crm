@@ -419,24 +419,23 @@ function Footer({ d }: { d: PdfData }) {
 
 /** Activity line, legal name band and certification logo, on every page (also used by letters). */
 export function DivisionFooter({ div }: { div: PdfDivision }) {
-  const contact = [
-    [div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "),
-    div.poBox && `PO Box ${div.poBox}`,
-    div.phone && `T. ${div.phone}`,
-    div.email,
-    div.crNumber && `CR ${div.crNumber}`,
-  ]
-    .filter(Boolean)
-    .join(" - ");
+  const place = [[div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "), div.poBox && `PO Box ${div.poBox}`];
+  const reach = [div.phone && `T. ${div.phone}`, div.email, div.crNumber && `CR ${div.crNumber}`];
+  const join = (parts: unknown[]) => parts.filter(Boolean).join(" - ");
   if (div.slug === "carlen") return <CarlenFooter div={div} />;
+  // EQ Technical: name and address 2 pt bigger on every document, so the address takes two lines (Dad #1063, #1067).
+  const big = div.slug === "eq-technical" ? 2 : 0;
+  const lines = big ? [join(place), join(reach)] : [join([...place, ...reach])];
   return (
     <View style={s.footer} fixed>
       {/* The activity line above the band was removed (#613); the page number sits there instead. */}
       <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 3, paddingRight: div.certUrl ? 68 : 0 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
       <View style={[s.row, { alignItems: "center" }]}>
         <View style={{ flex: 1, backgroundColor: div.accentColor, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
-          <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5, color: readable(div.accentColor) }}>{div.legalName.toUpperCase()}</Text>
-          <Text style={{ textAlign: "center", fontSize: 7, color: readable(div.accentColor) }}>{contact}</Text>
+          <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5 + big, color: readable(div.accentColor) }}>{div.legalName.toUpperCase()}</Text>
+          {lines.map((l) => (
+            <Text key={l} style={{ textAlign: "center", fontSize: 7 + big, color: readable(div.accentColor) }}>{l}</Text>
+          ))}
         </View>
         {div.certUrl ? <Image src={div.certUrl} style={{ width: 62, marginLeft: 6 }} /> : null}
       </View>
