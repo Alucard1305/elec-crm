@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays } from "lucide-react";
-import { formatMoney, parseMoney, todayInQatar } from "@shared/format";
+import { formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/form";
@@ -21,7 +21,8 @@ interface CalendarRow {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** One free cell: saved when the user leaves it, only if it changed. Month 0 is the Division column. */
+/** One free cell: saved when the user leaves it, only if it changed. Month 0 is the Division column.
+ * Dad #1112: month amounts show as "15,000.00"; text that is not an amount stays as typed. */
 function Cell({ row, year, month, value, onError }: { row: CalendarRow; year: number; month: number; value: string; onError: (m: string | null) => void }) {
   const [saved, setSaved] = useState(value);
   const qc = useQueryClient();
@@ -38,12 +39,15 @@ function Cell({ row, year, month, value, onError }: { row: CalendarRow; year: nu
   };
   return (
     <input
-      defaultValue={value}
+      defaultValue={month ? tidyMoney(value) : value}
       disabled={!row.canEdit}
       maxLength={200}
       aria-label={`${row.code} ${month ? MONTHS[month - 1] : "Division"}`}
       className="h-8 w-full min-w-24 border-0 bg-transparent px-1.5 text-sm focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
-      onBlur={(e) => void save(e.target.value)}
+      onBlur={(e) => {
+        if (month) e.target.value = tidyMoney(e.target.value);
+        void save(e.target.value);
+      }}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       data-testid={`cal-${row.id}-${month}`}
     />
