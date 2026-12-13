@@ -46,7 +46,9 @@ projects.get("/", async (c) => {
   }
   if (p.status) w.add((n) => `p.status = ${n(p.status)}`);
   if (p.open) w.raw("p.status IN ('open','in_progress','on_hold')");
-  if (p.type) w.add((n) => `p.type = ${n(p.type)}`);
+  // AMC projects are often typed Supply; "AMC" in the name counts too (Dad #1021).
+  if (p.type === "amc") w.raw("(p.type = 'amc' OR p.description LIKE '%AMC%')");
+  else if (p.type) w.add((n) => `p.type = ${n(p.type)}`);
   if (p.divisionId) w.add((n) => `p.division_id = ${n(p.divisionId)}`);
   if (p.clientId) w.add((n) => `p.client_id = ${n(p.clientId)}`);
   w.raw(notPrivate(user, "c"));

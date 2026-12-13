@@ -98,3 +98,31 @@ describe("project type for many projects at once (#951)", () => {
     expect(raw.prepare("SELECT type, status, description FROM projects WHERE id = 1").get()).toEqual({ type: "amc", status: "open", description: "AMC" });
   });
 });
+
+describe("AMC projects view (#1021)", () => {
+  it("lists projects typed AMC or with AMC in the name", async () => {
+    const { Hono } = await import("hono");
+    const { projects } = await import("../../src/worker/routes/projects");
+    const { createD1 } = await import("./sqlite-adapter");
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+      INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'eq-technical', 'EQ Technical', 'EQ Technical W.L.L.');
+      INSERT INTO clients (id, code, name) VALUES (1, '129', 'Dusit');
+      INSERT INTO projects (id, division_id, client_id, seq, code, description, type) VALUES
+        (1, 1, 1, 1, '129-1', 'AMC Dusit Hotel 2027', 'supply'),
+        (2, 1, 1, 2, '129-2', 'Safety Valve', 'supply'),
+        (3, 1, 1, 3, '129-3', 'Yearly contract', 'amc');
+    `);
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    const r = await app.request("/projects?type=amc", {}, { DB: d1 } as never);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as { rows: { code: string }[] };
+    expect(body.rows.map((x) => x.code).sort()).toEqual(["129-1", "129-3"]);
+  });
+});
