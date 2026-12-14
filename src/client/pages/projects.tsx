@@ -314,6 +314,7 @@ export function ProjectFormDialog({
     divisionId: preset?.divisionId ?? division?.id ?? null,
   };
   const label = project ? `${project.client_code} · ${project.client_name}` : preset?.clientLabel;
+  const [code, setCode] = useState(project ? String(project.code) : ""); // Dad #1199: typed freely; blank on a new project = next number
   return (
     <EntityFormDialog
       title={inline ? t("record.details") : project ? `Edit project ${project.code}` : "New project"}
@@ -332,17 +333,30 @@ export function ProjectFormDialog({
         return false;
       }}
       // No notes under Client and Project name on an existing project (Dad #1055).
-      hints={project ? {} : { description: "The project code is given automatically: client code - next number (e.g. 10357-4)." }}
+      hints={project ? {} : { description: "Type the project code, or leave it blank for the next number (e.g. 10357-4)." }}
       refOptions={{
         divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
         contactId: contacts.data ?? [],
       }}
       custom={{
-        // The generated code sits in front of the name, read-only: one "Project name" (Dad #971, #975, #979).
-        // One box: the code is a fixed prefix inside the field, the name is typed after it (Dad #1053). The wrapper shows focus, so the inner outline is off (Dad #1075). The input fits inside the frame, so it never paints over the border (Dad #1092).
+        // One "Project name" box: code, then the name (Dad #971, #1053). The wrapper shows focus, so the inner outlines are off (Dad #1075, #1092).
+        // Dad #1199: the code is no longer fixed; it is typed like the name. set(value) marks the form changed, so Save shows.
         description: (value: string, set: (v: string) => void) => (
-          <div className="flex h-8 items-center rounded border border-line bg-white ps-2.5 focus-within:border-info focus-within:ring-1 focus-within:ring-info">
-            {project && <span className="whitespace-nowrap text-sm font-medium text-ink" data-testid="project-code">{`${project.code} -`}</span>}
+          <div className="flex h-8 items-center rounded border border-line bg-white ps-1 focus-within:border-info focus-within:ring-1 focus-within:ring-info">
+            <Input
+              aria-label="Project code"
+              placeholder={project ? undefined : "auto"}
+              maxLength={30}
+              className="h-full shrink-0 border-0 bg-transparent px-1.5 font-medium focus:ring-0 focus-visible:outline-none!"
+              style={{ width: `${Math.max(code.length, 4) + 1}ch` }}
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value);
+                set(value);
+              }}
+              data-testid="project-code"
+            />
+            <span className="text-sm text-ink-2">-</span>
             <Input id="project-description" maxLength={200} className="h-full min-w-0 flex-1 border-0 bg-transparent ps-1.5 focus:ring-0 focus-visible:outline-none!" value={value} onChange={(e) => set(e.target.value)} data-testid="project-description" />
           </div>
         ),
@@ -360,7 +374,8 @@ export function ProjectFormDialog({
         ),
       }}
       onValuesChange={(v, key) => (key === "clientId" ? { ...v, contactId: "" } : undefined)}
-      onSubmit={async (json) => {
+      onSubmit={async (values) => {
+        const json = { ...values, code: code.trim() };
         if (project) {
           await api(`/projects/${project.id}`, { method: "PUT", json });
           await qc.invalidateQueries({ queryKey: ["project", String(project.id)] });

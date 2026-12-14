@@ -126,3 +126,44 @@ describe("AMC projects view (#1021)", () => {
     expect(body.rows.map((x) => x.code).sort()).toEqual(["129-1", "129-3"]);
   });
 });
+
+describe("project code typed by hand (#1199)", () => {
+  it("uses a typed code on create and edit, refuses a taken one, and a client code change leaves it alone", async () => {
+    const { Hono } = await import("hono");
+    const { projects } = await import("../../src/worker/routes/projects");
+    const { clients } = await import("../../src/worker/routes/clients");
+    const { createD1 } = await import("./sqlite-adapter");
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+      INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'eq-technical', 'EQ Technical', 'EQ Technical W.L.L.');
+      INSERT INTO clients (id, code, name) VALUES (1, '200', 'Petro White');
+      INSERT INTO projects (id, division_id, client_id, seq, code, description) VALUES (1, 1, 1, 1, '200-1', 'Boiler Services');
+    `);
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    app.route("/clients", clients as never);
+    const call = async (method: string, path: string, json: unknown) => {
+      const res = await app.request(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(json) }, { DB: d1 } as never);
+      return { status: res.status, body: (await res.json()) as { code?: string; error?: string } };
+    };
+    const project = (description: string, code?: string) => ({ clientId: 1, divisionId: 1, description, type: "supply", status: "open", currency: "QAR", code });
+    const codes = () => (raw.prepare("SELECT code FROM projects ORDER BY id").all() as { code: string }[]).map((r) => r.code);
+
+    expect((await call("POST", "/projects", project("Auto"))).body.code).toBe("200-2");
+    expect((await call("POST", "/projects", project("Typed", "200-15"))).body.code).toBe("200-15");
+    expect((await call("POST", "/projects", project("Taken", "200-1"))).status).toBe(409);
+    expect((await call("PUT", "/projects/2", project("Auto", "OLD-JOB-9"))).status).toBe(200);
+    expect((await call("PUT", "/projects/2", project("Auto", "200-15"))).status).toBe(409);
+    expect((await call("PUT", "/projects/2", project("Auto renamed"))).status).toBe(200); // no code sent: kept
+    expect(codes()).toEqual(["200-1", "OLD-JOB-9", "200-15"]);
+
+    // #1128 still renumbers codes that start with the client code; OLD-JOB-9 stays.
+    expect((await call("PUT", "/clients/1", { code: "300", name: "Petro White", type: "company", country: "Qatar", currency: "QAR", status: "active" })).status).toBe(200);
+    expect(codes()).toEqual(["300-1", "OLD-JOB-9", "300-15"]);
+  });
+});

@@ -184,13 +184,16 @@ clients.put("/:id{[0-9]+}", async (c) => {
     if (projects.length) {
       // Dad #1128: any client may change code (was prospects only, #704). Its projects are renumbered and re-sent to the
       // Workforce Tracker, which adds them under the new codes; hours already booked stay under the old codes there.
+      // Dad #1199: only the client-code part changes ("200-7" → "300-7"); a code typed by hand that does not start with it stays.
+      const newCode = "?1 || substr(p.code, length(?3) + 1)";
+      const ours = "substr(p.code, 1, length(?3) + 1) = ?3 || '-'";
       const clash = await db
-        .prepare("SELECT p2.code FROM projects p JOIN projects p2 ON p2.code = ?1 || '-' || p.seq AND p2.client_id <> p.client_id WHERE p.client_id = ?2 LIMIT 1")
-        .bind(data.code, id)
+        .prepare(`SELECT p2.code FROM projects p JOIN projects p2 ON p2.code = ${newCode} AND p2.client_id <> p.client_id WHERE p.client_id = ?2 AND ${ours} LIMIT 1`)
+        .bind(data.code, id, old.code)
         .first<{ code: string }>();
       if (clash) return c.json({ error: `Project code ${clash.code} is already used by another client.` }, 409);
       await db.batch([
-        db.prepare("UPDATE projects SET code = ?1 || '-' || seq, updated_at = ?2, updated_by = ?3 WHERE client_id = ?4").bind(data.code, Date.now(), user.id, id),
+        db.prepare(`UPDATE projects AS p SET code = ${newCode}, updated_at = ?4, updated_by = ?5 WHERE p.client_id = ?2 AND ${ours}`).bind(data.code, id, old.code, Date.now(), user.id),
         auditStatement(db, { userId: user.id, entityType: "client", entityId: id, action: "update", summary: `Projects renumbered ${old.code}-… to ${data.code}-…` }),
       ]);
       renamed = projects.map((p) => p.id);

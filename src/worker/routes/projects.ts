@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
-import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "../../shared/entities";
+import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS, type FieldDef } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
 import { auditStatement, canEditModule, canViewModule, columnsFor, notPrivate, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
 
@@ -10,6 +10,11 @@ import { auditStatement, canEditModule, canViewModule, columnsFor, notPrivate, f
 export const projects = new Hono<AppEnv>();
 
 const projectSchema = schemaFor(PROJECT_FIELDS);
+
+/** Dad #1199: the project code is typed freely, on a new project (blank = next number) and on an existing one. */
+const CODE_FIELD: FieldDef = { key: "code", col: "code", label: "Project code", kind: "text", max: 30 };
+const codeSchema = z.object({ code: z.string().trim().max(30, "The project code is at most 30 characters.").optional() });
+const TAKEN = (code: unknown) => `Project code ${String(code)} is already used.`;
 type Row = Record<string, string | number | boolean | null>;
 
 const SORTABLE: Record<string, string> = {
@@ -104,20 +109,21 @@ projects.get("/client-contacts/:clientId{[0-9]+}", async (c) => {
  * Inserts a project with the next sequence for its client in one statement, so two people creating
  * a project for the same client at once cannot get the same code (the unique index is the backstop).
  * `forceSeq` is used by the import when the old project code is known (e.g. "10357-4" → 4).
+ * `code` is a code typed by hand (Dad #1199); without it the code is "<client code>-<seq>".
  */
-export function insertProjectStatement(db: D1Database, data: Row, userId: number, forceSeq?: number) {
+export function insertProjectStatement(db: D1Database, data: Row, userId: number, forceSeq?: number, code?: string) {
   const fields = PROJECT_FIELDS.filter((f) => f.key !== "clientId");
   const { cols, values } = columnsFor(fields, data);
   const base = 3;
   const seqExpr = `CAST(COALESCE(?3, COALESCE((SELECT MAX(seq) FROM projects WHERE client_id = ?1), 0) + 1) AS INTEGER)`;
   const sql = `INSERT INTO projects (client_id, created_by, updated_by, seq, code, ${cols.join(", ")})
-    SELECT ?1, ?2, ?2, ${seqExpr}, cl.code || '-' || (${seqExpr}), ${cols.map((_, i) => `?${i + base + 1}`).join(", ")}
+    SELECT ?1, ?2, ?2, ${seqExpr}, COALESCE(?${base + values.length + 1}, cl.code || '-' || (${seqExpr})), ${cols.map((_, i) => `?${i + base + 1}`).join(", ")}
     FROM clients cl WHERE cl.id = ?1 RETURNING id, code`;
-  return db.prepare(sql).bind(data.clientId, userId, forceSeq ?? null, ...values);
+  return db.prepare(sql).bind(data.clientId, userId, forceSeq ?? null, ...values, code || null);
 }
 
-export function insertProject(db: D1Database, data: Row, userId: number, forceSeq?: number) {
-  return insertProjectStatement(db, data, userId, forceSeq).first<{ id: number; code: string }>();
+export function insertProject(db: D1Database, data: Row, userId: number, forceSeq?: number, code?: string) {
+  return insertProjectStatement(db, data, userId, forceSeq, code).first<{ id: number; code: string }>();
 }
 
 /** Dad #1071: a name typed with its project code in front ("516-1 - Panel") would show the code twice. */
@@ -130,8 +136,12 @@ export function stripProjectCode(clientCode: string, description: unknown) {
 
 projects.post("/", async (c) => {
   const user = c.get("user");
-  const parsed = projectSchema.safeParse(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  const parsed = projectSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const typed = codeSchema.safeParse(body);
+  if (!typed.success) return c.json({ error: firstIssue(typed.error) }, 400);
+  const code = typed.data.code || undefined;
   const data = parsed.data as Row;
   if (!canEditModule(user, "projects", Number(data.divisionId))) return c.json({ error: "You cannot add projects in this division." }, 403);
   const db = c.env.DB;
@@ -141,10 +151,11 @@ projects.post("/", async (c) => {
   if (data.contactId && !(await db.prepare("SELECT 1 AS x FROM contacts WHERE id = ?1 AND client_id = ?2").bind(data.contactId, data.clientId).first())) {
     return c.json({ error: "That contact belongs to another client." }, 400);
   }
+  if (code && (await db.prepare("SELECT 1 AS x FROM projects WHERE code = ?1").bind(code).first())) return c.json({ error: TAKEN(code) }, 409);
   let row: { id: number; code: string } | null = null;
   for (let attempt = 0; attempt < 3 && !row; attempt++) {
     try {
-      row = await insertProject(db, data, user.id);
+      row = await insertProject(db, data, user.id, undefined, code);
     } catch (e) {
       if (!String(e).includes("UNIQUE") || attempt === 2) throw e;
     }
@@ -157,8 +168,11 @@ projects.post("/", async (c) => {
 projects.put("/:id{[0-9]+}", async (c) => {
   const user = c.get("user");
   const id = Number(c.req.param("id"));
-  const parsed = projectSchema.safeParse(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  const parsed = projectSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
+  const typed = codeSchema.safeParse(body);
+  if (!typed.success) return c.json({ error: firstIssue(typed.error) }, 400);
   const data = parsed.data as Row;
   const db = c.env.DB;
   const old = await db.prepare("SELECT * FROM projects WHERE id = ?1").bind(id).first<Record<string, unknown>>();
@@ -171,11 +185,15 @@ projects.put("/:id{[0-9]+}", async (c) => {
   if (data.contactId && !(await db.prepare("SELECT 1 AS x FROM contacts WHERE id = ?1 AND client_id = ?2").bind(data.contactId, old.client_id).first())) {
     return c.json({ error: "That contact belongs to another client." }, 400);
   }
+  data.code = typed.data.code || String(old.code); // left out or blank: keep the code
+  if (data.code !== old.code && (await db.prepare("SELECT 1 AS x FROM projects WHERE code = ?1 AND id <> ?2").bind(data.code, id).first())) {
+    return c.json({ error: TAKEN(data.code) }, 409);
+  }
   const changed = await updateWithAudit(db, {
     table: "projects",
     entityType: "project",
     id,
-    fields: PROJECT_FIELDS.filter((f) => f.key !== "clientId"),
+    fields: [...PROJECT_FIELDS.filter((f) => f.key !== "clientId"), CODE_FIELD],
     old,
     data,
     userId: user.id,
