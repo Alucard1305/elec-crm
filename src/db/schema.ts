@@ -957,6 +957,11 @@ export const expenses = sqliteTable(
     location: text("location"),
     vehiclePlate: text("vehicle_plate"),
     receiptToAuditors: integer("receipt_to_auditors", { mode: "boolean" }).notNull().default(false),
+    /** Dad #1140: month the expense belongs to (January…December), activity (EL, AC, MEP, PL…), pending / paid, locked once paid. */
+    expenseMonth: text("expense_month"),
+    activity: text("activity"),
+    paymentStatus: text("payment_status").notNull().default("pending"),
+    isLocked: integer("is_locked", { mode: "boolean" }).notNull().default(false),
     amount: integer("amount").notNull(),
     currency: text("currency").notNull().default("QAR"),
     exchangeRateMicros: integer("exchange_rate_micros").notNull().default(1_000_000),

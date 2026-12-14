@@ -1,18 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Coins, Plus, Send, Undo2, X } from "lucide-react";
+import { Ban, Check, Coins, Lock, LockOpen, Plus, Send, Undo2, X } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PAYMENT_METHODS } from "@shared/documents";
-import { EXPENSE_FIELDS } from "@shared/purchasing";
-import { formatAppDate, formatAppDateTime, formatMoney } from "@shared/format";
+import { EXPENSE_FIELDS, EXPENSE_MONTHS, EXPENSE_PAYMENT } from "@shared/purchasing";
+import { formatAppDate, formatAppDateTime, formatMoney, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill, statusLabel } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Select, Textarea } from "@/components/ui/form";
+import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { ErrorState, Spinner } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
@@ -39,6 +39,8 @@ interface ExpenseListRow {
   currency: string;
   method: string;
   chequeStatus: string | null;
+  paymentStatus: string;
+  isLocked: number;
   projectId: number;
   projectCode: string;
   projectName: string;
@@ -49,6 +51,8 @@ interface ExpenseListRow {
 
 const expLabel = (r: { number: string | null; id: number }) => r.number ?? `Draft #${r.id}`;
 const EXPENSE_TYPES = ["Running", "Asset", "Fixed"];
+/** Shown on the expense form only; the division always comes from the project (DECISIONS #28). */
+const DIVISION_FIELD = { key: "division", col: "", label: "Division", kind: "text" } as const;
 const methodLabel = (m: string) => PAYMENT_METHODS.find((x) => x.value === m)?.label ?? m;
 
 const columns: ListColumn<ExpenseListRow>[] = [
@@ -73,6 +77,18 @@ const columns: ListColumn<ExpenseListRow>[] = [
   { accessorKey: "supplierName", header: "Supplier", cell: ({ getValue }) => getValue<string>() ?? "—" },
   { accessorKey: "method", header: "Paid by", cell: ({ row }) => `${methodLabel(row.original.method)}${row.original.bankName ? ` · ${row.original.bankName}` : ""}` },
   { accessorKey: "amount", header: "Amount", numeric: true, cell: ({ row }) => `${row.original.currency === "QAR" ? "" : row.original.currency + " "}${formatMoney(row.original.amount)}`, exportValue: (r) => r.amount / 100 },
+  // Dad #1140: Pending / Paid, and whether the expense is locked.
+  {
+    accessorKey: "paymentStatus",
+    header: "Payment",
+    cell: ({ row }) => (
+      <span className="flex gap-1">
+        <StatusPill status={row.original.paymentStatus} />
+        {row.original.isLocked ? <StatusPill status="locked" /> : null}
+      </span>
+    ),
+    exportValue: (r) => `${r.paymentStatus}${r.isLocked ? " (locked)" : ""}`,
+  },
   {
     accessorKey: "status",
     header: "Status",
@@ -198,7 +214,12 @@ const editorInitial = (e: ExpenseDetail["expense"]) => ({ ...e, projectLabel: `$
 function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<string, unknown>; inline?: boolean }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [values, setValues] = useState(() => toFormValues(EXPENSE_FIELDS, initial));
+  const [values, setValues] = useState(() => {
+    const v = toFormValues(EXPENSE_FIELDS, initial);
+    // Dad #1140: a new expense starts in this month.
+    if (!id && !v.expenseMonth) v.expenseMonth = EXPENSE_MONTHS[Number(todayInQatar().slice(5, 7)) - 1]!;
+    return v;
+  });
   const [divisionId, setDivisionId] = useState<number | null>(((initial.division_id ?? initial.divisionId) as number | undefined) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -260,7 +281,11 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
     }
   };
 
-  const fields = EXPENSE_FIELDS.filter((f) => (method === "cheque" || (f.key !== "chequeNumber" && f.key !== "chequeDate")) && (isUc || f.key !== "ucUnitId"));
+  const divisionName = useSession().divisions.find((d) => d.id === divisionId)?.name ?? "";
+  const fields = EXPENSE_FIELDS.filter((f) => (method === "cheque" || (f.key !== "chequeNumber" && f.key !== "chequeDate")) && (isUc || f.key !== "ucUnitId"))
+    // Dad #1140: the amount says its currency (QAR); Division shows beside Category, taken from the project (never typed).
+    .map((f) => (f.key === "amount" ? { ...f, label: `Amount (${String(values.currency || "QAR")})` } : f))
+    .flatMap((f) => (f.key === "category" ? [f, DIVISION_FIELD] : [f]));
   return (
     <div className={inline ? "space-y-3" : "mx-auto max-w-6xl space-y-3 pb-20"}>
       <Card>
@@ -285,6 +310,18 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
               ...(isUc ? { category: "Maintenance: ordinary = small repairs (a light, a handle, the fridge); extraordinary = replacing a bed, a TV…" } : {}),
             }}
             custom={{
+              division: () => <Input id="exp-division" value={divisionName} placeholder="From the project" disabled readOnly />,
+              // Dad #1140: Receipts as Yes / No.
+              receiptToAuditors: (value) => (
+                <div className="flex h-8 items-center gap-4" role="radiogroup" aria-label="Receipts (given to auditors)">
+                  {[true, false].map((yes) => (
+                    <label key={String(yes)} className="flex items-center gap-1.5">
+                      <input type="radio" name="exp-receipts" checked={(value === "true") === yes} onChange={() => change("receiptToAuditors", yes)} className="size-4" data-testid={`exp-receipts-${yes ? "yes" : "no"}`} />
+                      {yes ? "Yes" : "No"}
+                    </label>
+                  ))}
+                </div>
+              ),
               // Dad #1008: Running / Asset / Fixed; an older free-text type stays in the list.
               expenseType: (value, set) => (
                 <Select id="exp-expenseType" value={value} onChange={(ev) => set(ev.target.value)}>
@@ -343,6 +380,7 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
 
 export function ExpenseRecordPage() {
   const { id } = useParams();
+  const { user } = useSession();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -353,6 +391,21 @@ export function ExpenseRecordPage() {
   if (q.isError || !q.data) return <ErrorState message={q.error instanceof Error ? q.error.message : "This expense could not be loaded."} onRetry={() => q.refetch()} />;
   const { expense: e, approvals, activity, canEdit, canApprove } = q.data;
   const label = expLabel(e);
+  // Dad #1140: Payment and Lock have their own calls, so they work on approved expenses too.
+  const put = async (path: string, json: object) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/expenses/${e.id}/${path}`, { method: "PUT", json });
+      await qc.invalidateQueries({ queryKey: ["expense"] });
+      await qc.invalidateQueries({ queryKey: ["expenses"] });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const locked = Boolean(e.is_locked);
   const act = async (action: string, c?: string) => {
     setBusy(true);
     setError(null);
@@ -377,7 +430,10 @@ export function ExpenseRecordPage() {
         {node}
       </Button>,
     );
-  const editable = ["draft", "rejected"].includes(e.status) && canEdit;
+  const editable = ["draft", "rejected"].includes(e.status) && canEdit && !locked;
+  if (locked) {
+    if (user.isSuperAdmin) btn("unlock", <><LockOpen /> Unlock</>, () => void put("lock", { locked: false }));
+  } else {
   if (editable) {
     btn("submit", <><Send /> Submit for approval</>, () => void act("submit"), canApprove ? "neutral" : "brand");
     if (canApprove) btn("approve-now", <><Check /> Approve now</>, () => void act("approve_now"), "brand");
@@ -391,6 +447,8 @@ export function ExpenseRecordPage() {
   }
   if (e.status === "approved" && e.cheque_status === "pending" && (canEdit || canApprove)) btn("clear", <><Check /> Cheque cleared</>, () => void act("clear"), "brand");
   if (e.status !== "cancelled" && (e.status === "approved" ? canApprove : canEdit)) btn("cancel", <><Ban /> Cancel</>, () => setDialog({ action: "cancel", title: `Cancel ${label}?` }));
+  if (e.status === "approved" && e.payment_status === "paid" && canEdit) btn("lock", <><Lock /> Lock</>, () => void put("lock", { locked: true }));
+  }
 
   const offPath = ["rejected", "cancelled"].includes(e.status) ? { label: statusLabel(e.status) } : undefined;
   const money = `${e.currency} ${formatMoney(e.amount)}`;
@@ -407,6 +465,7 @@ export function ExpenseRecordPage() {
             ...(e.uc_unit_code ? [{ label: "Unit", value: String(e.uc_unit_code) }] : []),
             { label: "Date", value: formatAppDate(String(e.expense_date)) },
             { label: "Amount", value: <span className="font-semibold">{money}</span> },
+            { label: "Payment", value: <span className="flex gap-1"><StatusPill status={String(e.payment_status)} />{locked && <StatusPill status="locked" />}</span> },
             ...(e.ce_number ? [{ label: "CE number", value: String(e.ce_number) }] : []),
             { label: "Status", value: <StatusPill status={e.status} /> },
           ]}
@@ -439,13 +498,32 @@ export function ExpenseRecordPage() {
               { label: "CE number", value: (e.ce_number as string | null) ?? "Not grouped yet" },
               { label: "Number", value: e.number ?? "Given at approval" },
               { label: "Category", value: String(e.category) },
-              { label: "Description", value: String(e.description), wide: true },
+              { label: "Month", value: e.expense_month ? String(e.expense_month) : null },
+              { label: "Activity", value: e.activity ? String(e.activity) : null },
+              { label: "Division", value: String(e.division_name) },
+              {
+                label: "Payment",
+                // Dad #1140: Pending / Paid can still change after approval, until the expense is locked.
+                value:
+                  canEdit && !locked && e.status !== "cancelled" ? (
+                    <Select value={String(e.payment_status)} onChange={(ev) => void put("payment", { paymentStatus: ev.target.value })} disabled={busy} className="w-32" aria-label="Payment" data-testid="expense-payment">
+                      {EXPENSE_PAYMENT.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <StatusPill status={String(e.payment_status)} />
+                  ),
+              },
+              { label: "Locked", value: locked ? "Yes: no more changes" : "No" },
+              { label: "Description / Vehicle plate #", value: String(e.description), wide: true },
               { label: "Description 2", value: e.description_2 ? String(e.description_2) : null, wide: true },
               { label: "Requested by", value: e.requested_by ? String(e.requested_by) : null },
               { label: "Type of expense", value: e.expense_type ? String(e.expense_type) : null },
               { label: "Location", value: e.location ? String(e.location) : null },
-              { label: "Vehicle plate", value: e.vehicle_plate ? String(e.vehicle_plate) : null },
-              { label: "Receipt to auditors", value: e.receipt_to_auditors ? "Yes" : "No" },
+              { label: "Receipts (given to auditors)", value: e.receipt_to_auditors ? "Yes" : "No" },
               { label: "Supplier", value: e.supplier_id ? <Link to={`/suppliers/${String(e.supplier_id)}`} className="text-info hover:underline">{String(e.supplier_name)}</Link> : null },
               { label: "Supplier PO", value: e.supplier_po_id ? <Link to={`/supplier-pos/${String(e.supplier_po_id)}`} className="text-info hover:underline">{String(e.supplier_po_number ?? `Draft #${String(e.supplier_po_id)}`)}</Link> : null },
               { label: "Paid by", value: e.short_name ? `${methodLabel(e.method)} · ${String(e.short_name)}` : `${methodLabel(e.method)} · ${String(e.bank_name ?? "")} ${String(e.account_name ?? "")}`.trim() },

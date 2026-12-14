@@ -339,6 +339,24 @@ describe("expenses", () => {
     expect(balance(raw, 2)).toBe(0);
   });
 
+  it("keeps Month and Activity, changes Payment after approval and locks once paid (#1140)", async () => {
+    const { call, raw } = setupPhase3();
+    const id = (await call("POST", "/expenses", { ...exp, expenseMonth: "December", activity: "MEP" })).body.id!;
+    expect(raw.prepare("SELECT expense_month AS m, activity AS a, payment_status AS p FROM expenses WHERE id = ?").get(id)).toEqual({ m: "December", a: "MEP", p: "pending" });
+    // A draft cannot be locked; an approved but pending one neither.
+    expect((await call("PUT", `/expenses/${id}/lock`, { locked: true })).status).toBe(409);
+    await call("POST", `/expenses/${id}/action`, { action: "approve_now" });
+    expect((await call("PUT", `/expenses/${id}/lock`, { locked: true })).status).toBe(409);
+    expect((await call("PUT", `/expenses/${id}/payment`, { paymentStatus: "paid" })).status).toBe(200);
+    expect((await call("PUT", `/expenses/${id}/lock`, { locked: true })).status).toBe(200);
+    // Locked: no payment change, no action, no CE number.
+    expect((await call("PUT", `/expenses/${id}/payment`, { paymentStatus: "pending" })).status).toBe(409);
+    expect((await call("POST", `/expenses/${id}/action`, { action: "cancel" })).status).toBe(409);
+    expect((await call("POST", "/expenses/ce", { ids: [id] })).status).toBe(409);
+    expect((await call("PUT", `/expenses/${id}/lock`, { locked: false })).status).toBe(200); // the owner is a Super Admin
+    expect((await call("PUT", `/expenses/${id}/payment`, { paymentStatus: "bogus" })).status).toBe(400);
+  });
+
   it("groups expenses under one CE number that keeps counting", async () => {
     const { call, raw } = setupPhase3();
     const ids: number[] = [];

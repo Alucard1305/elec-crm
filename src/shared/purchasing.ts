@@ -31,21 +31,33 @@ export const EXPENSE_CATEGORIES = [
 ].map((c) => ({ value: c, label: c }));
 
 /** Expense form (SPEC §6: project required, cash / transfer / cheque from a bank or cash account). */
+/** Dad #1140: the month an expense belongs to, and the usual activities (others can be typed). */
+export const EXPENSE_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const EXPENSE_ACTIVITIES = ["EL", "AC", "MEP", "PL"] as const;
+export const EXPENSE_PAYMENT = [
+  { value: "pending", label: "Pending" },
+  { value: "paid", label: "Paid" },
+];
+
 export const EXPENSE_FIELDS: FieldDef[] = [
   { key: "projectId", col: "project_id", label: "Project", kind: "ref", required: true },
   { key: "expenseDate", col: "expense_date", label: "Date", kind: "date", required: true },
   { key: "category", col: "category", label: "Category", kind: "select", options: EXPENSE_CATEGORIES, required: true, default: "Materials" },
+  // Dad #1140: Month and Activity under Date.
+  { key: "expenseMonth", col: "expense_month", label: "Month", kind: "select", options: [{ value: "", label: "—" }, ...EXPENSE_MONTHS.map((m) => ({ value: m, label: m }))] },
+  { key: "activity", col: "activity", label: "Activity", kind: "text", max: 30, suggestions: EXPENSE_ACTIVITIES },
   // Dad #1045: Supplier · Type of expense · Location, then Description · Amount · Requested by.
   { key: "supplierId", col: "supplier_id", label: "Supplier (paid to)", kind: "ref", ref: "supplier" },
   { key: "expenseType", col: "expense_type", label: "Type of expense", kind: "text", max: 60 },
   { key: "location", col: "location", label: "Location", kind: "text", max: 80 },
-  { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 300 },
+  // Dad #1140: the vehicle plate goes in the description; the separate Vehicle plate field is gone.
+  { key: "description", col: "description", label: "Description / Vehicle plate #", kind: "text", required: true, max: 300 },
   { key: "amount", col: "amount", label: "Amount", kind: "money", required: true },
   { key: "requestedBy", col: "requested_by", label: "Requested by", kind: "text", max: 80 },
   { key: "description2", col: "description_2", label: "Description 2", kind: "text", max: 300, wide: true },
   { key: "ucUnitId", col: "uc_unit_id", label: "Unit (Urban Capital)", kind: "ref" },
-  { key: "vehiclePlate", col: "vehicle_plate", label: "Vehicle plate number", kind: "text", max: 30 },
-  { key: "receiptToAuditors", col: "receipt_to_auditors", label: "Receipt given to auditors", kind: "boolean", default: false },
+  { key: "receiptToAuditors", col: "receipt_to_auditors", label: "Receipts (given to auditors)", kind: "boolean", default: false },
+  { key: "paymentStatus", col: "payment_status", label: "Payment", kind: "select", options: EXPENSE_PAYMENT, default: "pending" },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: CURRENCIES.map((c) => ({ value: c, label: c })), default: "QAR" },
   { key: "method", col: "method", label: "Paid by", kind: "select", options: PAYMENT_METHODS, required: true, default: "cash" },
   { key: "bankAccountId", col: "bank_account_id", label: "From account", kind: "ref", required: true },

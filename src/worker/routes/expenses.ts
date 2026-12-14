@@ -15,6 +15,7 @@ export const expenses = new Hono<AppEnv>();
 const expenseSchema = schemaFor(EXPENSE_FIELDS).extend({
   supplierPoId: z.number().int().positive().nullable().optional(),
   method: z.enum(["cash", "transfer", "cheque"]),
+  paymentStatus: z.enum(["pending", "paid"]).nullish().transform((v) => v ?? "pending"), // Dad #1140
   amount: z.number().int().positive("The amount must be more than zero").max(1e13),
 });
 type ExpenseInput = Record<string, string | number | boolean | null> & { amount: number; projectId: number; bankAccountId: number; supplierId?: number | null; supplierPoId?: number | null; ucUnitId?: number | null; method: string; currency?: string | null; chequeNumber?: string | null; chequeDate?: string | null };
@@ -36,6 +37,8 @@ interface ExpenseRow {
   bank_account_id: number;
   status: string;
   submitted_by: number | null;
+  payment_status: string;
+  is_locked: number;
 }
 
 const FX = `COALESCE((SELECT rate_micros FROM exchange_rates r WHERE r.currency = ?1 ORDER BY effective_date DESC, id DESC LIMIT 1), 1000000)`;
@@ -125,12 +128,12 @@ expenses.get("/expenses", async (c) => {
   else if (p.view === "cheques") w.raw("e.status = 'approved' AND e.cheque_status = 'pending'");
   else if (p.view === "approved") w.raw("e.status = 'approved'");
   else w.raw("e.status <> 'cancelled'");
-  const SORT: Record<string, string> = { expenseDate: "e.expense_date", amount: "e.amount", number: "e.number_year DESC, e.number_seq", ceNumber: "e.ce_seq", category: "e.category", project: "pr.code", description: "e.description", supplierName: "s.name", method: "e.method", status: "e.status" };
+  const SORT: Record<string, string> = { expenseDate: "e.expense_date", amount: "e.amount", number: "e.number_year DESC, e.number_seq", ceNumber: "e.ce_seq", category: "e.category", project: "pr.code", description: "e.description", supplierName: "s.name", method: "e.method", status: "e.status", paymentStatus: "e.payment_status" };
   const order = p.sort && SORT[p.sort] ? `${SORT[p.sort]} ${p.dir === "asc" ? "ASC" : "DESC"}, e.id DESC` : "e.expense_date DESC, e.id DESC";
   const from = `FROM expenses e JOIN projects pr ON pr.id = e.project_id JOIN divisions d ON d.id = e.division_id LEFT JOIN suppliers s ON s.id = e.supplier_id
     LEFT JOIN bank_accounts b ON b.id = e.bank_account_id ${w.sql}`;
   const res = await pagedList(c.env.DB, {
-    select: `e.id, e.number, e.ce_number AS ceNumber, e.status, e.expense_date AS expenseDate, e.category, e.description, e.requested_by AS requestedBy, e.expense_type AS expenseType, e.location, e.amount, e.currency, e.method, e.cheque_status AS chequeStatus,
+    select: `e.id, e.number, e.ce_number AS ceNumber, e.status, e.expense_date AS expenseDate, e.category, e.description, e.requested_by AS requestedBy, e.expense_type AS expenseType, e.location, e.amount, e.currency, e.method, e.cheque_status AS chequeStatus, e.payment_status AS paymentStatus, e.is_locked AS isLocked, e.activity, e.expense_month AS expenseMonth,
              e.project_id AS projectId, pr.code AS projectCode, pr.description AS projectName, s.name AS supplierName, d.name AS divisionName, COALESCE(b.short_name, b.bank_name) AS bankName`,
     from,
     params: w.params,
@@ -226,8 +229,9 @@ expenses.put("/expenses/:id{[0-9]+}", async (c) => {
   if (!b.success) return c.json({ error: firstIssue(b.error) }, 400);
   const v = b.data as ExpenseInput;
   const db = c.env.DB;
-  const old = await db.prepare("SELECT division_id, status FROM expenses WHERE id = ?1").bind(id).first<{ division_id: number; status: string }>();
+  const old = await db.prepare("SELECT division_id, status, is_locked FROM expenses WHERE id = ?1").bind(id).first<{ division_id: number; status: string; is_locked: number }>();
   if (!old) return c.json({ error: "Expense not found." }, 404);
+  if (old.is_locked) return c.json({ error: "This expense is locked." }, 409);
   if (!["draft", "rejected"].includes(old.status)) return c.json({ error: "Only draft expenses can be changed. Cancel an approved expense and record it again." }, 409);
   const { divisionId, rate } = await checkExpense(db, v);
   if (!canEditModule(user, "expenses", old.division_id) || !canEditModule(user, "expenses", divisionId)) return c.json({ error: "You cannot change this expense." }, 403);
@@ -245,6 +249,45 @@ expenses.put("/expenses/:id{[0-9]+}", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Dad #1140: Pending / Paid can change after approval too (an approved expense is otherwise fixed), until it is locked. */
+expenses.put("/expenses/:id{[0-9]+}/payment", async (c) => {
+  const user = c.get("user");
+  const id = Number(c.req.param("id"));
+  const b = z.object({ paymentStatus: z.enum(["pending", "paid"]) }).safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ error: "Choose Pending or Paid." }, 400);
+  const db = c.env.DB;
+  const e = await db.prepare("SELECT division_id, status, is_locked FROM expenses WHERE id = ?1").bind(id).first<{ division_id: number; status: string; is_locked: number }>();
+  if (!e) return c.json({ error: "Expense not found." }, 404);
+  if (!canEditModule(user, "expenses", e.division_id)) return c.json({ error: "You cannot change this expense." }, 403);
+  if (e.is_locked) return c.json({ error: "This expense is locked." }, 409);
+  if (e.status === "cancelled") return c.json({ error: "This expense is cancelled." }, 409);
+  await db.batch([
+    db.prepare("UPDATE expenses SET payment_status = ?1, updated_at = ?2, updated_by = ?3 WHERE id = ?4").bind(b.data.paymentStatus, Date.now(), user.id, id),
+    auditStatement(db, { userId: user.id, divisionId: e.division_id, entityType: "expense", entityId: id, action: "update", summary: `Payment: ${b.data.paymentStatus === "paid" ? "Paid" : "Pending"}` }),
+  ]);
+  return c.json({ ok: true });
+});
+
+/** Dad #1140: Lock closes an approved expense once it is paid: no more changes, actions or CE number. Only a Super Admin unlocks. */
+expenses.put("/expenses/:id{[0-9]+}/lock", async (c) => {
+  const user = c.get("user");
+  const id = Number(c.req.param("id"));
+  const b = z.object({ locked: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+  if (!b.success) return c.json({ error: "Invalid request" }, 400);
+  const db = c.env.DB;
+  const e = await db.prepare("SELECT division_id, status, payment_status, is_locked FROM expenses WHERE id = ?1").bind(id).first<{ division_id: number; status: string; payment_status: string; is_locked: number }>();
+  if (!e) return c.json({ error: "Expense not found." }, 404);
+  if (b.data.locked) {
+    if (!canEditModule(user, "expenses", e.division_id)) return c.json({ error: "You cannot change this expense." }, 403);
+    if (e.status !== "approved" || e.payment_status !== "paid") return c.json({ error: "Only an approved expense marked Paid can be locked." }, 409);
+  } else if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can unlock an expense." }, 403);
+  await db.batch([
+    db.prepare("UPDATE expenses SET is_locked = ?1, updated_at = ?2, updated_by = ?3 WHERE id = ?4").bind(b.data.locked ? 1 : 0, Date.now(), user.id, id),
+    auditStatement(db, { userId: user.id, divisionId: e.division_id, entityType: "expense", entityId: id, action: "update", summary: b.data.locked ? "Locked" : "Unlocked" }),
+  ]);
+  return c.json({ ok: true });
+});
+
 /** First CE number when none is used yet (Dad #990: "il prossimo numero parte da 2629"). */
 export const FIRST_CE_SEQ = 2629;
 const ceSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(200) });
@@ -257,13 +300,14 @@ expenses.post("/expenses/ce", async (c) => {
   const ids = [...new Set(b.data.ids)];
   const db = c.env.DB;
   const marks = ids.map((_, i) => `?${i + 1}`).join(", ");
-  const rows = (await db.prepare(`SELECT id, division_id, status, ce_number FROM expenses WHERE id IN (${marks})`).bind(...ids).all<{ id: number; division_id: number; status: string; ce_number: string | null }>()).results;
+  const rows = (await db.prepare(`SELECT id, division_id, status, ce_number, is_locked FROM expenses WHERE id IN (${marks})`).bind(...ids).all<{ id: number; division_id: number; status: string; ce_number: string | null; is_locked: number }>()).results;
   if (rows.length !== ids.length) return c.json({ error: "Expense not found." }, 404);
   const divs = new Set(rows.map((r) => r.division_id));
   if (divs.size > 1) return c.json({ error: "A CE number groups expenses of one division only." }, 400);
   const div = rows[0]!.division_id;
   if (!canEditModule(user, "expenses", div)) return c.json({ error: "You cannot change these expenses." }, 403);
   if (rows.some((r) => r.status === "cancelled")) return c.json({ error: "Cancelled expenses cannot get a CE number." }, 409);
+  if (rows.some((r) => r.is_locked)) return c.json({ error: "A locked expense cannot get a CE number." }, 409);
   const taken = rows.find((r) => r.ce_number);
   if (taken) return c.json({ error: `An expense already has CE number ${taken.ce_number}.` }, 409);
   const yy = todayInQatar().slice(2, 4);
@@ -299,6 +343,7 @@ expenses.post("/expenses/:id{[0-9]+}/action", async (c) => {
   const db = c.env.DB;
   const e = await db.prepare("SELECT * FROM expenses WHERE id = ?1").bind(id).first<ExpenseRow>();
   if (!e) return c.json({ error: "Expense not found." }, 404);
+  if (e.is_locked) return c.json({ error: "This expense is locked. Unlock it first." }, 409);
   const div = e.division_id;
   const editor = canEditModule(user, "expenses", div);
   const approver = canApprove(user, div);

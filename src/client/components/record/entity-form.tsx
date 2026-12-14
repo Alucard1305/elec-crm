@@ -123,7 +123,7 @@ export function EntityFields({
           const str = typeof val === "string" ? val : "";
           const common = { id, disabled: disabled[f.key], "data-testid": id };
           let control: ReactNode;
-          if (f.kind === "boolean") {
+          if (f.kind === "boolean" && !custom[f.key]) {
             return (
               <label key={f.key} className={`flex items-center gap-2 self-end pb-1.5 ${f.wide ? "sm:col-span-2" : ""}`}>
                 <input type="checkbox" checked={Boolean(val)} onChange={(e) => onChange(f.key, e.target.checked)} className="size-4" {...common} />
@@ -132,7 +132,7 @@ export function EntityFields({
             );
           }
           if (custom[f.key]) {
-            control = custom[f.key]!(str, (v) => onChange(f.key, v));
+            control = custom[f.key]!(typeof val === "boolean" ? String(val) : str, (v) => onChange(f.key, v));
           } else if (f.kind === "select") {
             const opts = f.options ?? [];
             control = (
