@@ -8,6 +8,7 @@ import { formatAppDate, formatMoney, todayInQatar } from "@shared/format";
 import { api, qs } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { RowDeleteCell } from "@/components/list/row-delete";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -68,6 +69,22 @@ const columns: ListColumn<AmcListRow>[] = [
   { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];
 
+/** Dad #1215: DELETE at the end of each row (Super Admins). The server refuses a contract with visits done, invoices or files. */
+const deleteColumn: ListColumn<AmcListRow> = {
+  id: "delete",
+  header: "",
+  cell: ({ row }) => (
+    <RowDeleteCell
+      path={`/amc/${row.original.id}`}
+      queryKey="amc"
+      title={`Delete the AMC contract of ${row.original.projectCode} - ${row.original.projectName}?`}
+      note="The contract and its planned visits are deleted for good. A contract with visits done, invoices or files cannot be deleted."
+      testId={`amc-delete-${row.original.id}`}
+    />
+  ),
+  exportValue: () => "",
+};
+
 export function AmcListPage() {
   const { user, division } = useSession();
   const navigate = useNavigate();
@@ -81,7 +98,7 @@ export function AmcListPage() {
         icon={<Wrench />}
         endpoint="/amc"
         queryKey="amc"
-        columns={columns}
+        columns={user.isSuperAdmin ? [...columns, deleteColumn] : columns}
         views={[
           { key: "open", label: "All contracts", params: {} },
           { key: "active", label: "Active", params: { view: "active" } },

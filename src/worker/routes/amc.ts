@@ -233,6 +233,33 @@ amc.put("/amc/:id{[0-9]+}", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Dad #1215: delete a contract typed by mistake. Super Admin only, and only when nothing was done or billed on it. */
+amc.delete("/amc/:id{[0-9]+}", async (c) => {
+  const user = c.get("user");
+  if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can delete AMC contracts." }, 403);
+  const id = Number(c.req.param("id"));
+  const db = c.env.DB;
+  const a = await db
+    .prepare(
+      `SELECT a.division_id, pr.code, pr.description,
+              (SELECT COUNT(*) FROM amc_visits v WHERE v.contract_id = a.id AND (v.status = 'done' OR v.invoice_id IS NOT NULL)) AS done,
+              (SELECT COUNT(*) FROM invoices i WHERE i.amc_contract_id = a.id) AS invoices,
+              (SELECT COUNT(*) FROM attachments f WHERE f.entity_type = 'amc' AND f.entity_id = a.id) AS files
+       FROM amc_contracts a JOIN projects pr ON pr.id = a.project_id WHERE a.id = ?1`,
+    )
+    .bind(id)
+    .first<{ division_id: number; code: string; description: string; done: number; invoices: number; files: number }>();
+  if (!a) return c.json({ error: "AMC contract not found." }, 404);
+  const linked = [a.done && `${a.done} visits done or invoiced`, a.invoices && `${a.invoices} invoices`, a.files && `${a.files} files`].filter(Boolean);
+  if (linked.length) return c.json({ error: `This contract cannot be deleted: it has ${linked.join(", ")}.` }, 409);
+  await db.batch([
+    db.prepare("DELETE FROM amc_visits WHERE contract_id = ?1").bind(id),
+    db.prepare("DELETE FROM amc_contracts WHERE id = ?1").bind(id),
+    auditStatement(db, { userId: user.id, divisionId: a.division_id, entityType: "amc", entityId: id, action: "delete", summary: `Deleted AMC contract of ${a.code} · ${a.description}` }),
+  ]);
+  return c.json({ ok: true });
+});
+
 const visitSchema = z.object({
   action: z.enum(["done", "skip", "reopen"]),
   doneDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),

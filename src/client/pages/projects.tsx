@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, FolderKanban, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "@shared/entities";
 import { formatAppDate, formatMoney } from "@shared/format";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { RowDeleteCell } from "@/components/list/row-delete";
 import { MoneyCell, moneyTotals } from "@/components/list/money-cell";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
@@ -17,8 +18,7 @@ import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
-import { EntityFormDialog, ErrorBox, type RefOption } from "@/components/record/entity-form";
-import { Modal } from "@/components/ui/modal";
+import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
 import { ClientPicker } from "@/components/record/client-picker";
 import { Input } from "@/components/ui/form";
 import { DocRelatedList } from "./documents";
@@ -98,50 +98,20 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
 ];
 
 /** Dad #1184: DELETE at the end of each row (Super Admins). The server refuses a project that has documents, payments or expenses. */
-function ProjectDeleteCell({ row }: { row: ProjectListRow }) {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const qc = useQueryClient();
-  const del = useMutation({
-    mutationFn: () => api(`/projects/${row.id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["projects"] });
-      setOpen(false);
-    },
-    onError: (e) => setError(e instanceof ApiError ? e.message : "Deleting failed. Try again."),
-  });
-  // The clicks (also inside the dialog) must not open the record.
-  return (
-    <span onClick={(e) => e.stopPropagation()}>
-      {/* Dad #1201: just the word, like the tracker's red "Delete" link. */}
-      <Button variant="link" size="sm" className="font-semibold text-danger" onClick={() => { setError(null); setOpen(true); }} data-testid={`project-delete-${row.id}`}>
-        DELETE
-      </Button>
-      {open && (
-        <Modal
-          open
-          onOpenChange={setOpen}
-          title={`Delete ${projectName(row)}?`}
-          footer={
-            <>
-              <Button onClick={() => setOpen(false)}>{t("form.cancel")}</Button>
-              <Button variant="danger" onClick={() => del.mutate()} disabled={del.isPending} data-testid="project-delete-confirm">
-                {del.isPending ? "Deleting…" : "Yes, delete"}
-              </Button>
-            </>
-          }
-        >
-          <div className="space-y-3">
-            <p>The project and its calendar cells are deleted for good. A project with documents, payments or expenses cannot be deleted.</p>
-            <ErrorBox message={error} />
-          </div>
-        </Modal>
-      )}
-    </span>
-  );
-}
-
-const deleteColumn: ListColumn<ProjectListRow> = { id: "delete", header: "", cell: ({ row }) => <ProjectDeleteCell row={row.original} />, exportValue: () => "" };
+const deleteColumn: ListColumn<ProjectListRow> = {
+  id: "delete",
+  header: "",
+  cell: ({ row }) => (
+    <RowDeleteCell
+      path={`/projects/${row.original.id}`}
+      queryKey="projects"
+      title={`Delete ${projectName(row.original)}?`}
+      note="The project and its calendar cells are deleted for good. A project with documents, payments or expenses cannot be deleted."
+      testId={`project-delete-${row.original.id}`}
+    />
+  ),
+  exportValue: () => "",
+};
 
 /** "COOLING DIVISION" → "Cooling"; MEP stays an acronym. */
 const subLabel = (v: string) => (v === "MEP DIVISION" ? "MEP" : v.replace(/ DIVISION$/, "").replace(/\B\w+/g, (w) => w.toLowerCase()));
