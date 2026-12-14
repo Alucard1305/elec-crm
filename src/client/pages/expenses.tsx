@@ -53,6 +53,8 @@ const expLabel = (r: { number: string | null; id: number }) => r.number ?? `Draf
 const EXPENSE_TYPES = ["Running", "Asset", "Fixed"];
 /** Shown on the expense form only; the division always comes from the project (DECISIONS #28). */
 const DIVISION_FIELD = { key: "division", col: "", label: "Division", kind: "text" } as const;
+/** Dad #1217: the CE number beside the Date, read-only: it is given by "Assign CE" on the list (Dad #1036). */
+const CE_FIELD = { key: "ceNumber", col: "", label: "CE number", kind: "text" } as const;
 const methodLabel = (m: string) => PAYMENT_METHODS.find((x) => x.value === m)?.label ?? m;
 
 const columns: ListColumn<ExpenseListRow>[] = [
@@ -285,7 +287,7 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
   const fields = EXPENSE_FIELDS.filter((f) => (method === "cheque" || (f.key !== "chequeNumber" && f.key !== "chequeDate")) && (isUc || f.key !== "ucUnitId"))
     // Dad #1140: the amount says its currency (QAR); Division shows beside Category, taken from the project (never typed).
     .map((f) => (f.key === "amount" ? { ...f, label: `Amount (${String(values.currency || "QAR")})` } : f))
-    .flatMap((f) => (f.key === "category" ? [f, DIVISION_FIELD] : [f]));
+    .flatMap((f) => (f.key === "category" ? [f, DIVISION_FIELD] : f.key === "expenseDate" ? [f, CE_FIELD] : [f]));
   return (
     <div className={inline ? "space-y-3" : "mx-auto max-w-6xl space-y-3 pb-20"}>
       <Card>
@@ -298,7 +300,8 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
             onChange={change}
             idPrefix="exp"
             // Short fields three per row, so the whole expense fits on one screen (Dad #992, #1006).
-            gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
+            // Dad #1217: Date and CE number share one column (half width each).
+            gridClassName="lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>:has(#exp-expenseDate)]:col-span-1 lg:[&>:has(#exp-ceNumber)]:col-span-1 lg:[&>[data-wide]]:col-span-6"
             refOptions={{
               supplierId: suppliers.data ?? [],
               ucUnitId: (units.data ?? []).map((u) => ({ value: u.id, label: u.code })),
@@ -311,6 +314,7 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
             }}
             custom={{
               division: () => <Input id="exp-division" value={divisionName} placeholder="From the project" disabled readOnly />,
+              ceNumber: () => <Input id="exp-ceNumber" value={String(initial.ce_number ?? "")} placeholder="Not grouped yet" disabled readOnly data-testid="exp-ceNumber" />,
               // Dad #1140: Receipts as Yes / No.
               receiptToAuditors: (value) => (
                 <div className="flex h-8 items-center gap-4" role="radiogroup" aria-label="Receipts (given to auditors)">
