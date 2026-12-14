@@ -27,22 +27,29 @@ function useClientForm() {
  * inline: the client page's Details card, always editable (Dad #1010).
  * No Division ticks on the form (Dad #1105): divisions set earlier (#706) stay stored and still decide who sees the client (#779).
  */
-export function ClientEditDialog({ client: c, hasProjects, onClose, inline }: { client: ClientRow; hasProjects: boolean; onClose: () => void; inline?: boolean }) {
+export function ClientEditDialog({ client: c, hasProjects, onClose, inline, divisionNames }: { client: ClientRow; hasProjects: boolean; onClose: () => void; inline?: boolean; divisionNames?: string }) {
   const qc = useQueryClient();
   // Client code is always editable (Dad #1128); with projects, saving a new code renumbers them (#704).
   const form = useClientForm();
+  // Dad #1171: Division shown after Status, read only (clients are shared across divisions, #1134).
+  const showDivision = divisionNames !== undefined && !form.uc;
+  const fields = showDivision
+    ? form.fields.flatMap((f) => (f.key === "status" ? [f, { key: "divisionNames", col: "division_names", label: "Division", kind: "text" } as FieldDef] : [f]))
+    : form.fields;
   return (
     <EntityFormDialog
       title={inline ? "Details" : `Edit ${c.code} · ${c.name}`}
       inline={inline}
       // Short fields three per row (Dad #1019); Address two columns wide, Currency beside it under Country (Dad #1105, #1107).
       gridClassName="lg:grid-cols-3 lg:[&>[data-wide]:not(:has(#client-address))]:col-span-3 lg:[&>:has(#client-address)]:col-span-2"
-      fields={form.fields}
-      initial={c}
+      fields={fields}
+      initial={showDivision ? { ...c, division_names: divisionNames } : c}
+      custom={showDivision ? { divisionNames: (v) => <div className="flex h-9 items-center px-1 text-ink-2" data-testid="client-divisions">{v || "—"}</div> } : undefined}
       idPrefix="client"
       // No note under Client code (Dad #1105), except the warning that a new code renumbers its projects.
       hints={{ code: hasProjects ? "A new code renumbers this client's projects." : "" }}
       onSubmit={async (json) => {
+        delete json.divisionNames;
         await api(`/clients/${c.id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["client", String(c.id)] });
         await qc.invalidateQueries({ queryKey: ["clients"] });

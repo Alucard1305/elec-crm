@@ -126,6 +126,8 @@ export function ClientRecordPage() {
   if (q.isLoading) return <Spinner />;
   if (q.isError || !q.data) return <ErrorState message="This client could not be loaded." onRetry={() => q.refetch()} />;
   const { client: c, contacts, projects, activity, divisions } = q.data;
+  // Divisions of the client's projects plus those set by hand (#598, #642, #706), as in the Clients list.
+  const divisionNames = [...new Set([...projects.map((p) => p.divisionName), ...divisions.map((d) => d.name)])].join(", ");
   const primary = contacts.find((x) => x.isPrimary) ?? contacts[0];
   return (
     <RecordLayout
@@ -165,15 +167,14 @@ export function ClientRecordPage() {
         <>
           {/* Editors change the details in place, no Edit button (Dad #1010, as projects #977). */}
           {canEdit ? (
-            <ClientEditDialog key={String(c.updated_at ?? c.id)} client={c} hasProjects={projects.length > 0} onClose={() => {}} inline />
+            <ClientEditDialog key={String(c.updated_at ?? c.id)} client={c} hasProjects={projects.length > 0} onClose={() => {}} inline divisionNames={divisionNames} />
           ) : (
           <DetailsSection
             fields={[
               { label: "Name", value: c.name },
               { label: uc ? "Tenant code" : "Client code", value: c.code },
               { label: "Country", value: c.country },
-              // Divisions of the client's projects plus those set by hand (#598, #642, #706), as in the Clients list.
-              { label: "Division", value: [...new Set([...projects.map((p) => p.divisionName), ...divisions.map((d) => d.name)])].join(", ") || null },
+              { label: "Division", value: divisionNames || null },
               { label: "Currency", value: c.currency },
               { label: "Address", value: c.address },
               { label: "PO Box", value: c.po_box },
