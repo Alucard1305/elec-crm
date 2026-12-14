@@ -51,6 +51,17 @@ describe("prospect client codes (#704)", () => {
   });
 });
 
+describe("duplicate client names (#1207)", () => {
+  it("refuses a new client with the name of an existing one, whatever the case or spacing", async () => {
+    const { call } = setup();
+    const body = (code: string, name: string) => ({ code, name, type: "company", country: "Qatar", currency: "QAR", status: "active" });
+    const dupe = await call("POST", "/clients", body("10400", "  vendome "));
+    expect(dupe.status).toBe(409);
+    expect(dupe.body.error).toContain("10357");
+    expect((await call("POST", "/clients", body("10401", "Vendome Mall"))).status).toBe(201);
+  });
+});
+
 describe("client divisions (#706)", () => {
   it("stores divisions set by hand and shows them with the project divisions", async () => {
     const { raw, call } = setup();

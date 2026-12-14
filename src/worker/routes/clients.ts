@@ -157,6 +157,12 @@ clients.post("/", async (c) => {
   const db = c.env.DB;
   const dupe = await db.prepare("SELECT name, status FROM clients WHERE code = ?1").bind(data.code).first<{ name: string; status: string }>();
   if (dupe) return c.json({ error: `Client code ${data.code} is already used by “${dupe.name}”${dupe.status === "deleted" ? " (deleted)" : ""}.` }, 409);
+  // Dad #1207: no second client with the same name (case and extra spaces ignored). Existing duplicates are left alone.
+  const same = await db
+    .prepare("SELECT code, name FROM clients WHERE status <> 'deleted' AND lower(trim(name)) = lower(?1)")
+    .bind(String(data.name).trim().replace(/\s+/g, " "))
+    .first<{ code: string; name: string }>();
+  if (same) return c.json({ error: `A client named “${same.name}” already exists (code ${same.code}).` }, 409);
   const { cols, values } = columnsFor(CLIENT_FIELDS, data);
   const row = await insertStatement(db, "clients", cols, values, user.id).first<{ id: number }>();
   await auditStatement(db, { userId: user.id, entityType: "client", entityId: row!.id, action: "create", summary: `Created client ${data.code} · ${data.name}` }).run();
