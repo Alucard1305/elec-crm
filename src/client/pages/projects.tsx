@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, FolderKanban, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, FolderKanban, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "@shared/entities";
 import { formatAppDate, formatMoney } from "@shared/format";
@@ -113,8 +113,9 @@ function ProjectDeleteCell({ row }: { row: ProjectListRow }) {
   // The clicks (also inside the dialog) must not open the record.
   return (
     <span onClick={(e) => e.stopPropagation()}>
-      <Button variant="danger" size="sm" onClick={() => { setError(null); setOpen(true); }} data-testid={`project-delete-${row.id}`}>
-        <Trash2 /> DELETE
+      {/* Dad #1201: just the word, like the tracker's red "Delete" link. */}
+      <Button variant="link" size="sm" className="font-semibold text-danger" onClick={() => { setError(null); setOpen(true); }} data-testid={`project-delete-${row.id}`}>
+        DELETE
       </Button>
       {open && (
         <Modal
