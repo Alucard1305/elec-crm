@@ -166,6 +166,8 @@ function AmcFormDialog({ contract, projectId, projectLabel, onClose }: { contrac
       fields={AMC_FIELDS}
       initial={contract ?? (projectId ? { projectId } : null)}
       idPrefix="amc"
+      // Dad #1213: Start date and End date half width, side by side on the first row next to Project.
+      gridClassName="sm:grid-cols-4 sm:[&>*]:col-span-2 sm:[&>:has(#amc-startDate)]:col-span-1 sm:[&>:has(#amc-endDate)]:col-span-1 sm:[&>[data-wide]]:col-span-4"
       before={contract ? <p className="mb-2 text-sm text-muted">Visits not done, skipped or invoiced are planned again from the new terms.</p> : undefined}
       custom={{
         projectId: (value, set) => <ProjectPicker id="amc-projectId" value={value} initialLabel={contract ? `${contract.project_code} - ${contract.project_name}` : projectLabel} onChange={(v) => set(v)} />,
