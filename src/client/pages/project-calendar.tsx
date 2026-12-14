@@ -72,7 +72,7 @@ export function ProjectCalendarPage() {
   const { divisions, division } = useSession();
   const thisYear = Number(todayInQatar().slice(0, 4));
   const [year, setYear] = useState(thisYear);
-  const [divisionId, setDivisionId] = useState(division && !division.isGroup ? division.id : 0);
+  const [divisionId, setDivisionId] = useState(division?.id ?? 0);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -124,7 +124,7 @@ export function ProjectCalendarPage() {
               <Select value={String(divisionId)} onChange={(e) => setDivisionId(Number(e.target.value))} className="w-44" aria-label="Division" data-testid="cal-division">
                 <option value="0">All divisions</option>
                 {divisions
-                  .filter((d) => !d.isGroup && d.slug !== "urban-capital")
+                  .filter((d) => d.slug !== "urban-capital")
                   .map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
