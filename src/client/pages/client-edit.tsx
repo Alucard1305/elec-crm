@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
+import { Input } from "@/components/ui/form";
 import { EntityFormDialog, ErrorBox } from "@/components/record/entity-form";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -44,7 +45,8 @@ export function ClientEditDialog({ client: c, hasProjects, onClose, inline, divi
       gridClassName="lg:grid-cols-3 lg:[&>[data-wide]:not(:has(#client-address))]:col-span-3 lg:[&>:has(#client-address)]:col-span-2"
       fields={fields}
       initial={showDivision ? { ...c, division_names: divisionNames } : c}
-      custom={showDivision ? { divisionNames: (v) => <div className="flex h-9 items-center px-1 text-ink-2" data-testid="client-divisions">{v || "—"}</div> } : undefined}
+      // Dad #1203: in a box like the other fields, still read only.
+      custom={showDivision ? { divisionNames: (v) => <Input readOnly tabIndex={-1} aria-label="Division" title={v} value={v || "—"} className="cursor-default text-ink-2" data-testid="client-divisions" /> } : undefined}
       idPrefix="client"
       // No note under Client code (Dad #1105), except the warning that a new code renumbers its projects.
       hints={{ code: hasProjects ? "A new code renumbers this client's projects." : "" }}
