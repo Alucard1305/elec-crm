@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CalendarClock, Check, FileText, Pencil, Plus, RefreshCw, SkipForward, Undo2, Wrench } from "lucide-react";
+import { Ban, CalendarClock, CalendarDays, Check, FileText, Pencil, Plus, RefreshCw, SkipForward, Undo2, Wrench } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { AMC_BILLING, AMC_FIELDS, AMC_FREQUENCIES } from "@shared/purchasing";
 import { formatAppDate, formatMoney, todayInQatar } from "@shared/format";
@@ -11,9 +11,9 @@ import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Input, Textarea } from "@/components/ui/form";
+import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
-import { ErrorState, Spinner } from "@/components/ui/states";
+import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
 import { DetailsSection, RecordLayout } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
@@ -70,6 +70,7 @@ const columns: ListColumn<AmcListRow>[] = [
 
 export function AmcListPage() {
   const { user, division } = useSession();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [adding, setAdding] = useState(false);
   const canEdit = permissionFor(user, division, "amc") === "edit";
@@ -90,11 +91,17 @@ export function AmcListPage() {
         extraParams={{ divisionId: division?.id, projectId: params.get("projectId") ?? undefined }}
         rowHref={(r) => `/amc/${r.id}`}
         actions={
-          canEdit && (
-            <Button variant="neutral" onClick={() => setAdding(true)} data-testid="new-amc">
-              <Plus /> New AMC contract
+          <>
+            {/* Dad #1126: the year's visits month by month. */}
+            <Button variant="neutral" onClick={() => navigate("/amc/calendar")} data-testid="amc-calendar-open">
+              <CalendarDays /> Calendar
             </Button>
-          )
+            {canEdit && (
+              <Button variant="neutral" onClick={() => setAdding(true)} data-testid="new-amc">
+                <Plus /> New AMC contract
+              </Button>
+            )}
+          </>
         }
         mobileTitle={(r) => `${r.projectCode} - ${r.projectName}`}
         mobileSubtitle={(r) => (
@@ -582,5 +589,99 @@ export function AmcRemindersCard() {
         ))}
       </ul>
     </Card>
+  );
+}
+
+const CAL_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+interface AmcCalendarRow {
+  contractId: number;
+  projectCode: string;
+  projectName: string;
+  clientName: string;
+  visits: { id: number; date: string; status: string }[];
+}
+
+/** Dad #1126: Jan-Dec calendar of the AMC visits, one row per contract; each visit shows its date, coloured by status. */
+export function AmcCalendarPage() {
+  const { division } = useSession();
+  const today = todayInQatar();
+  const thisYear = Number(today.slice(0, 4));
+  const [year, setYear] = useState(thisYear);
+  const q = useQuery({
+    queryKey: ["amc-calendar", year, division?.id],
+    queryFn: () => api<{ rows: AmcCalendarRow[] }>(`/amc/calendar${qs({ year, divisionId: division?.id })}`),
+  });
+  const rows = q.data?.rows ?? [];
+  const tone = (v: { date: string; status: string }) =>
+    v.status === "done" ? "bg-[#cdefc4] text-[#194e31]" : v.status === "skipped" ? "bg-[#ecebea] text-ink-2 line-through" : v.date < today ? "bg-[#fddde3] text-[#8e030f]" : "bg-[#d8e6fe] text-[#0b3a7a]";
+  return (
+    <div className="space-y-3">
+      <Card>
+        <CardHeader
+          icon={<CalendarDays />}
+          title="AMC calendar"
+          actions={
+            <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="w-28" aria-label="Year" data-testid="amc-cal-year">
+              {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </Select>
+          }
+        />
+        <p className="px-4 pb-3 text-xs text-muted">Blue: scheduled · Red: late · Green: done · Grey: skipped. Click a date to open the contract.</p>
+      </Card>
+      {q.isLoading ? (
+        <Spinner />
+      ) : q.isError ? (
+        <ErrorState message={q.error.message} onRetry={() => q.refetch()} />
+      ) : rows.length === 0 ? (
+        <EmptyState icon={<CalendarDays />} title={`No AMC visits in ${year}`} body="Visits of the AMC contracts show here, month by month." />
+      ) : (
+        <Card>
+          <div className="max-h-[calc(100vh-14rem)] overflow-auto">
+            <table className="w-full border-collapse text-[9pt]" data-testid="amc-calendar">
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-canvas text-ink-2">
+                  <th className="sticky start-0 z-10 min-w-64 border-b border-e border-line bg-canvas px-2 py-2 text-start">AMC contract</th>
+                  {CAL_MONTHS.map((m) => (
+                    <th key={m} className="min-w-16 border-b border-e border-line bg-canvas px-2 py-2 text-start">
+                      {m}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.contractId} className="border-b border-line">
+                    <td className="sticky start-0 z-10 max-w-80 border-e border-line bg-white px-2 py-1">
+                      <Link to={`/amc/${r.contractId}`} className="line-clamp-2 text-info hover:underline">
+                        {r.projectCode} - {r.projectName}
+                      </Link>
+                      <span className="text-muted">{r.clientName}</span>
+                    </td>
+                    {CAL_MONTHS.map((_, i) => (
+                      <td key={i} className="border-e border-line px-1 py-1 align-top">
+                        <div className="flex flex-wrap gap-1">
+                          {r.visits
+                            .filter((v) => Number(v.date.slice(5, 7)) === i + 1)
+                            .map((v) => (
+                              <Link key={v.id} to={`/amc/${r.contractId}`} className={`whitespace-nowrap rounded px-1.5 py-0.5 font-medium ${tone(v)}`} title={`${formatAppDate(v.date)} · ${v.status}`} data-testid={`amc-cal-visit-${v.id}`}>
+                                {formatAppDate(v.date).slice(0, 6)}
+                              </Link>
+                            ))}
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
   );
 }

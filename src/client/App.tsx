@@ -19,7 +19,7 @@ import { ApprovalsPage } from "@/pages/approvals";
 import { PaymentEditorPage, PaymentRecordPage, PaymentsListPage } from "@/pages/payments";
 import { BankRecordPage, BanksPage } from "@/pages/banks";
 import { ExpenseEditorPage, ExpenseRecordPage, ExpensesListPage } from "@/pages/expenses";
-import { AmcListPage, AmcRecordPage } from "@/pages/amc";
+import { AmcCalendarPage, AmcListPage, AmcRecordPage } from "@/pages/amc";
 import { ProfitReportPage } from "@/pages/reports";
 import { AttendancePage, EmployeeRecordPage, EmployeesListPage, SalaryRunRecordPage, SalaryRunsListPage } from "@/pages/people";
 import { LetterEditorPage, LetterRecordPage, LettersListPage, LetterTemplatesPage } from "@/pages/letters";
@@ -102,6 +102,7 @@ function SignedInApp() {
             <Route path="expenses/:id" element={<ExpenseRecordPage />} />
             <Route path="expenses/:id/edit" element={<ExpenseEditorPage />} />
             <Route path="amc" element={<AmcListPage />} />
+            <Route path="amc/calendar" element={<AmcCalendarPage />} />
             <Route path="amc/:id" element={<AmcRecordPage />} />
             <Route path="reports" element={<ProfitReportPage />} />
             <Route path="employees" element={<EmployeesListPage />} />

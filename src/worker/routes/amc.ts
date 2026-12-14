@@ -105,6 +105,38 @@ amc.get("/amc", async (c) => {
   );
 });
 
+/** Dad #1126: a Jan-Dec calendar of the AMC visits planned in a year, one row per contract (not cancelled ones). */
+amc.get("/amc/calendar", async (c) => {
+  const year = Number(c.req.query("year"));
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return c.json({ error: "Invalid year" }, 400);
+  const divisionId = Number(c.req.query("divisionId")) || null;
+  const user = c.get("user");
+  const w = new Where();
+  w.raw("a.status <> 'cancelled'");
+  w.add((n) => `v.scheduled_date BETWEEN ${n(`${year}-01-01`)} AND ${n(`${year}-12-31`)}`);
+  if (divisionId) w.add((n) => `a.division_id = ${n(divisionId)}`);
+  if (!user.isSuperAdmin) {
+    const hidden = Object.entries(user.permissions.amc ?? {}).filter(([, l]) => l === "none").map(([d]) => Number(d));
+    if (hidden.length) w.raw(`a.division_id NOT IN (${hidden.join(",")})`);
+  }
+  w.raw(notPrivate(user, "cl"));
+  const res = await c.env.DB.prepare(
+    `SELECT a.id AS contractId, pr.code AS projectCode, pr.description AS projectName, cl.name AS clientName,
+            v.id, v.scheduled_date AS scheduledDate, v.status
+     FROM amc_visits v JOIN amc_contracts a ON a.id = v.contract_id JOIN projects pr ON pr.id = a.project_id JOIN clients cl ON cl.id = pr.client_id
+     ${w.sql} ORDER BY cl.code, pr.seq, a.id, v.scheduled_date`,
+  )
+    .bind(...w.params)
+    .all<{ contractId: number; projectCode: string; projectName: string; clientName: string; id: number; scheduledDate: string; status: string }>();
+  const rows = new Map<number, { contractId: number; projectCode: string; projectName: string; clientName: string; visits: { id: number; date: string; status: string }[] }>();
+  for (const r of res.results ?? []) {
+    const row = rows.get(r.contractId) ?? { contractId: r.contractId, projectCode: r.projectCode, projectName: r.projectName, clientName: r.clientName, visits: [] };
+    row.visits.push({ id: r.id, date: r.scheduledDate, status: r.status });
+    rows.set(r.contractId, row);
+  }
+  return c.json({ rows: [...rows.values()] });
+});
+
 /** Home dashboard: contracts to renew and visits that are late. */
 amc.get("/amc/reminders", async (c) => {
   const divisionId = Number(c.req.query("divisionId")) || null;
