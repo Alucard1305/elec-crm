@@ -35,4 +35,18 @@ describe("project calendar (#1090, #1097, #1110)", () => {
     expect(rows[0]).toMatchObject({ months: { 3: "2 pumps" }, calendarDivision: "EQ TECH" });
     expect((await get(2028))[0]).toMatchObject({ months: {}, calendarDivision: "EQ TECH" });
   });
+
+  it("is for Super Admins only (#1115)", async () => {
+    const { d1 } = createD1();
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 2, email: "staff@example.com", name: "Staff", isSuperAdmin: false, isAdmin: true, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    const env = { DB: d1 } as never;
+    expect((await app.request("/projects/calendar?year=2027", {}, env)).status).toBe(403);
+    const put = await app.request("/projects/1/calendar", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year: 2027, month: 1, text: "x" }) }, env);
+    expect(put.status).toBe(403);
+  });
 });

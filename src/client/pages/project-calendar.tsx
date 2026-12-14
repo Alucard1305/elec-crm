@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, CalendarDays } from "lucide-react";
 import { formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/form";
+import { Button } from "@/components/ui/button";
+import { useSession } from "@/lib/session";
 import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
 import { ErrorBox } from "@/components/record/entity-form";
 
@@ -14,6 +16,8 @@ interface CalendarRow {
   code: string;
   description: string;
   clientName: string;
+  divisionId: number;
+  divisionName: string;
   calendarDivision: string | null;
   months: Record<string, string>;
   canEdit: boolean;
@@ -43,7 +47,7 @@ function Cell({ row, year, month, value, onError }: { row: CalendarRow; year: nu
       disabled={!row.canEdit}
       maxLength={200}
       aria-label={`${row.code} ${month ? MONTHS[month - 1] : "Division"}`}
-      className="h-8 w-full min-w-24 border-0 bg-transparent px-1.5 text-sm focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
+      className="h-7 w-full min-w-[7.5rem] border-0 bg-transparent px-1.5 text-[9pt] tabular-nums focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
       onBlur={(e) => {
         if (month) e.target.value = tidyMoney(e.target.value);
         void save(e.target.value);
@@ -59,17 +63,41 @@ function monthTotal(rows: CalendarRow[], month: number): number {
   return rows.reduce((sum, r) => sum + (parseMoney(r.months[month] ?? "") ?? 0), 0);
 }
 
-/** Dad #1090, #1097, #1110: Jan-Dec calendar of the open projects, filled in by hand with each month's orders. */
+type SortKey = "project" | "division";
+
+/** Dad #1090, #1097, #1110: Jan-Dec calendar of the open projects, filled in by hand with each month's orders.
+ * Dad #1115: Super Admin only; arrows scroll the grid; a Division filter beside the year; the month header stays put;
+ * 9 pt text; cells hold 12,999,999.00. Dad #1118: Project name and Division headers sort. */
 export function ProjectCalendarPage() {
+  const { divisions, division } = useSession();
   const thisYear = Number(todayInQatar().slice(0, 4));
   const [year, setYear] = useState(thisYear);
+  const [divisionId, setDivisionId] = useState(division && !division.isGroup ? division.id : 0);
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
   const q = useQuery({
     queryKey: ["project-calendar", year],
     queryFn: () => api<{ rows: CalendarRow[] }>(`/projects/calendar?year=${year}`),
   });
-  const rows = q.data?.rows ?? [];
+  const rows = useMemo(() => {
+    const list = (q.data?.rows ?? []).filter((r) => !divisionId || r.divisionId === divisionId);
+    if (!sort) return list;
+    const text = (r: CalendarRow) => (sort.key === "project" ? `${r.code} - ${r.description}` : (r.calendarDivision ?? ""));
+    const sorted = [...list].sort((a, b) => text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: "base" }));
+    return sort.desc ? sorted.reverse() : sorted;
+  }, [q.data, divisionId, sort]);
   const totals = MONTHS.map((_, i) => monthTotal(rows, i + 1));
+  const scroll = (left: number, top: number) => grid.current?.scrollBy({ left, top, behavior: "smooth" });
+  const sortBy = (key: SortKey) => setSort((s) => (s?.key === key ? { key, desc: !s.desc } : { key, desc: false }));
+  const SortHead = ({ k, label, className }: { k: SortKey; label: string; className: string }) => (
+    <th className={className} aria-sort={sort?.key === k ? (sort.desc ? "descending" : "ascending") : "none"}>
+      <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink" data-testid={`cal-sort-${k}`}>
+        {label}
+        {sort?.key === k ? sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" /> : <ArrowUpDown className="size-3 opacity-50" />}
+      </button>
+    </th>
+  );
   return (
     <div className="space-y-3">
       <Card>
@@ -77,13 +105,33 @@ export function ProjectCalendarPage() {
           icon={<CalendarDays />}
           title="Project calendar"
           actions={
-            <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="w-28" aria-label="Year" data-testid="cal-year">
-              {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </Select>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-1">
+                <Button size="icon" onClick={() => scroll(-400, 0)} aria-label="Scroll left" data-testid="cal-left"><ArrowLeft /></Button>
+                <Button size="icon" onClick={() => scroll(400, 0)} aria-label="Scroll right" data-testid="cal-right"><ArrowRight /></Button>
+              </div>
+              <div className="flex gap-1">
+                <Button size="icon" onClick={() => scroll(0, -300)} aria-label="Scroll up" data-testid="cal-up"><ArrowUp /></Button>
+                <Button size="icon" onClick={() => scroll(0, 300)} aria-label="Scroll down" data-testid="cal-down"><ArrowDown /></Button>
+              </div>
+              <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="w-28" aria-label="Year" data-testid="cal-year">
+                {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </Select>
+              <Select value={String(divisionId)} onChange={(e) => setDivisionId(Number(e.target.value))} className="w-44" aria-label="Division" data-testid="cal-division">
+                <option value="0">All divisions</option>
+                {divisions
+                  .filter((d) => !d.isGroup && d.slug !== "urban-capital")
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </Select>
+            </div>
           }
         />
         {error && (
@@ -99,52 +147,55 @@ export function ProjectCalendarPage() {
       ) : rows.length === 0 ? (
         <EmptyState icon={<CalendarDays />} title="No open projects" body="Open projects show here." />
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm" data-testid="project-calendar">
-            <thead>
-              <tr className="bg-canvas text-start text-xs text-ink-2">
-                <th className="sticky start-0 z-10 min-w-64 border-b border-e border-line bg-canvas px-2 py-2 text-start">Project name</th>
-                {MONTHS.map((m) => (
-                  <th key={m} className="border-b border-e border-line px-2 py-2 text-start">
-                    {m}
-                  </th>
+        <Card>
+          {/* Its own scroll box, so the month header stays at the top and the arrows have something to move. */}
+          <div ref={grid} className="max-h-[calc(100vh-14rem)] overflow-auto" data-testid="cal-grid">
+            <table className="w-full border-collapse text-[9pt]" data-testid="project-calendar">
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-canvas text-start text-ink-2">
+                  <SortHead k="project" label="Project name" className="sticky start-0 z-10 min-w-64 border-b border-e border-line bg-canvas px-2 py-2 text-start" />
+                  {MONTHS.map((m) => (
+                    <th key={m} className="border-b border-e border-line bg-canvas px-2 py-2 text-start">
+                      {m}
+                    </th>
+                  ))}
+                  <SortHead k="division" label="Division" className="border-b border-line bg-canvas px-2 py-2 text-start" />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={`${r.id}-${year}`} className="border-b border-line">
+                    <td className="sticky start-0 z-10 max-w-80 border-e border-line bg-white px-2 py-1" title={r.clientName}>
+                      <Link to={`/projects/${r.id}`} className="line-clamp-2 text-info hover:underline">
+                        {r.code} - {r.description}
+                      </Link>
+                    </td>
+                    {MONTHS.map((_, i) => (
+                      <td key={i} className="border-e border-line p-0">
+                        <Cell row={r} year={year} month={i + 1} value={r.months[i + 1] ?? ""} onError={setError} />
+                      </td>
+                    ))}
+                    <td className="p-0">
+                      <Cell row={r} year={year} month={0} value={r.calendarDivision ?? ""} onError={setError} />
+                    </td>
+                  </tr>
                 ))}
-                <th className="border-b border-line px-2 py-2 text-start">Division</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.id}-${year}`} className="border-b border-line">
-                  <td className="sticky start-0 z-10 max-w-80 border-e border-line bg-white px-2 py-1" title={r.clientName}>
-                    <Link to={`/projects/${r.id}`} className="line-clamp-2 text-[10pt] text-info hover:underline">
-                      {r.code} - {r.description}
-                    </Link>
-                  </td>
-                  {MONTHS.map((_, i) => (
-                    <td key={i} className="border-e border-line p-0">
-                      <Cell row={r} year={year} month={i + 1} value={r.months[i + 1] ?? ""} onError={setError} />
+              </tbody>
+              <tfoot className="sticky bottom-0 z-20">
+                <tr className="bg-canvas font-semibold tabular-nums" data-testid="cal-totals">
+                  <td className="sticky start-0 z-10 border-e border-line bg-canvas px-2 py-2">Totals</td>
+                  {totals.map((t, i) => (
+                    <td key={i} className="whitespace-nowrap border-e border-line bg-canvas px-1.5 py-2 text-end">
+                      {t ? formatMoney(t) : ""}
                     </td>
                   ))}
-                  <td className="p-0">
-                    <Cell row={r} year={year} month={0} value={r.calendarDivision ?? ""} onError={setError} />
+                  <td className="whitespace-nowrap bg-canvas px-2 py-2" data-testid="cal-total-qar">
+                    Total QAR {formatMoney(totals.reduce((a, b) => a + b, 0))}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="bg-canvas font-semibold tabular-nums" data-testid="cal-totals">
-                <td className="sticky start-0 z-10 border-e border-line bg-canvas px-2 py-2">Totals</td>
-                {totals.map((t, i) => (
-                  <td key={i} className="border-e border-line px-1.5 py-2 text-end">
-                    {t ? formatMoney(t) : ""}
-                  </td>
-                ))}
-                <td className="whitespace-nowrap px-2 py-2" data-testid="cal-total-qar">
-                  Total QAR {formatMoney(totals.reduce((a, b) => a + b, 0))}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
+              </tfoot>
+            </table>
+          </div>
         </Card>
       )}
     </div>

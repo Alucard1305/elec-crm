@@ -239,6 +239,7 @@ projects.get("/calendar", async (c) => {
   const year = Number(c.req.query("year"));
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return c.json({ error: "Invalid year" }, 400);
   const user = c.get("user");
+  if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can open the project calendar." }, 403); // Dad #1115
   const w = new Where();
   w.raw("d.slug <> 'urban-capital'");
   w.raw("p.status = 'open'"); // Dad #1110: open projects only
@@ -250,7 +251,7 @@ projects.get("/calendar", async (c) => {
   const db = c.env.DB;
   const [rows, cells] = await db.batch([
     db.prepare(
-      `SELECT p.id, p.code, p.description, p.division_id AS divisionId, p.calendar_division AS calendarDivision, c.name AS clientName
+      `SELECT p.id, p.code, p.description, p.division_id AS divisionId, p.calendar_division AS calendarDivision, d.name AS divisionName, c.name AS clientName
        FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id ${w.sql}
        ORDER BY c.code, p.seq, p.id`,
     ).bind(...w.params),
@@ -282,6 +283,7 @@ projects.put("/:id{[0-9]+}/calendar", async (c) => {
   const { year, month, text } = parsed.data;
   const id = Number(c.req.param("id"));
   const user = c.get("user");
+  if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can change the project calendar." }, 403); // Dad #1115
   const db = c.env.DB;
   const p = await db.prepare("SELECT division_id FROM projects WHERE id = ?1").bind(id).first<{ division_id: number }>();
   if (!p) return c.json({ error: "Project not found" }, 404);

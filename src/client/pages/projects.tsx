@@ -332,7 +332,7 @@ export function ProjectFormDialog({
 }
 
 export function ProjectsListPage() {
-  const { division } = useSession();
+  const { user, division } = useSession();
   // Urban Capital calls its projects Landlords (Dad #915/#934).
   const word = division?.slug === "urban-capital" ? "Landlord" : "Project";
   const columns = useMemo(() => columnsFor(word), [word]);
@@ -363,7 +363,8 @@ export function ProjectsListPage() {
         actions={
           <>
             {/* Jan-Dec calendar of all projects, filled in by hand (Dad #1090, #1097). Not for the Urban Capital units. */}
-            {division?.slug !== "urban-capital" && (
+            {/* Super Admin only (Dad #1115). */}
+            {user.isSuperAdmin && division?.slug !== "urban-capital" && (
               <Button variant="neutral" onClick={() => navigate("/projects/calendar")} data-testid="project-calendar-open">
                 <CalendarDays /> Calendar
               </Button>
