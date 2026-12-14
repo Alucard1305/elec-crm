@@ -59,7 +59,7 @@ function ClientCodeJump() {
       <div className="flex gap-2">
         <Input
           id="client-code"
-          placeholder="e.g. 10357 or Carillion"
+          placeholder="e.g. 10357 or St Regis Hotel"
           value={code}
           onChange={(e) => {
             setCode(e.target.value);
