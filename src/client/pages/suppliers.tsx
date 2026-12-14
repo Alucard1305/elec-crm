@@ -63,8 +63,8 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
     <EntityFormDialog
       title={inline ? "Details" : supplier ? `Edit ${supplier.code} · ${supplier.name}` : "New supplier"}
       inline={inline}
-      // Short fields three per row (Dad #1019).
-      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
+      // Short fields three per row (Dad #1019); Company name two columns, Status beside it (Dad #1160).
+      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3 lg:[&>[data-wide]:first-child]:col-span-2"
       fields={SUPPLIER_FIELDS}
       initial={supplier ?? { code: next.data?.code ?? "" }}
       idPrefix="supplier"

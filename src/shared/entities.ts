@@ -90,6 +90,8 @@ export const CONTACT_FIELDS: FieldDef[] = [
 
 export const SUPPLIER_FIELDS: FieldDef[] = [
   { key: "name", col: "name", label: "Company name", kind: "text", required: true, max: 200, wide: true, aliases: ["supplier", "supplier name", "vendor", "company", "fornitore"] },
+  // Dad #1160: Status on the first row, right of a shorter Company name.
+  { key: "status", col: "status", label: "Status", kind: "select", options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }], default: "active" },
   { key: "code", col: "code", label: "Supplier code", kind: "code", required: true, max: 20, pattern: "^[A-Za-z0-9._-]{1,20}$", patternMessage: "Letters, numbers, dots and dashes only", aliases: ["supplier code", "code", "vendor code", "codice"] },
   { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese"] },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
@@ -100,7 +102,6 @@ export const SUPPLIER_FIELDS: FieldDef[] = [
   { key: "email", col: "email", label: "Email", kind: "email", max: 200, aliases: ["e-mail", "mail"] },
   { key: "website", col: "website", label: "Website", kind: "text", max: 200, aliases: ["web", "url"] },
   { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, suggestions: PAYMENT_TERMS, aliases: ["terms"] },
-  { key: "status", col: "status", label: "Status", kind: "select", options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }], default: "active" },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks"] },
 ];
 
