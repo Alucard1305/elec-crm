@@ -306,3 +306,32 @@ projects.put("/:id{[0-9]+}/calendar", async (c) => {
   }
   return c.json({ ok: true });
 });
+
+/** What can point at a project (except its calendar cells, deleted with it); one link blocks the delete. */
+const PROJECT_LINKS: [table: string, label: string][] = [
+  ["estimates", "estimates"], ["client_purchase_orders", "client POs"], ["invoices", "invoices"], ["delivery_notes", "delivery notes"],
+  ["rfqs", "RFQs"], ["supplier_purchase_orders", "supplier POs"], ["letters", "letters"], ["payments_received", "payments"],
+  ["bank_transactions", "bank transactions"], ["expenses", "cash expenses"], ["amc_contracts", "AMC contracts"], ["uc_units", "units"], ["uc_furniture", "furniture"],
+];
+
+/** Dad #1184: delete a project typed by mistake. Super Admin only, and only when nothing is linked to it. */
+projects.delete("/:id{[0-9]+}", async (c) => {
+  const user = c.get("user");
+  if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can delete projects." }, 403);
+  const id = Number(c.req.param("id"));
+  const db = c.env.DB;
+  const p = await db.prepare("SELECT code, description, division_id FROM projects WHERE id = ?1").bind(id).first<{ code: string; description: string; division_id: number }>();
+  if (!p) return c.json({ error: "Project not found" }, 404);
+  const counts = await db.batch(PROJECT_LINKS.map(([t]) => db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE project_id = ?1`).bind(id)));
+  const linked = PROJECT_LINKS.flatMap(([, label], i) => {
+    const n = Number((counts[i]?.results?.[0] as { n: number } | undefined)?.n ?? 0);
+    return n ? [`${n} ${label}`] : [];
+  });
+  if (linked.length) return c.json({ error: `${p.code} cannot be deleted: it has ${linked.join(", ")}.` }, 409);
+  await db.batch([
+    db.prepare("DELETE FROM project_calendar WHERE project_id = ?1").bind(id),
+    db.prepare("DELETE FROM projects WHERE id = ?1").bind(id),
+    auditStatement(db, { userId: user.id, divisionId: p.division_id, entityType: "project", entityId: id, action: "delete", summary: `Deleted project ${p.code} · ${p.description}` }),
+  ]);
+  return c.json({ ok: true });
+});

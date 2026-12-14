@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, FolderKanban, Plus } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarDays, FolderKanban, Plus, Trash2 } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "@shared/entities";
 import { formatAppDate, formatMoney } from "@shared/format";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
@@ -17,7 +17,8 @@ import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
-import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
+import { EntityFormDialog, ErrorBox, type RefOption } from "@/components/record/entity-form";
+import { Modal } from "@/components/ui/modal";
 import { ClientPicker } from "@/components/record/client-picker";
 import { Input } from "@/components/ui/form";
 import { DocRelatedList } from "./documents";
@@ -95,6 +96,51 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
   },
   { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" },
 ];
+
+/** Dad #1184: DELETE at the end of each row (Super Admins). The server refuses a project that has documents, payments or expenses. */
+function ProjectDeleteCell({ row }: { row: ProjectListRow }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const del = useMutation({
+    mutationFn: () => api(`/projects/${row.id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["projects"] });
+      setOpen(false);
+    },
+    onError: (e) => setError(e instanceof ApiError ? e.message : "Deleting failed. Try again."),
+  });
+  // The clicks (also inside the dialog) must not open the record.
+  return (
+    <span onClick={(e) => e.stopPropagation()}>
+      <Button variant="danger" size="sm" onClick={() => { setError(null); setOpen(true); }} data-testid={`project-delete-${row.id}`}>
+        <Trash2 /> DELETE
+      </Button>
+      {open && (
+        <Modal
+          open
+          onOpenChange={setOpen}
+          title={`Delete ${projectName(row)}?`}
+          footer={
+            <>
+              <Button onClick={() => setOpen(false)}>{t("form.cancel")}</Button>
+              <Button variant="danger" onClick={() => del.mutate()} disabled={del.isPending} data-testid="project-delete-confirm">
+                {del.isPending ? "Deleting…" : "Yes, delete"}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            <p>The project and its calendar cells are deleted for good. A project with documents, payments or expenses cannot be deleted.</p>
+            <ErrorBox message={error} />
+          </div>
+        </Modal>
+      )}
+    </span>
+  );
+}
+
+const deleteColumn: ListColumn<ProjectListRow> = { id: "delete", header: "", cell: ({ row }) => <ProjectDeleteCell row={row.original} />, exportValue: () => "" };
 
 /** "COOLING DIVISION" → "Cooling"; MEP stays an acronym. */
 const subLabel = (v: string) => (v === "MEP DIVISION" ? "MEP" : v.replace(/ DIVISION$/, "").replace(/\B\w+/g, (w) => w.toLowerCase()));
@@ -335,7 +381,7 @@ export function ProjectsListPage() {
   const { user, division } = useSession();
   // Urban Capital calls its projects Landlords (Dad #915/#934).
   const word = division?.slug === "urban-capital" ? "Landlord" : "Project";
-  const columns = useMemo(() => columnsFor(word), [word]);
+  const columns = useMemo(() => (user.isSuperAdmin ? [...columnsFor(word), deleteColumn] : columnsFor(word)), [word, user.isSuperAdmin]);
   const canEdit = usePermission("projects") === "edit";
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
