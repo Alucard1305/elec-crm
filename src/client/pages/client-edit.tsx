@@ -24,6 +24,12 @@ function useClientForm() {
   return { uc, party: uc ? "tenant" : "client", fields, ucId: uc ? String(division!.id) : null };
 }
 
+// Short fields three per row (Dad #1019); Address two columns wide, Currency beside it under Country (Dad #1105, #1107).
+// Dad #1222: City, PO Box, CR, Tax, Credit limit, Status and Division at half width, in pairs.
+const CLIENT_GRID =
+  "lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]:not(:has(#client-address))]:col-span-6 lg:[&>:has(#client-address)]:col-span-4 " +
+  "lg:[&>:has(:is(#client-city,#client-poBox,#client-crNumber,#client-taxNumber,#client-creditLimit,#client-status,[data-testid=client-divisions]))]:col-span-1";
+
 /**
  * inline: the client page's Details card, always editable (Dad #1010).
  * No Division ticks on the form (Dad #1105): divisions set earlier (#706) stay stored and still decide who sees the client (#779).
@@ -41,8 +47,7 @@ export function ClientEditDialog({ client: c, hasProjects, onClose, inline, divi
     <EntityFormDialog
       title={inline ? "Details" : `Edit ${c.code} · ${c.name}`}
       inline={inline}
-      // Short fields three per row (Dad #1019); Address two columns wide, Currency beside it under Country (Dad #1105, #1107).
-      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]:not(:has(#client-address))]:col-span-3 lg:[&>:has(#client-address)]:col-span-2"
+      gridClassName={CLIENT_GRID}
       fields={fields}
       initial={showDivision ? { ...c, division_names: divisionNames } : c}
       // Dad #1203: in a box like the other fields, still read only.
@@ -73,6 +78,7 @@ export function NewClientDialog({ onClose }: { onClose: () => void }) {
       title={`New ${form.party}`}
       fields={form.fields}
       initial={{ code: next.data?.code ?? "" }}
+      gridClassName={CLIENT_GRID}
       idPrefix="client"
       submitLabel={`Create ${form.party}`}
       hints={{ code: "Suggested: the next free code. You can change it." }}
