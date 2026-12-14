@@ -499,7 +499,7 @@ function VisitDialog({ contractId, visit, onClose }: { contractId: number; visit
 export function AmcRelated({ projectId, projectLabel }: { projectId: number; projectLabel: string }) {
   const { user, division } = useSession();
   const [adding, setAdding] = useState(false);
-  const q = useQuery({ queryKey: ["amc", "related", projectId], queryFn: () => api<{ rows: AmcListRow[]; total: number }>(`/amc${qs({ projectId, view: "all", pageSize: 10 })}`) });
+  const q = useQuery({ queryKey: ["amc", "related", projectId, division?.id], queryFn: () => api<{ rows: AmcListRow[]; total: number }>(`/amc${qs({ projectId, divisionId: division?.id, view: "all", pageSize: 10 })}`) });
   const canEdit = permissionFor(user, division, "amc") === "edit";
   return (
     <>

@@ -507,7 +507,8 @@ export function ExpenseRecordPage() {
 /** Expenses of a project or supplier (related list). */
 export function ExpensesRelated({ projectId, supplierId }: { projectId?: number; supplierId?: number }) {
   const navigate = useNavigate();
-  const params = new URLSearchParams({ pageSize: "10", ...(projectId ? { projectId: String(projectId) } : {}), ...(supplierId ? { supplierId: String(supplierId) } : {}) });
+  const { division } = useSession();
+  const params = new URLSearchParams({ pageSize: "10", ...(division ? { divisionId: String(division.id) } : {}), ...(projectId ? { projectId: String(projectId) } : {}), ...(supplierId ? { supplierId: String(supplierId) } : {}) });
   const q = useQuery({ queryKey: ["expenses", "related", params.toString()], queryFn: () => api<{ rows: ExpenseListRow[]; total: number; sums: { total: number } }>(`/expenses?${params}`) });
   const rows = q.data?.rows ?? [];
   return (

@@ -15,14 +15,16 @@ search.get("/", async (c) => {
   if (q.length < 2) return c.json({ results: [] });
   const db = c.env.DB;
   const user = c.get("user");
+  // Dad #1134: with one company selected, only its projects; clients, products and suppliers are shared.
+  const divisionId = Number(c.req.query("divisionId")) || null;
   const [cl, pr, pd, sp] = await db.batch([
     db.prepare(
       `SELECT id, code, name, city FROM clients cl WHERE status <> 'deleted' AND ${notPrivate(user, "cl")} AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY code LIMIT 6`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "prefix")),
     db.prepare(
       `SELECT p.id, p.code, p.description, c.name AS clientName FROM projects p JOIN clients c ON c.id = p.client_id
-       WHERE p.code LIKE ?1 ESCAPE '\\' AND ${notPrivate(user, "c")} ORDER BY p.code LIMIT 6`,
-    ).bind(likePattern(q, "prefix")),
+       WHERE p.code LIKE ?1 ESCAPE '\\' AND (?2 IS NULL OR p.division_id = ?2) AND ${notPrivate(user, "c")} ORDER BY p.code LIMIT 6`,
+    ).bind(likePattern(q, "prefix"), divisionId),
     db.prepare(
       `SELECT id, code, description, brand FROM products WHERE is_active = 1 AND ${notPrivate(user, "products")} AND (code LIKE ?1 ESCAPE '\\' OR description LIKE ?2 ESCAPE '\\')
        ORDER BY CASE WHEN code LIKE ?1 ESCAPE '\\' THEN 0 ELSE 1 END, code LIMIT 5`,

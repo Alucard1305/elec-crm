@@ -604,7 +604,8 @@ function DocEditor({ type, id, initial, title, locked, inline, onCancel }: { typ
             // Estimate: Project (3rd) spans two rows so Payment terms and Delivery sit under Division and Client (Dad #1047).
             gridClassName={`lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3${type === "estimate" && !uc ? " lg:[&>:nth-child(3)]:row-span-2" : ""}`}
             refOptions={{
-              divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
+              // Dad #1134: with one company selected, its documents can only be in that company (or stay where they were).
+              divisionId: divisions.filter((d) => !division || d.id === division.id || String(d.id) === String(values.divisionId)).map((d) => ({ value: d.id, label: d.name })),
               contactId: contacts.data ?? [],
               supplierId: supplierOptions.data ?? [],
               supplierContactId: supplierContacts.data ?? [],
@@ -2155,6 +2156,7 @@ export function DocRelatedList({
   const params = new URLSearchParams({
     pageSize: "10",
     view: "active",
+    ...(division ? { divisionId: String(division.id) } : {}), // Dad #1134
     ...(filter.clientId ? { clientId: String(filter.clientId) } : {}),
     ...(filter.supplierId ? { supplierId: String(filter.supplierId) } : {}),
     ...(filter.projectId ? { projectId: String(filter.projectId) } : {}),

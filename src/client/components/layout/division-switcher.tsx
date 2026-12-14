@@ -1,6 +1,7 @@
 import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronDown, LayoutGrid } from "lucide-react";
 import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/lib/session";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -9,9 +10,14 @@ import { cn } from "@/lib/cn";
 export function DivisionSwitcher() {
   const { divisions, division, setDivisionSlug } = useSession();
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const pick = (slug: string | null) => {
     setDivisionSlug(slug);
     setOpen(false);
+    // Dad #1134: switching company leaves a record of the old one; go back to that tab's list. Products are shared (#1136).
+    const m = /^\/([a-z-]+)\/(\d+|new)(\/|$)/.exec(pathname);
+    if (slug && m && !["products", "clients", "suppliers"].includes(m[1]!)) navigate(`/${m[1]}`);
   };
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>

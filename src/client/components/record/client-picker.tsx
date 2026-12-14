@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ClientListRow, Paged } from "@shared/types";
 import { api, qs } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { Input } from "@/components/ui/form";
 
 /** Search box that picks one client by code or name. `value` is the client id as a string. */
@@ -45,10 +46,12 @@ export function ProjectPicker(props: {
   onChange: (id: string, row?: ProjectPickRow) => void;
   disabled?: boolean;
 }) {
+  const { division } = useSession(); // Dad #1134: only the selected company's projects
   return (
     <SearchPicker<ProjectPickRow & { name: string }>
       {...props}
       endpoint="/projects"
+      extra={division ? { divisionId: String(division.id) } : undefined}
       noun="project"
       placeholder="Type project code, name or client…"
       label={(r) => `${r.code} - ${r.description}`}
@@ -90,7 +93,7 @@ function SearchPicker<R extends { id: number; code: string; name?: string }>({
     return () => clearTimeout(h);
   }, [text]);
   const results = useQuery({
-    queryKey: [`${noun}-picker`, debounced],
+    queryKey: [`${noun}-picker`, debounced, extra],
     queryFn: () =>
       api<Paged<R>>(
         `${endpoint}${qs({ q: debounced, pageSize: 8, ...extra })}`,

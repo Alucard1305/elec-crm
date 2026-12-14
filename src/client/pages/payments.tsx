@@ -664,7 +664,7 @@ export function PaymentsRelated({ clientId, projectId }: { clientId?: number; pr
   const { user, division } = useSession();
   const navigate = useNavigate();
   const canEdit = permissionFor(user, division, "payments") === "edit";
-  const params = new URLSearchParams({ pageSize: "10", ...(clientId ? { clientId: String(clientId) } : {}), ...(projectId ? { projectId: String(projectId) } : {}) });
+  const params = new URLSearchParams({ pageSize: "10", ...(division ? { divisionId: String(division.id) } : {}), ...(clientId ? { clientId: String(clientId) } : {}), ...(projectId ? { projectId: String(projectId) } : {}) });
   const q = useQuery({ queryKey: ["payments", "related", params.toString()], queryFn: () => api<{ rows: PaymentListRow[]; total: number }>(`/payments?${params}`) });
   const rows = q.data?.rows ?? [];
   return (

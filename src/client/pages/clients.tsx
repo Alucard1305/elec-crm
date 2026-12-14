@@ -6,7 +6,7 @@ import { ClientDeleteCard, ClientEditDialog, ContactDialog, NewClientDialog, Pri
 import { Building2, FolderKanban, UserRound, Plus } from "lucide-react";
 import type { ActivityItem, ClientListRow } from "@shared/types";
 import { formatAppDate, formatMoney } from "@shared/format";
-import { api } from "@/lib/api";
+import { api, qs } from "@/lib/api";
 import { useIsUc, useSession, usePermission } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -107,7 +107,8 @@ interface ClientDetail {
 /** Client record page: shows the shared record-page components. The full Client 360° page arrives in Phase 1. */
 /** Open balance of all approved invoices of a client. */
 function ClientBalance({ clientId }: { clientId: number }) {
-  const q = useQuery({ queryKey: ["docs-invoice", "balance", clientId], queryFn: () => api<{ sums: { balance?: number } }>(`/docs/invoice?clientId=${clientId}&view=unpaid&pageSize=1`) });
+  const { division } = useSession(); // Dad #1134: the selected company's invoices only
+  const q = useQuery({ queryKey: ["docs-invoice", "balance", clientId, division?.id], queryFn: () => api<{ sums: { balance?: number } }>(`/docs/invoice${qs({ clientId, divisionId: division?.id, view: "unpaid", pageSize: 1 })}`) });
   const b = q.data?.sums.balance ?? 0;
   return <span className={b > 0 ? "font-semibold text-danger" : ""}>{q.isLoading ? "…" : `QAR ${formatMoney(b)}`}</span>;
 }

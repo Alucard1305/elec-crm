@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Building2, Factory, FolderKanban, Package, Search } from "lucide-react";
 import type { SearchResult } from "@shared/types";
 import { api, qs } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
@@ -27,9 +28,10 @@ export function GlobalSearch({ className }: { className?: string }) {
   const navigate = useNavigate();
   const listId = useId();
   const q = useDebounced(text.trim(), 200);
+  const { division } = useSession();
   const { data, isFetching } = useQuery({
-    queryKey: ["search", q],
-    queryFn: () => api<{ results: SearchResult[] }>(`/search${qs({ q })}`),
+    queryKey: ["search", q, division?.id],
+    queryFn: () => api<{ results: SearchResult[] }>(`/search${qs({ q, divisionId: division?.id })}`),
     enabled: q.length >= 2,
     staleTime: 30_000,
   });
