@@ -69,7 +69,7 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
       initial={supplier ?? { code: next.data?.code ?? "" }}
       idPrefix="supplier"
       submitLabel={supplier ? undefined : "Create supplier"}
-      hints={supplier ? {} : { code: "Suggested: the next free code. You can change it." }}
+      // No note under Supplier code (Dad #1145).
       onSubmit={async (json) => {
         if (supplier) {
           await api(`/suppliers/${supplier.id}`, { method: "PUT", json });
