@@ -44,7 +44,7 @@ const columns: ListColumn<SupplierListRow>[] = [
       </Link>
     ),
   },
-  { accessorKey: "name", header: "Name" },
+  { accessorKey: "name", header: "Company name" },
   { accessorKey: "city", header: "City" },
   { accessorKey: "country", header: "Country" },
   { accessorKey: "currency", header: "Currency" },
@@ -171,7 +171,7 @@ export function SupplierRecordPage() {
           ) : (
           <DetailsSection
             fields={[
-              { label: "Name", value: s.name },
+              { label: "Company name", value: s.name },
               { label: "Supplier code", value: s.code },
               { label: "Country", value: s.country },
               { label: "Currency", value: s.currency },

@@ -83,7 +83,7 @@ export const CONTACT_FIELDS: FieldDef[] = [
 ];
 
 export const SUPPLIER_FIELDS: FieldDef[] = [
-  { key: "name", col: "name", label: "Name", kind: "text", required: true, max: 200, wide: true, aliases: ["supplier", "supplier name", "vendor", "company", "fornitore"] },
+  { key: "name", col: "name", label: "Company name", kind: "text", required: true, max: 200, wide: true, aliases: ["supplier", "supplier name", "vendor", "company", "fornitore"] },
   { key: "code", col: "code", label: "Supplier code", kind: "code", required: true, max: 20, pattern: "^[A-Za-z0-9._-]{1,20}$", patternMessage: "Letters, numbers, dots and dashes only", aliases: ["supplier code", "code", "vendor code", "codice"] },
   { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese"] },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
