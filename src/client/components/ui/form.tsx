@@ -1,3 +1,4 @@
+import { formatAppDate } from "@shared/format";
 import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -5,10 +6,43 @@ import { t } from "@/lib/i18n";
 const control =
   "w-full rounded border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-info focus:outline-none focus:ring-1 focus:ring-info aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger";
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
-  <input ref={ref} className={cn(control, "h-8", className)} {...p} />
-));
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) =>
+  p.type === "date" ? <DateInput ref={ref} className={className} {...p} /> : <input ref={ref} className={cn(control, "h-8", className)} {...p} />,
+);
 Input.displayName = "Input";
+
+/**
+ * Dad #1132: every date field reads "13 Dec 2026", whatever the computer's language. The browser's own date input sits
+ * invisible on top, so a click opens its calendar and the value stays yyyy-mm-dd for the code.
+ */
+const DateInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, value, onClick, ...p }, ref) => (
+  <div className={cn("relative", className)}>
+    <input
+      ref={ref}
+      value={value}
+      {...p}
+      className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+      onClick={(e) => {
+        try {
+          e.currentTarget.showPicker?.();
+        } catch {
+          // Older browsers: the field still takes typing.
+        }
+        onClick?.(e);
+      }}
+    />
+    <div
+      aria-hidden
+      className={cn(
+        control,
+        "flex h-8 items-center peer-focus:border-info peer-focus:ring-1 peer-focus:ring-info peer-disabled:bg-canvas peer-disabled:text-muted peer-aria-[invalid=true]:border-danger",
+      )}
+    >
+      {formatAppDate(String(value ?? "")) || <span className="text-muted/70">dd Mmm yyyy</span>}
+    </div>
+  </div>
+));
+DateInput.displayName = "DateInput";
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...p }, ref) => (
   <select ref={ref} className={cn(control, "h-8 pe-7", className)} {...p} />
