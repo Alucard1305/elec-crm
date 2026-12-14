@@ -250,7 +250,8 @@ amc.delete("/amc/:id{[0-9]+}", async (c) => {
     .bind(id)
     .first<{ division_id: number; code: string; description: string; done: number; invoices: number; files: number }>();
   if (!a) return c.json({ error: "AMC contract not found." }, 404);
-  const linked = [a.done && `${a.done} visits done or invoiced`, a.invoices && `${a.invoices} invoices`, a.files && `${a.files} files`].filter(Boolean);
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const linked = [a.done && `${count(a.done, "visit")} done or invoiced`, a.invoices && count(a.invoices, "invoice"), a.files && count(a.files, "file")].filter(Boolean);
   if (linked.length) return c.json({ error: `This contract cannot be deleted: it has ${linked.join(", ")}.` }, 409);
   await db.batch([
     db.prepare("DELETE FROM amc_visits WHERE contract_id = ?1").bind(id),
