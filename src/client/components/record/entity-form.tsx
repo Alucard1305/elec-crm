@@ -64,15 +64,17 @@ const OTHER = "__other__";
 function SuggestInput({ options, value, onChange, common, fixed }: { options: readonly string[]; value: string; onChange: (v: string) => void; common: { id: string; disabled?: boolean; "data-testid": string }; fixed?: boolean }) {
   const [typing, setTyping] = useState(false);
   if (fixed) {
+    // "Hotel" typed before the menu existed shows as HOTEL.
+    const shown = options.find((o) => o.toLowerCase() === value.toLowerCase()) ?? value;
     return (
-      <Select value={value} onChange={(e) => onChange(e.target.value)} {...common}>
+      <Select value={shown} onChange={(e) => onChange(e.target.value)} {...common}>
         <option value="">—</option>
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
           </option>
         ))}
-        {value && !options.includes(value) && <option value={value}>{value}</option>}
+        {shown && !options.includes(shown) && <option value={shown}>{shown}</option>}
       </Select>
     );
   }
