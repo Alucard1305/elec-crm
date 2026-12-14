@@ -47,7 +47,7 @@ function Cell({ row, year, month, value, onError }: { row: CalendarRow; year: nu
       disabled={!row.canEdit}
       maxLength={200}
       aria-label={`${row.code} ${month ? MONTHS[month - 1] : "Division"}`}
-      className="h-7 w-full min-w-[7.5rem] border-0 bg-transparent px-1.5 text-[9pt] tabular-nums focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
+      className={`h-6 w-full border-0 bg-transparent px-1 text-[7pt] tabular-nums focus:bg-white focus:outline-none focus:ring-1 focus:ring-info ${month ? "min-w-[4.6rem] text-end" : "min-w-[5rem]"}`}
       onBlur={(e) => {
         if (month) e.target.value = tidyMoney(e.target.value);
         void save(e.target.value);
@@ -67,7 +67,8 @@ type SortKey = "project" | "division";
 
 /** Dad #1090, #1097, #1110: Jan-Dec calendar of the open projects, filled in by hand with each month's orders.
  * Dad #1115: Super Admin only; arrows scroll the grid; a Division filter beside the year; the month header stays put;
- * 9 pt text; cells hold 12,999,999.00. Dad #1118: Project name and Division headers sort. */
+ * 9 pt text; cells hold 12,999,999.00. Dad #1118: Project name and Division headers sort.
+ * Dad #1195: Jan-Dec fit one screen (7-7.5 pt, narrow months). Dad #1205: month amounts align right. */
 export function ProjectCalendarPage() {
   const { divisions, division } = useSession();
   const thisYear = Number(todayInQatar().slice(0, 4));
@@ -150,22 +151,22 @@ export function ProjectCalendarPage() {
         <Card>
           {/* Its own scroll box, so the month header stays at the top and the arrows have something to move. */}
           <div ref={grid} className="max-h-[calc(100vh-14rem)] overflow-auto" data-testid="cal-grid">
-            <table className="w-full border-collapse text-[9pt]" data-testid="project-calendar">
+            <table className="w-full border-collapse text-[7.5pt]" data-testid="project-calendar">
               <thead className="sticky top-0 z-20">
                 <tr className="bg-canvas text-start text-ink-2">
-                  {sortHead("project", "Project name", "sticky start-0 z-10 min-w-64 border-b border-e border-line bg-canvas px-2 py-2 text-start")}
+                  {sortHead("project", "Project name", "sticky start-0 z-10 min-w-44 border-b border-e border-line bg-canvas px-2 py-1.5 text-start")}
                   {MONTHS.map((m) => (
-                    <th key={m} className="border-b border-e border-line bg-canvas px-2 py-2 text-start">
+                    <th key={m} className="border-b border-e border-line bg-canvas px-1 py-1.5 text-end">
                       {m}
                     </th>
                   ))}
-                  {sortHead("division", "Division", "border-b border-line bg-canvas px-2 py-2 text-start")}
+                  {sortHead("division", "Division", "border-b border-line bg-canvas px-1 py-1.5 text-start")}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={`${r.id}-${year}`} className="border-b border-line">
-                    <td className="sticky start-0 z-10 max-w-80 border-e border-line bg-white px-2 py-1" title={r.clientName}>
+                    <td className="sticky start-0 z-10 max-w-56 border-e border-line bg-white px-2 py-0.5" title={r.clientName}>
                       <Link to={`/projects/${r.id}`} className="line-clamp-2 text-info hover:underline">
                         {r.code} - {r.description}
                       </Link>
@@ -185,7 +186,7 @@ export function ProjectCalendarPage() {
                 <tr className="bg-canvas font-semibold tabular-nums" data-testid="cal-totals">
                   <td className="sticky start-0 z-10 border-e border-line bg-canvas px-2 py-2">Totals</td>
                   {totals.map((t, i) => (
-                    <td key={i} className="whitespace-nowrap border-e border-line bg-canvas px-1.5 py-2 text-end">
+                    <td key={i} className="whitespace-nowrap border-e border-line bg-canvas px-1 py-1.5 text-end">
                       {t ? formatMoney(t) : ""}
                     </td>
                   ))}
