@@ -184,7 +184,7 @@ export function ClientRecordPage() {
               { label: "CR number", value: c.cr_number },
               { label: "Tax number", value: c.tax_number },
               { label: "Payment terms", value: c.payment_terms },
-              { label: "Industry", value: c.industry },
+              { label: "Market segment", value: c.industry },
               { label: "Credit limit", value: c.credit_limit !== null ? `${c.currency} ${formatMoney(Number(c.credit_limit))}` : null },
               { label: "Status", value: <StatusPill status={c.status} /> },
               { label: "Notes", value: c.notes, wide: true },

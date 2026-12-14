@@ -36,10 +36,15 @@ export interface FieldDef {
   importOnly?: boolean;
   /** For text: a dropdown of usual values, with "Other…" to type any value. */
   suggestions?: readonly string[];
+  /** With suggestions: a fixed menu, no "Other…". Stays text in the database, so values typed before still show and save. */
+  fixed?: boolean;
 }
 
 /** Usual payment terms (Dad #608). */
 export const PAYMENT_TERMS = ["100% cash in advance", "50% in advance", "50% prior to delivery", "30 days"] as const;
+
+/** Dad #1150: client market segments, A-Z. */
+export const MARKET_SEGMENTS = ["DEFENCE", "HOSPITAL", "HOTEL", "INDUSTRY", "MALL", "PRIVATE", "RESTAURANT", "SCHOOL", "SPORT CENTER"] as const;
 
 export const CURRENCIES = ["QAR", "EUR", "USD", "AED", "SAR", "GBP"] as const;
 const currencyOptions = CURRENCIES.map((c) => ({ value: c, label: c }));
@@ -63,7 +68,8 @@ export const CLIENT_FIELDS: FieldDef[] = [
   { key: "phone", col: "phone", label: "Phone", kind: "phone", max: 60, aliases: ["tel", "telephone", "phone number", "telefono"] },
   { key: "email", col: "email", label: "Email", kind: "email", max: 200, aliases: ["e-mail", "mail"] },
   { key: "website", col: "website", label: "Website", kind: "text", max: 200, aliases: ["web", "url", "sito"] },
-  { key: "industry", col: "industry", label: "Industry", kind: "text", max: 80, aliases: ["sector", "settore"] },
+  // Dad #1150: Industry is now Market segment, a fixed menu (same column).
+  { key: "industry", col: "industry", label: "Market segment", kind: "text", max: 80, suggestions: MARKET_SEGMENTS, fixed: true, aliases: ["industry", "market segment", "segment", "sector", "settore"] },
   { key: "crNumber", col: "cr_number", label: "CR number", kind: "text", max: 60, aliases: ["cr", "cr no", "commercial registration"] },
   { key: "taxNumber", col: "tax_number", label: "Tax number", kind: "text", max: 60, aliases: ["tax", "tax no", "vat", "vat number", "trn"] },
   { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, suggestions: PAYMENT_TERMS, aliases: ["terms", "payment", "pagamento"] },

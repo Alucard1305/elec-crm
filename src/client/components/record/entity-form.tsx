@@ -61,8 +61,21 @@ export function ErrorBox({ message }: { message: string | null }) {
 const OTHER = "__other__";
 
 /** Dropdown of usual values; "Other…" (or a value not in the list) switches to a text box, "List" switches back. */
-function SuggestInput({ options, value, onChange, common }: { options: readonly string[]; value: string; onChange: (v: string) => void; common: { id: string; disabled?: boolean; "data-testid": string } }) {
+function SuggestInput({ options, value, onChange, common, fixed }: { options: readonly string[]; value: string; onChange: (v: string) => void; common: { id: string; disabled?: boolean; "data-testid": string }; fixed?: boolean }) {
   const [typing, setTyping] = useState(false);
+  if (fixed) {
+    return (
+      <Select value={value} onChange={(e) => onChange(e.target.value)} {...common}>
+        <option value="">—</option>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+        {value && !options.includes(value) && <option value={value}>{value}</option>}
+      </Select>
+    );
+  }
   if (typing || (value !== "" && !options.includes(value))) {
     return (
       <div className="flex gap-2">
@@ -158,7 +171,7 @@ export function EntityFields({
               </Select>
             );
           } else if (f.suggestions) {
-            control = <SuggestInput options={f.suggestions} value={str} onChange={(v) => onChange(f.key, v)} common={common} />;
+            control = <SuggestInput options={f.suggestions} value={str} onChange={(v) => onChange(f.key, v)} common={common} fixed={f.fixed} />;
           } else if (f.kind === "textarea") {
             control = <Textarea value={str} onChange={(e) => onChange(f.key, e.target.value)} {...common} />;
           } else {
