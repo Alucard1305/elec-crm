@@ -90,7 +90,7 @@ export function ProjectCalendarPage() {
   const totals = MONTHS.map((_, i) => monthTotal(rows, i + 1));
   const scroll = (left: number, top: number) => grid.current?.scrollBy({ left, top, behavior: "smooth" });
   const sortBy = (key: SortKey) => setSort((s) => (s?.key === key ? { key, desc: !s.desc } : { key, desc: false }));
-  const SortHead = ({ k, label, className }: { k: SortKey; label: string; className: string }) => (
+  const sortHead = (k: SortKey, label: string, className: string) => (
     <th className={className} aria-sort={sort?.key === k ? (sort.desc ? "descending" : "ascending") : "none"}>
       <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink" data-testid={`cal-sort-${k}`}>
         {label}
@@ -153,13 +153,13 @@ export function ProjectCalendarPage() {
             <table className="w-full border-collapse text-[9pt]" data-testid="project-calendar">
               <thead className="sticky top-0 z-20">
                 <tr className="bg-canvas text-start text-ink-2">
-                  <SortHead k="project" label="Project name" className="sticky start-0 z-10 min-w-64 border-b border-e border-line bg-canvas px-2 py-2 text-start" />
+                  {sortHead("project", "Project name", "sticky start-0 z-10 min-w-64 border-b border-e border-line bg-canvas px-2 py-2 text-start")}
                   {MONTHS.map((m) => (
                     <th key={m} className="border-b border-e border-line bg-canvas px-2 py-2 text-start">
                       {m}
                     </th>
                   ))}
-                  <SortHead k="division" label="Division" className="border-b border-line bg-canvas px-2 py-2 text-start" />
+                  {sortHead("division", "Division", "border-b border-line bg-canvas px-2 py-2 text-start")}
                 </tr>
               </thead>
               <tbody>
