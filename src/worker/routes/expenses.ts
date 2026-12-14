@@ -288,8 +288,8 @@ expenses.put("/expenses/:id{[0-9]+}/lock", async (c) => {
   return c.json({ ok: true });
 });
 
-/** First CE number when none is used yet (Dad #990: "il prossimo numero parte da 2629"). */
-export const FIRST_CE_SEQ = 2629;
+/** Lowest next CE number (Dad #1178: "parti dal 2641-26"); a higher number already used keeps counting. */
+export const FIRST_CE_SEQ = 2641;
 const ceSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(200) });
 
 /** Dad #1036: gives the ticked expenses of one division the next CE number ("2629-26"), one number for the whole group. */
@@ -312,7 +312,7 @@ expenses.post("/expenses/ce", async (c) => {
   if (taken) return c.json({ error: `An expense already has CE number ${taken.ce_number}.` }, 409);
   const yy = todayInQatar().slice(2, 4);
   // One statement: the uncorrelated subquery runs once, so the whole group gets the same number and two clicks at once never share one.
-  const next = `(SELECT COALESCE(MAX(ce_seq) + 1, ${FIRST_CE_SEQ}) FROM expenses)`;
+  const next = `(SELECT MAX(COALESCE(MAX(ce_seq) + 1, 0), ${FIRST_CE_SEQ}) FROM expenses)`;
   const n = ids.length;
   const done = (
     await db
