@@ -182,10 +182,8 @@ clients.put("/:id{[0-9]+}", async (c) => {
     }
     const projects = (await db.prepare("SELECT id FROM projects WHERE client_id = ?1").bind(id).all<{ id: number }>()).results;
     if (projects.length) {
-      // Only a prospect (EST-…) can change code with projects (#704): real codes are already in the Workforce Tracker.
-      if (!String(old.code).startsWith("EST-")) {
-        return c.json({ error: "The client code cannot change because this client already has projects (their codes start with it)." }, 409);
-      }
+      // Dad #1128: any client may change code (was prospects only, #704). Its projects are renumbered and re-sent to the
+      // Workforce Tracker, which adds them under the new codes; hours already booked stay under the old codes there.
       const clash = await db
         .prepare("SELECT p2.code FROM projects p JOIN projects p2 ON p2.code = ?1 || '-' || p.seq AND p2.client_id <> p.client_id WHERE p.client_id = ?2 LIMIT 1")
         .bind(data.code, id)

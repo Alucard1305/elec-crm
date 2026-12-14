@@ -39,14 +39,15 @@ describe("prospect client codes (#704)", () => {
     // Prospects never reach the Workforce Tracker.
     expect((await trackerProjects(d1 as unknown as D1Database)).map((p) => p.code)).toEqual(["10357-1"]);
 
-    // A real client with projects still cannot change code; taken codes are refused.
-    expect((await call("PUT", "/clients/1", body("10999", "Vendome"))).status).toBe(409);
-    expect((await call("PUT", "/clients/2", body("10357", "Prospect Hotel"))).status).toBe(409);
+    // Dad #1128: a real client with projects can change code too; its projects are renumbered. Taken codes are refused.
+    expect((await call("PUT", "/clients/1", body("10999", "Vendome"))).status).toBe(200);
+    expect(raw.prepare("SELECT code FROM projects WHERE client_id = 1").all()).toEqual([{ code: "10999-1" }]);
+    expect((await call("PUT", "/clients/2", body("10999", "Prospect Hotel"))).status).toBe(409);
 
     expect((await call("PUT", "/clients/2", body("10453", "Prospect Hotel"))).status).toBe(200);
     expect(raw.prepare("SELECT code FROM projects WHERE client_id = 2 ORDER BY seq").all()).toEqual([{ code: "10453-1" }, { code: "10453-2" }]);
     expect(raw.prepare("SELECT code FROM clients WHERE id = 2").get()).toEqual({ code: "10453" });
-    expect((await trackerProjects(d1 as unknown as D1Database)).map((p) => p.code)).toEqual(["10357-1", "10453-1", "10453-2"]);
+    expect((await trackerProjects(d1 as unknown as D1Database)).map((p) => p.code)).toEqual(["10999-1", "10453-1", "10453-2"]);
   });
 });
 

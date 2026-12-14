@@ -29,8 +29,7 @@ function useClientForm() {
  */
 export function ClientEditDialog({ client: c, hasProjects, onClose, inline }: { client: ClientRow; hasProjects: boolean; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
-  // A prospect (EST-…) keeps its code editable: saving a real code renumbers its projects (#704).
-  const lockCode = hasProjects && !String(c.code).startsWith("EST-");
+  // Client code is always editable (Dad #1128); with projects, saving a new code renumbers them (#704).
   const form = useClientForm();
   return (
     <EntityFormDialog
@@ -41,9 +40,8 @@ export function ClientEditDialog({ client: c, hasProjects, onClose, inline }: { 
       fields={form.fields}
       initial={c}
       idPrefix="client"
-      disabled={{ code: lockCode }}
-      // No note under Client code (Dad #1105), except the prospect warning: a new code renumbers its projects.
-      hints={hasProjects && !lockCode ? { code: "Prospect: a new code renumbers its projects." } : { code: "" }}
+      // No note under Client code (Dad #1105), except the warning that a new code renumbers its projects.
+      hints={{ code: hasProjects ? "A new code renumbers this client's projects." : "" }}
       onSubmit={async (json) => {
         await api(`/clients/${c.id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["client", String(c.id)] });
