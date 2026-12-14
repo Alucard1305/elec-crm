@@ -34,6 +34,13 @@ describe("project calendar (#1090, #1097, #1110)", () => {
     expect(rows.map((r) => r.id)).toEqual([1, 4]);
     expect(rows[0]).toMatchObject({ months: { 3: "2 pumps" }, calendarDivision: "EQ TECH" });
     expect((await get(2028))[0]).toMatchObject({ months: {}, calendarDivision: "EQ TECH" });
+
+    // Dad #1175: the Amount shows in the Start date month unless that cell was typed.
+    raw.exec("UPDATE projects SET amount = 20621000, start_date = '2027-03-15' WHERE id IN (1, 4)");
+    const filled = await get(2027);
+    expect(filled[0]!.months).toEqual({ 3: "2 pumps" });
+    expect(filled[1]!.months).toEqual({ 3: "206210.00" });
+    expect((await get(2028))[1]!.months).toEqual({});
   });
 
   it("is for Super Admins only (#1115)", async () => {

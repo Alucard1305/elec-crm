@@ -28,7 +28,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** One free cell: saved when the user leaves it, only if it changed. Month 0 is the Division column.
  * Dad #1112: month amounts show as "15,000.00"; text that is not an amount stays as typed. */
 function Cell({ row, year, month, value, onError }: { row: CalendarRow; year: number; month: number; value: string; onError: (m: string | null) => void }) {
-  const [saved, setSaved] = useState(value);
+  const [saved, setSaved] = useState(month ? tidyMoney(value) : value); // as shown, so a shown Amount (#1175) is not saved on blur
   const qc = useQueryClient();
   const save = async (text: string) => {
     if (text.trim() === saved.trim()) return;

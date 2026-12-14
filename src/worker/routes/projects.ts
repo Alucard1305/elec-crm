@@ -251,7 +251,8 @@ projects.get("/calendar", async (c) => {
   const db = c.env.DB;
   const [rows, cells] = await db.batch([
     db.prepare(
-      `SELECT p.id, p.code, p.description, p.division_id AS divisionId, p.calendar_division AS calendarDivision, d.name AS divisionName, c.name AS clientName
+      `SELECT p.id, p.code, p.description, p.division_id AS divisionId, p.calendar_division AS calendarDivision, d.name AS divisionName, c.name AS clientName,
+              p.amount, p.start_date AS startDate
        FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id ${w.sql}
        ORDER BY c.code, p.seq, p.id`,
     ).bind(...w.params),
@@ -262,11 +263,13 @@ projects.get("/calendar", async (c) => {
     months.set(r.projectId, { ...months.get(r.projectId), [r.month]: r.text });
   }
   return c.json({
-    rows: ((rows?.results ?? []) as Record<string, unknown>[]).map((r) => ({
-      ...r,
-      months: months.get(Number(r.id)) ?? {},
-      canEdit: canEditModule(user, "projects", Number(r.divisionId)),
-    })),
+    rows: ((rows?.results ?? []) as Record<string, unknown>[]).map(({ amount, startDate, ...r }) => {
+      const m: Record<number, string> = { ...months.get(Number(r.id)) };
+      // Dad #1175: the contract Amount shows by itself in the Start date month, unless that cell was typed.
+      const start = typeof startDate === "string" && startDate.startsWith(`${year}-`) ? Number(startDate.slice(5, 7)) : 0;
+      if (start && amount != null && m[start] === undefined) m[start] = (Number(amount) / 100).toFixed(2);
+      return { ...r, months: m, canEdit: canEditModule(user, "projects", Number(r.divisionId)) };
+    }),
   });
 });
 
