@@ -114,8 +114,11 @@ const s = StyleSheet.create({
   statement: { fontSize: 8.5, marginBottom: 3 },
 });
 
+/** Dad #1244: RFQ body text at double size (the supplier box, title and footer keep theirs). */
+const textScale = (d: PdfData) => (d.kind === "rfq" ? 2 : 1);
+
 /** Column widths (points) of the lines table; description takes the rest. */
-function columns(prices: boolean) {
+function columns(prices: boolean, k = 1) {
   return prices
     ? [
         { key: "ref", label: "Ref", w: 24, align: "center" as const },
@@ -127,35 +130,38 @@ function columns(prices: boolean) {
         { key: "total", label: "Total", w: 74, align: "right" as const },
       ]
     : [
-        { key: "ref", label: "Ref", w: 24, align: "center" as const },
-        { key: "code", label: "Code", w: 80 },
+        { key: "ref", label: "Ref", w: k > 1 ? 36 : 24, align: "center" as const },
+        { key: "code", label: "Code", w: k > 1 ? 100 : 80 },
         { key: "desc", label: "Description", w: 0 },
-        { key: "unit", label: "Unit", w: 50, align: "center" as const },
+        { key: "unit", label: "Unit", w: k > 1 ? 60 : 50, align: "center" as const },
         { key: "qty", label: "Qty", w: 60, align: "right" as const },
       ];
 }
 
 function Header({ d }: { d: PdfData }) {
+  const k = textScale(d);
+  const f = (n: number) => ({ fontSize: n * k });
   return (
     <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
       {/* Title and info block move down together (#647); title box a bit shorter and close to the info block (#694). */}
-      <View style={{ paddingTop: 30, width: 250 }}>
-        <View style={[s.titleBox, { width: 205, height: 30, justifyContent: "space-between" }]}>
+      <View style={{ paddingTop: 30, width: k > 1 ? 290 : 250 }}>
+        {/* At least 205 wide, wider when a long title needs it ("Request for Quotation", Dad #1244). */}
+        <View style={[s.titleBox, { minWidth: 205, alignSelf: "flex-start", height: 30, justifyContent: "space-between" }]}>
           <Text style={s.title}>{d.title}</Text>
-          <Text style={s.title}>#{"\u00A0\u00A0"}{d.number ?? "DRAFT"}</Text>
+          <Text style={[s.title, { marginLeft: 10 }]}>#{"\u00A0\u00A0"}{d.number ?? "DRAFT"}</Text>
         </View>
         {/* Info block top in line with the recipient box (30 + 30 + 12 = 58 + 14) (#694). */}
-        <View style={[s.info, { marginTop: 12 }]}>
+        <View style={[s.info, { marginTop: 12, width: k > 1 ? 290 : 250 }]}>
           <View style={s.infoRow}>
-            <Text style={s.infoLabel}>Date</Text>
-            <Text style={s.infoValue}>{formatDocDate(d.docDate)}</Text>
-            <Text style={{ width: 50, paddingVertical: 2, fontSize: 8.5 }}>REV. {d.revision}</Text>
+            <Text style={[s.infoLabel, f(8.5), k > 1 ? { width: 90 } : {}]}>Date</Text>
+            <Text style={[s.infoValue, f(8.5)]}>{formatDocDate(d.docDate)}</Text>
+            <Text style={{ width: 50 * (k > 1 ? 1.4 : 1), paddingVertical: 2, fontSize: 8.5 * k }}>REV. {d.revision}</Text>
           </View>
-          {d.infoRows.map(([k, v], i) => (
+          {d.infoRows.map(([label, v], i) => (
             // The box's own border closes the last row: no double line under it (#600).
-            <View key={k} style={[s.infoRow, i === d.infoRows.length - 1 ? { borderBottomWidth: 0 } : {}]}>
-              <Text style={s.infoLabel}>{k}</Text>
-              <Text style={s.infoValue}>{v}</Text>
+            <View key={label} style={[s.infoRow, i === d.infoRows.length - 1 ? { borderBottomWidth: 0 } : {}]}>
+              <Text style={[s.infoLabel, f(8.5), k > 1 ? { width: 90 } : {}]}>{label}</Text>
+              <Text style={[s.infoValue, f(8.5)]}>{v}</Text>
             </View>
           ))}
         </View>
@@ -222,13 +228,14 @@ function ContinuationHeader({ d }: { d: PdfData }) {
 }
 
 function LinesTable({ d }: { d: PdfData }) {
-  const cols = columns(d.prices);
-  const cell = (c: (typeof cols)[number]) => [s.td, c.w ? { width: c.w } : { flex: 1 }, c.align === "right" ? s.num : c.align === "center" ? { textAlign: "center" as const } : {}];
+  const k = textScale(d);
+  const cols = columns(d.prices, k);
+  const cell = (c: (typeof cols)[number]) => [s.td, { fontSize: 9 * k }, c.w ? { width: c.w } : { flex: 1 }, c.align === "right" ? s.num : c.align === "center" ? { textAlign: "center" as const } : {}];
   return (
     <View style={{ marginTop: 12, flexGrow: 1 }}>
       <View style={[s.row, { borderWidth: 0.75, borderColor: LINE, borderRadius: 4 }]} fixed>
         {cols.map((c) => (
-          <Text key={c.key} style={[...cell(c), s.th, { textAlign: "center" }]}>
+          <Text key={c.key} style={[...cell(c), s.th, { textAlign: "center", fontSize: 8.5 * k }]}>
             {c.label}
             {(c.key === "price" || c.key === "total") && ` ${d.currency}`}
           </Text>
@@ -284,6 +291,7 @@ function Bottom({ d }: { d: PdfData }) {
   ].map((n) => `- ${n}`);
   // Estimates and invoices: no signature lines, the stamp sits on the right level with the bank details (Dad #1081, #1083).
   const stampByBank = d.kind === "estimate" || d.kind === "invoice";
+  const k = textScale(d);
   const stamp = d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginLeft: "auto", marginRight: 30 }} /> : null;
   // Pinned to the bottom of the last page, close to the footer band, even when it moves to page 2 (Dad #766).
   return (
@@ -291,15 +299,15 @@ function Bottom({ d }: { d: PdfData }) {
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
         <View style={{ flex: 1, paddingRight: 10 }}>
           {statements.map((n, i) => (
-            <Text key={i} style={s.statement}>
+            <Text key={i} style={[s.statement, { fontSize: 8.5 * k }]}>
               {n.toUpperCase()}
             </Text>
           ))}
           {/* Notes under the statements, beside the stamp (#623, #770). */}
           {d.remarks && d.kind !== "estimate" && (
             <View style={{ marginTop: 10 }}>
-              <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>Notes:</Text>
-              <Text>{d.remarks}</Text>
+              <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2, fontSize: 9.5 * k }}>Notes:</Text>
+              <Text style={{ fontSize: 9.5 * k }}>{d.remarks}</Text>
             </View>
           )}
         </View>
@@ -345,7 +353,7 @@ function Bottom({ d }: { d: PdfData }) {
         // Invoices have no signature line, only the stamp level with the bank (Dad #858, #1081).
         <View style={[s.row, { marginTop: 22, justifyContent: "space-between", alignItems: "flex-end" }]}>
           {d.banks.length > 0 && <BankDetails banks={d.banks} />}
-          {d.kind === "invoice" ? stamp : <OurSignature legalName={div.legalName} />}
+          {d.kind === "invoice" ? stamp : <OurSignature legalName={div.legalName} k={k} />}
         </View>
       )}
     </View>
@@ -353,12 +361,12 @@ function Bottom({ d }: { d: PdfData }) {
 }
 
 /** "For   M/S …" with room to sign under it (#745). */
-function OurSignature({ legalName }: { legalName: string }) {
+function OurSignature({ legalName, k = 1 }: { legalName: string; k?: number }) {
   return (
-    <View style={{ width: 230 }}>
-      <Text>For{"\u00A0\u00A0\u00A0"}M/S {legalName.toUpperCase()}</Text>
+    <View style={{ width: Math.min(230 * k, 400) }}>
+      <Text style={{ fontSize: 9.5 * k }}>For{"\u00A0\u00A0\u00A0"}M/S {legalName.toUpperCase()}</Text>
       <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
-        <Text style={{ fontSize: 7.5 }}>Name and signature</Text>
+        <Text style={{ fontSize: 7.5 * k }}>Name and signature</Text>
       </View>
     </View>
   );
