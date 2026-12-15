@@ -25,9 +25,9 @@ function useClientForm() {
 }
 
 // Dad #1224, #1230: six narrow columns so the whole form fits the first screen. Name and Address take two thirds,
-// everything else half of the old width; Client code and Type sit beside the Name.
+// everything else half of the old width; Client code and Type sit beside the Name. Payment terms keeps room for its List button.
 const CLIENT_GRID =
-  "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(:is(#client-name,#client-address))]:col-span-4";
+  "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(:is(#client-name,#client-address))]:col-span-4 lg:[&>:has(#client-paymentTerms)]:col-span-2";
 
 /**
  * inline: the client page's Details card, always editable (Dad #1010).
