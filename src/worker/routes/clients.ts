@@ -57,7 +57,7 @@ clients.get("/", async (c) => {
     where.push(`c.country = ?${params.length}`);
   }
   if (abroad) where.push("c.country <> 'Qatar'");
-  if (openProjects) where.push("EXISTS (SELECT 1 FROM projects po WHERE po.client_id = c.id AND po.status IN ('open','in_progress','on_hold'))");
+  if (openProjects) where.push("EXISTS (SELECT 1 FROM projects po WHERE po.client_id = c.id AND po.status IN ('open','in_progress'))");
   if (divisionId) {
     params.push(divisionId);
     where.push(`(EXISTS (SELECT 1 FROM projects px WHERE px.client_id = c.id AND px.division_id = ?${params.length}) OR EXISTS (SELECT 1 FROM client_divisions cx WHERE cx.client_id = c.id AND cx.division_id = ?${params.length}))`);

@@ -36,7 +36,7 @@ core.get("/home/summary", async (c) => {
   const [projects, banks, clients] = await db.batch([
     db.prepare(
       `SELECT division_id AS divisionId, COUNT(*) AS total,
-              SUM(CASE WHEN status IN ('open','in_progress','on_hold') THEN 1 ELSE 0 END) AS open
+              SUM(CASE WHEN status IN ('open','in_progress') THEN 1 ELSE 0 END) AS open
        FROM projects GROUP BY division_id`,
     ),
     db.prepare(

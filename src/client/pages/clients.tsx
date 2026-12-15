@@ -239,7 +239,7 @@ export function ClientRecordPage() {
             footer={
               projects.length > 0 && (
                 <p className="border-t border-line-soft px-4 py-2 text-xs text-muted">
-                  {projects.filter((x) => ["open", "in_progress", "on_hold"].includes(x.status)).length} open · {projects.filter((x) => x.status === "completed").length} completed
+                  {projects.filter((x) => ["open", "in_progress"].includes(x.status)).length} open · {projects.filter((x) => x.status === "completed").length} completed
                 </p>
               )
             }
