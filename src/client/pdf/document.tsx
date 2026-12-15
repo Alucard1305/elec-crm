@@ -114,8 +114,9 @@ const s = StyleSheet.create({
   statement: { fontSize: 8.5, marginBottom: 3 },
 });
 
-/** Dad #1244: RFQ body text at double size (the supplier box, title and footer keep theirs). */
+/** RFQ body text at the supplier address size, 9.5 pt (Dad #1244 asked bigger, #1261 found double too big). Other documents keep their sizes. */
 const textScale = (d: PdfData) => (d.kind === "rfq" ? 2 : 1);
+const sized = (k: number, n: number) => (k > 1 ? 9.5 : n);
 
 /** Column widths (points) of the lines table; description takes the rest. */
 function columns(prices: boolean, k = 1) {
@@ -130,37 +131,37 @@ function columns(prices: boolean, k = 1) {
         { key: "total", label: "Total", w: 74, align: "right" as const },
       ]
     : [
-        { key: "ref", label: "Ref", w: k > 1 ? 36 : 24, align: "center" as const },
-        { key: "code", label: "Code", w: k > 1 ? 100 : 80 },
+        { key: "ref", label: "Ref", w: k > 1 ? 28 : 24, align: "center" as const },
+        { key: "code", label: "Code", w: k > 1 ? 86 : 80 },
         { key: "desc", label: "Description", w: 0 },
-        { key: "unit", label: "Unit", w: k > 1 ? 60 : 50, align: "center" as const },
+        { key: "unit", label: "Unit", w: k > 1 ? 54 : 50, align: "center" as const },
         { key: "qty", label: "Qty", w: 60, align: "right" as const },
       ];
 }
 
 function Header({ d }: { d: PdfData }) {
   const k = textScale(d);
-  const f = (n: number) => ({ fontSize: n * k });
+  const f = (n: number) => ({ fontSize: sized(k, n) });
   return (
     <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
       {/* Title and info block move down together (#647); title box a bit shorter and close to the info block (#694). */}
-      <View style={{ paddingTop: 30, width: k > 1 ? 290 : 250 }}>
+      <View style={{ paddingTop: 30, width: 250 }}>
         {/* At least 205 wide, wider when a long title needs it ("Request for Quotation", Dad #1244). */}
         <View style={[s.titleBox, { minWidth: 205, alignSelf: "flex-start", height: 30, justifyContent: "space-between" }]}>
           <Text style={s.title}>{d.title}</Text>
           <Text style={[s.title, { marginLeft: 10 }]}>#{"\u00A0\u00A0"}{d.number ?? "DRAFT"}</Text>
         </View>
         {/* Info block top in line with the recipient box (30 + 30 + 12 = 58 + 14) (#694). */}
-        <View style={[s.info, { marginTop: 12, width: k > 1 ? 290 : 250 }]}>
+        <View style={[s.info, { marginTop: 12, width: 250 }]}>
           <View style={s.infoRow}>
-            <Text style={[s.infoLabel, f(8.5), k > 1 ? { width: 90 } : {}]}>Date</Text>
+            <Text style={[s.infoLabel, f(8.5), k > 1 ? { width: 64 } : {}]}>Date</Text>
             <Text style={[s.infoValue, f(8.5)]}>{formatDocDate(d.docDate)}</Text>
-            <Text style={{ width: 50 * (k > 1 ? 1.4 : 1), paddingVertical: 2, fontSize: 8.5 * k }}>REV. {d.revision}</Text>
+            <Text style={{ width: k > 1 ? 56 : 50, paddingVertical: 2, fontSize: sized(k, 8.5) }}>REV. {d.revision}</Text>
           </View>
           {d.infoRows.map(([label, v], i) => (
             // The box's own border closes the last row: no double line under it (#600).
             <View key={label} style={[s.infoRow, i === d.infoRows.length - 1 ? { borderBottomWidth: 0 } : {}]}>
-              <Text style={[s.infoLabel, f(8.5), k > 1 ? { width: 90 } : {}]}>{label}</Text>
+              <Text style={[s.infoLabel, f(8.5), k > 1 ? { width: 64 } : {}]}>{label}</Text>
               <Text style={[s.infoValue, f(8.5)]}>{v}</Text>
             </View>
           ))}
@@ -230,12 +231,12 @@ function ContinuationHeader({ d }: { d: PdfData }) {
 function LinesTable({ d }: { d: PdfData }) {
   const k = textScale(d);
   const cols = columns(d.prices, k);
-  const cell = (c: (typeof cols)[number]) => [s.td, { fontSize: 9 * k }, c.w ? { width: c.w } : { flex: 1 }, c.align === "right" ? s.num : c.align === "center" ? { textAlign: "center" as const } : {}];
+  const cell = (c: (typeof cols)[number]) => [s.td, { fontSize: sized(k, 9) }, c.w ? { width: c.w } : { flex: 1 }, c.align === "right" ? s.num : c.align === "center" ? { textAlign: "center" as const } : {}];
   return (
     <View style={{ marginTop: 12, flexGrow: 1 }}>
       <View style={[s.row, { borderWidth: 0.75, borderColor: LINE, borderRadius: 4 }]} fixed>
         {cols.map((c) => (
-          <Text key={c.key} style={[...cell(c), s.th, { textAlign: "center", fontSize: 8.5 * k }]}>
+          <Text key={c.key} style={[...cell(c), s.th, { textAlign: "center", fontSize: sized(k, 8.5) }]}>
             {c.label}
             {(c.key === "price" || c.key === "total") && ` ${d.currency}`}
           </Text>
@@ -299,15 +300,15 @@ function Bottom({ d }: { d: PdfData }) {
       <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
         <View style={{ flex: 1, paddingRight: 10 }}>
           {statements.map((n, i) => (
-            <Text key={i} style={[s.statement, { fontSize: 8.5 * k }]}>
+            <Text key={i} style={[s.statement, { fontSize: sized(k, 8.5) }]}>
               {n.toUpperCase()}
             </Text>
           ))}
           {/* Notes under the statements, beside the stamp (#623, #770). */}
           {d.remarks && d.kind !== "estimate" && (
             <View style={{ marginTop: 10 }}>
-              <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2, fontSize: 9.5 * k }}>Notes:</Text>
-              <Text style={{ fontSize: 9.5 * k }}>{d.remarks}</Text>
+              <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2, fontSize: sized(k, 9.5) }}>Notes:</Text>
+              <Text style={{ fontSize: sized(k, 9.5) }}>{d.remarks}</Text>
             </View>
           )}
         </View>
@@ -363,10 +364,10 @@ function Bottom({ d }: { d: PdfData }) {
 /** "For   M/S …" with room to sign under it (#745). */
 function OurSignature({ legalName, k = 1 }: { legalName: string; k?: number }) {
   return (
-    <View style={{ width: Math.min(230 * k, 400) }}>
-      <Text style={{ fontSize: 9.5 * k }}>For{"\u00A0\u00A0\u00A0"}M/S {legalName.toUpperCase()}</Text>
+    <View style={{ width: 230 }}>
+      <Text style={{ fontSize: sized(k, 9.5) }}>For{"\u00A0\u00A0\u00A0"}M/S {legalName.toUpperCase()}</Text>
       <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
-        <Text style={{ fontSize: 7.5 * k }}>Name and signature</Text>
+        <Text style={{ fontSize: 7.5 }}>Name and signature</Text>
       </View>
     </View>
   );
