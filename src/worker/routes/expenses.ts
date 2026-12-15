@@ -290,14 +290,25 @@ expenses.put("/expenses/:id{[0-9]+}/lock", async (c) => {
 
 /** Lowest next CE number (Dad #1178: "parti dal 2641-26"); a higher number already used keeps counting. */
 export const FIRST_CE_SEQ = 2641;
-const ceSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(200) });
+const ceSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(200), ceNumber: z.string().trim().min(1, "Type the CE number.").max(20) });
 
-/** Dad #1036: gives the ticked expenses of one division the next CE number ("2629-26"), one number for the whole group. */
+/** The next unused CE number, shown as a hint in the CE box (Dad #1255: the number itself is typed). */
+expenses.get("/expenses/ce/next", async (c) => {
+  const r = await c.env.DB.prepare(`SELECT MAX(COALESCE(MAX(ce_seq) + 1, 0), ${FIRST_CE_SEQ}) AS n FROM expenses`).first<{ n: number }>();
+  return c.json({ ceNumber: `${r!.n}-${todayInQatar().slice(2, 4)}` });
+});
+
+/**
+ * Dad #1036, #1255, #1266: puts the ticked expenses of one division under the typed CE number, one number for the group.
+ * A number already used in the division adds them to that group; ticking a whole group and typing a new number renames it.
+ * An expense keeps its CE number once submitted: only drafts move between groups.
+ */
 expenses.post("/expenses/ce", async (c) => {
   const user = c.get("user");
   const b = ceSchema.safeParse(await c.req.json().catch(() => null));
-  if (!b.success) return c.json({ error: "Tick the expenses to group." }, 400);
+  if (!b.success) return c.json({ error: b.error.issues.some((i) => i.path[0] === "ceNumber") ? "Type the CE number." : "Tick the expenses to group." }, 400);
   const ids = [...new Set(b.data.ids)];
+  const ce = b.data.ceNumber;
   const db = c.env.DB;
   const marks = ids.map((_, i) => `?${i + 1}`).join(", ");
   const rows = (await db.prepare(`SELECT id, division_id, status, ce_number, is_locked FROM expenses WHERE id IN (${marks})`).bind(...ids).all<{ id: number; division_id: number; status: string; ce_number: string | null; is_locked: number }>()).results;
@@ -308,24 +319,30 @@ expenses.post("/expenses/ce", async (c) => {
   if (!canEditModule(user, "expenses", div)) return c.json({ error: "You cannot change these expenses." }, 403);
   if (rows.some((r) => r.status === "cancelled")) return c.json({ error: "Cancelled expenses cannot get a CE number." }, 409);
   if (rows.some((r) => r.is_locked)) return c.json({ error: "A locked expense cannot get a CE number." }, 409);
-  const taken = rows.find((r) => r.ce_number);
-  if (taken) return c.json({ error: `An expense already has CE number ${taken.ce_number}.` }, 409);
-  const yy = todayInQatar().slice(2, 4);
-  // One statement: the uncorrelated subquery runs once, so the whole group gets the same number and two clicks at once never share one.
-  const next = `(SELECT MAX(COALESCE(MAX(ce_seq) + 1, 0), ${FIRST_CE_SEQ}) FROM expenses)`;
+  const sent = rows.find((r) => r.ce_number && r.ce_number !== ce && !["draft", "rejected"].includes(r.status));
+  if (sent) return c.json({ error: `CE ${sent.ce_number} is already submitted; only drafts change group.` }, 409);
+  if (await db.prepare("SELECT 1 AS x FROM expenses WHERE ce_number = ?1 AND division_id <> ?2 AND status <> 'cancelled'").bind(ce, div).first()) {
+    return c.json({ error: `CE ${ce} is used by another division.` }, 409);
+  }
+  const seq = /^\d+/.exec(ce)?.[0]; // keeps sorting and the next-number hint counting
   const n = ids.length;
   const done = (
     await db
       .prepare(
-        `UPDATE expenses SET ce_seq = ${next}, ce_number = ${next} || '-' || ?${n + 1}, updated_at = ?${n + 2}, updated_by = ?${n + 3}
-         WHERE id IN (${marks}) AND ce_number IS NULL AND status <> 'cancelled' RETURNING id, ce_number`,
+        `UPDATE expenses SET ce_seq = ?${n + 1}, ce_number = ?${n + 2}, updated_at = ?${n + 3}, updated_by = ?${n + 4}
+         WHERE id IN (${marks}) AND status <> 'cancelled' AND is_locked = 0 RETURNING id`,
       )
-      .bind(...ids, yy, Date.now(), user.id)
-      .all<{ id: number; ce_number: string }>()
+      .bind(...ids, seq ? Number(seq) : null, ce, Date.now(), user.id)
+      .all<{ id: number }>()
   ).results;
   if (!done.length) return c.json({ error: "These expenses changed meanwhile; reload and try again." }, 409);
-  const ce = done[0]!.ce_number;
-  await db.batch(done.map((r) => auditStatement(db, { userId: user.id, divisionId: div, entityType: "expense", entityId: r.id, action: "update", summary: `Grouped in CE ${ce}` })));
+  const old = new Map(rows.map((r) => [r.id, r.ce_number]));
+  await db.batch(
+    done.map((r) => {
+      const was = old.get(r.id);
+      return auditStatement(db, { userId: user.id, divisionId: div, entityType: "expense", entityId: r.id, action: "update", summary: was && was !== ce ? `CE ${was} changed to ${ce}` : `Grouped in CE ${ce}` });
+    }),
+  );
   return c.json({ ceNumber: ce, count: done.length });
 });
 

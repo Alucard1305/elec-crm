@@ -352,26 +352,32 @@ describe("expenses", () => {
     // Locked: no payment change, no action, no CE number.
     expect((await call("PUT", `/expenses/${id}/payment`, { paymentStatus: "pending" })).status).toBe(409);
     expect((await call("POST", `/expenses/${id}/action`, { action: "cancel" })).status).toBe(409);
-    expect((await call("POST", "/expenses/ce", { ids: [id] })).status).toBe(409);
+    expect((await call("POST", "/expenses/ce", { ids: [id], ceNumber: "2641-26" })).status).toBe(409);
     expect((await call("PUT", `/expenses/${id}/lock`, { locked: false })).status).toBe(200); // the owner is a Super Admin
     expect((await call("PUT", `/expenses/${id}/payment`, { paymentStatus: "bogus" })).status).toBe(400);
   });
 
-  it("groups expenses under one CE number that keeps counting", async () => {
+  it("groups expenses under a typed CE number; drafts move, submitted ones stay (#1255, #1266)", async () => {
     const { call, raw } = setupPhase3();
     const ids: number[] = [];
     for (let i = 0; i < 4; i++) ids.push((await call("POST", "/expenses", exp)).body.id!);
     const yy = new Date().toISOString().slice(2, 4);
-    const first = await call("POST", "/expenses/ce", { ids: ids.slice(0, 3) });
-    expect(first.body).toEqual({ ceNumber: `2641-${yy}`, count: 3 });
-    expect(raw.prepare("SELECT DISTINCT ce_number AS c FROM expenses WHERE id IN (?, ?, ?)").all(...ids.slice(0, 3))).toEqual([{ c: `2641-${yy}` }]);
-    expect((await call("POST", "/expenses/ce", { ids: [ids[2], ids[3]] })).status).toBe(409); // already grouped
-    expect((await call("POST", "/expenses/ce", { ids: [ids[3]] })).body.ceNumber).toBe(`2642-${yy}`);
-    const list = (await call("GET", `/expenses?q=2642`)).body.rows as { id: number; ceNumber: string }[];
-    expect(list.map((r) => [r.id, r.ceNumber])).toEqual([[ids[3], `2642-${yy}`]]);
-    raw.prepare("UPDATE expenses SET ce_seq = 2700 WHERE id = ?").run(ids[3]!); // a number above the floor keeps counting
-    const more = (await call("POST", "/expenses", exp)).body.id!;
-    expect((await call("POST", "/expenses/ce", { ids: [more] })).body.ceNumber).toBe(`2701-${yy}`);
+    const ceOf = (id: number) => (raw.prepare("SELECT ce_number AS c FROM expenses WHERE id = ?").get(id) as { c: string | null }).c;
+    expect((await call("GET", "/expenses/ce/next")).body.ceNumber).toBe(`2641-${yy}`);
+    expect((await call("POST", "/expenses/ce", { ids: ids.slice(0, 3), ceNumber: " " })).status).toBe(400); // no automatic number
+    expect((await call("POST", "/expenses/ce", { ids: ids.slice(0, 3), ceNumber: "2650-26" })).body).toEqual({ ceNumber: "2650-26", count: 3 });
+    expect((await call("GET", "/expenses/ce/next")).body.ceNumber).toBe(`2651-${yy}`);
+    // Typing a number in use adds to that group; a whole group retyped is renamed.
+    expect((await call("POST", "/expenses/ce", { ids: [ids[3]], ceNumber: "2650-26" })).body.count).toBe(1);
+    expect((await call("POST", "/expenses/ce", { ids, ceNumber: "CE-A" })).body.count).toBe(4);
+    expect(ids.map(ceOf)).toEqual(["CE-A", "CE-A", "CE-A", "CE-A"]);
+    expect((await call("GET", "/expenses/ce/next")).body.ceNumber).toBe(`2641-${yy}`); // no digits: not counted
+    // Once submitted, an expense keeps its group.
+    expect((await call("POST", `/expenses/${ids[0]}/action`, { action: "submit" })).status).toBe(200);
+    expect((await call("POST", "/expenses/ce", { ids: [ids[0]], ceNumber: "2700-26" })).status).toBe(409);
+    expect(ceOf(ids[0]!)).toBe("CE-A");
+    const list = (await call("GET", `/expenses?q=CE-A`)).body.rows as { id: number }[];
+    expect(list.length).toBe(4);
   });
 
   it("posts cheques when cleared and counts payments on the supplier PO", async () => {

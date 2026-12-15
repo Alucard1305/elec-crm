@@ -142,30 +142,52 @@ export function ExpensesListPage() {
 }
 
 /** Dad #1036: the ticked expenses get the next CE number together (one transfer to the cash office). */
+/** Dad #1255, #1266: the ticked expenses get a typed CE number (one group), then go to approval together. */
 function AssignCe({ rows, done }: { rows: ExpenseListRow[]; done: () => void }) {
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
-  const open = rows.filter((r) => !r.ceNumber && r.status !== "cancelled");
-  const assign = async () => {
-    if (!confirm(`Give the ${open.length} ticked expenses one new CE number?`)) return;
+  const open = rows.filter((r) => r.status !== "cancelled" && !r.isLocked);
+  const drafts = rows.filter((r) => r.status === "draft" || r.status === "rejected");
+  const run = async (work: () => Promise<string | null>) => {
     setSaving(true);
     try {
-      const r = await api<{ ceNumber: string }>("/expenses/ce", { method: "POST", json: { ids: open.map((x) => x.id) } });
-      await qc.invalidateQueries({ queryKey: ["expenses"] });
-      alert(`CE ${r.ceNumber} given to ${open.length} expenses.`);
-      done();
+      const msg = await work(); // null: the user cancelled, keep the ticks
+      if (msg) {
+        alert(msg);
+        done();
+      }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Not saved");
     } finally {
+      await qc.invalidateQueries({ queryKey: ["expenses"] });
       setSaving(false);
     }
   };
+  const assign = () =>
+    void run(async () => {
+      const next = await api<{ ceNumber: string }>("/expenses/ce/next");
+      const ce = prompt(`CE number for the ${open.length} ticked expenses (next free: ${next.ceNumber}):`)?.trim();
+      if (!ce) return null;
+      const r = await api<{ ceNumber: string; count: number }>("/expenses/ce", { method: "POST", json: { ids: open.map((x) => x.id), ceNumber: ce } });
+      return `CE ${r.ceNumber} given to ${r.count} expenses.`;
+    });
+  const submit = () =>
+    void run(async () => {
+      if (!confirm(`Send the ${drafts.length} ticked draft expenses for approval? They cannot be changed after that.`)) return null;
+      const failed: string[] = [];
+      for (const r of drafts) {
+        await api(`/expenses/${r.id}/action`, { method: "POST", json: { action: "submit" } }).catch((err: unknown) => failed.push(`${expLabel(r)}: ${err instanceof Error ? err.message : "not sent"}`));
+      }
+      return failed.length ? `Sent ${drafts.length - failed.length}; not sent:\n${failed.join("\n")}` : `${drafts.length} expenses sent for approval.`;
+    });
   return (
     <>
-      <Button variant="brand" disabled={saving || open.length === 0} onClick={() => void assign()} data-testid="assign-ce">
-        {saving ? "Saving…" : `Assign CE number (${open.length})`}
+      <Button variant="neutral" disabled={saving || open.length === 0} onClick={assign} data-testid="assign-ce">
+        {saving ? "Saving…" : `CE number (${open.length})`}
       </Button>
-      {open.length < rows.length && <span className="text-xs text-muted">Expenses with a CE number already are left out.</span>}
+      <Button variant="brand" disabled={saving || drafts.length === 0} onClick={submit} data-testid="submit-group">
+        <Send /> {`Submit for approval (${drafts.length})`}
+      </Button>
     </>
   );
 }
