@@ -53,6 +53,8 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
       ["Goods", str(d.goods_text) ?? ""],
       ["Payment", str(d.payment_text) ?? ""],
     );
+    if (d.project_code) info.push(["Project", String(d.project_code)]); // Dad #1250: the code only, e.g. 129-25
+
   } else if (cfg.prices && d.payment_terms)
     info.push(["Payment", String(d.payment_terms)]);
 

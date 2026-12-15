@@ -174,8 +174,8 @@ function Header({ d }: { d: PdfData }) {
           {d.client.address ? <Text>{d.client.address}</Text> : null}
           {d.client.poBox ? <Text style={{ marginTop: 2 }}>PO Box {d.client.poBox}</Text> : null}
           <Text style={{ fontFamily: "Helvetica-Bold", marginTop: 2 }}>{[d.client.city, d.client.country].filter(Boolean).join(" - ").toUpperCase()}</Text>
-          {/* Not on invoices (Dad #762). */}
-          {d.project && d.kind !== "invoice" ? <Text style={{ fontSize: 8.5, marginTop: 6 }}>PROJECT {d.project}</Text> : null}
+          {/* Not on invoices (Dad #762), RFQs (#1248) or supplier POs, which show the code in the info block (#1250). */}
+          {d.project && !["invoice", "rfq", "supplier_po"].includes(d.kind) ? <Text style={{ fontSize: 8.5, marginTop: 6 }}>PROJECT {d.project}</Text> : null}
           {/* Attention and client code sit at the bottom of the box, code bottom right (#694). */}
           <View style={[s.row, { marginTop: "auto", paddingTop: 6, justifyContent: "space-between" }]}>
             <Text style={{ fontSize: 8.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
@@ -417,30 +417,33 @@ function PageBreakRule() {
 }
 
 function Footer({ d }: { d: PdfData }) {
-  return <DivisionFooter div={d.division} />;
+  return <DivisionFooter div={d.division} plain={d.kind === "rfq" || d.kind === "supplier_po"} />;
 }
 
 /** Activity line, legal name band and certification logo, on every page (also used by letters). */
-export function DivisionFooter({ div }: { div: PdfDivision }) {
+/** plain (Dad #1246, #1252, RFQs and supplier POs): no colour band, no certification logo, name on one line and the address on one line. */
+export function DivisionFooter({ div, plain = false }: { div: PdfDivision; plain?: boolean }) {
   const place = [[div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "), div.poBox && `PO Box ${div.poBox}`];
   const reach = [div.phone && `T. ${div.phone}`, div.email, div.crNumber && `CR ${div.crNumber}`];
   const join = (parts: unknown[]) => parts.filter(Boolean).join(" - ");
   if (div.slug === "carlen") return <CarlenFooter div={div} />;
   // EQ Technical: name and address 2 pt bigger on every document, so the address takes two lines (Dad #1063, #1067).
   const big = div.slug === "eq-technical" ? 2 : 0;
-  const lines = big ? [join(place), join(reach)] : [join([...place, ...reach])];
+  const lines = big && !plain ? [join(place), join(reach)] : [join([...place, ...reach])];
+  const band = plain ? "#ffffff" : div.accentColor;
+  const cert = plain ? null : div.certUrl;
   return (
     <View style={s.footer} fixed>
       {/* The activity line above the band was removed (#613); the page number sits there instead. */}
-      <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 3, paddingRight: div.certUrl ? 68 : 0 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
+      <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 3, paddingRight: cert ? 68 : 0 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
       <View style={[s.row, { alignItems: "center" }]}>
-        <View style={{ flex: 1, backgroundColor: div.accentColor, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
-          <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5 + big, color: readable(div.accentColor) }}>{div.legalName.toUpperCase()}</Text>
+        <View style={{ flex: 1, backgroundColor: band, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
+          <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5 + big, color: readable(band) }}>{div.legalName.toUpperCase()}</Text>
           {lines.map((l) => (
-            <Text key={l} style={{ textAlign: "center", fontSize: 7 + big, color: readable(div.accentColor) }}>{l}</Text>
+            <Text key={l} style={{ textAlign: "center", fontSize: 7 + big, color: readable(band) }}>{l}</Text>
           ))}
         </View>
-        {div.certUrl ? <Image src={div.certUrl} style={{ width: 62, marginLeft: 6 }} /> : null}
+        {cert ? <Image src={cert} style={{ width: 62, marginLeft: 6 }} /> : null}
       </View>
     </View>
   );
