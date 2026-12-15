@@ -84,9 +84,14 @@ function EmployeeFormDialog({ employee, onClose, inline }: { employee?: Record<s
     <EntityFormDialog
       title={inline ? "Details" : employee ? `Edit ${String(employee.employee_number)} · ${String(employee.name)}` : "New employee"}
       inline={inline}
-      // Short fields three per row (Dad #1019).
-      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
+      // Dad #1238: Name first and two thirds wide beside the employee number; the short fields at half of the old width.
+      gridClassName={
+        "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>:has(#employee-name)]:order-first lg:[&>:has(#employee-name)]:col-span-4 " +
+        "lg:[&>:has(:is(#employee-employeeNumber,#employee-jobTitle,#employee-nationality))]:col-span-2"
+      }
       fields={EMPLOYEE_FIELDS}
+      // Dad #1238: Bank and IBAN off the form; hidden fields still save their stored values (the bank transfer file uses them).
+      hide={(key) => key === "bankName" || key === "iban"}
       initial={employee ?? { employee_number: next.data?.employeeNumber ?? "", division_id: division?.id ?? null }}
       idPrefix="employee"
       submitLabel={employee ? undefined : "Add employee"}
