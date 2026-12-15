@@ -285,7 +285,7 @@ export function ProjectFormDialog({
     divisionId: preset?.divisionId ?? division?.id ?? null,
   };
   const label = project ? `${project.client_code} · ${project.client_name}` : preset?.clientLabel;
-  const [code, setCode] = useState(project ? String(project.code) : ""); // Dad #1199: typed freely; blank on a new project = next number
+  const [code, setCode] = useState(project ? String(project.code) : ""); // Dad #1199, #1240: typed freely, no automatic number
   return (
     <EntityFormDialog
       title={inline ? t("record.details") : project ? `Edit project ${project.code}` : "New project"}
@@ -304,7 +304,7 @@ export function ProjectFormDialog({
         return false;
       }}
       // No notes under Client and Project name on an existing project (Dad #1055).
-      hints={project ? {} : { description: "Type the project code, or leave it blank for the next number (e.g. 10357-4)." }}
+      hints={project ? {} : { description: "Type the project code (e.g. 10357-4), then the name." }}
       refOptions={{
         divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
         contactId: contacts.data ?? [],
@@ -316,7 +316,7 @@ export function ProjectFormDialog({
           <div className="flex h-8 items-center rounded border border-line bg-white ps-1 focus-within:border-info focus-within:ring-1 focus-within:ring-info">
             <Input
               aria-label="Project code"
-              placeholder={project ? undefined : "auto"}
+              placeholder={project ? undefined : "Code"}
               maxLength={30}
               className="h-full shrink-0 border-0 bg-transparent px-1.5 font-medium focus:ring-0 focus-visible:outline-none!"
               style={{ width: `${Math.max(code.length, 4) + 1}ch` }}
@@ -347,6 +347,7 @@ export function ProjectFormDialog({
       onValuesChange={(v, key) => (key === "clientId" ? { ...v, contactId: "" } : undefined)}
       onSubmit={async (values) => {
         const json = { ...values, code: code.trim() };
+        if (!json.code) throw new Error("Enter the project code."); // Dad #1240: no automatic number
         if (project) {
           await api(`/projects/${project.id}`, { method: "PUT", json });
           await qc.invalidateQueries({ queryKey: ["project", String(project.id)] });
