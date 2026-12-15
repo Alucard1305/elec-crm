@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Paperclip, Upload, X } from "lucide-react";
+import { Download, FileText, Paperclip, Upload, X } from "lucide-react";
 import { formatAppDate } from "@shared/format";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -109,6 +109,10 @@ export function AttachmentsCard({ entityType, entityId, title = "Files" }: { ent
               <span className="block truncate text-xs text-muted">
                 {formatAppDate(r.createdAt)} · {r.userName ?? "—"} · {size(r.sizeBytes)}
               </span>
+            </a>
+            {/* Dad #1242: save the file to the computer, not only open it. */}
+            <a href={`/api/attachments/${r.id}/file?download=1`} className="rounded p-1 text-muted hover:bg-hover hover:text-info" aria-label={`Download ${r.fileName}`} title="Download" data-testid="attachment-download">
+              <Download className="size-4" />
             </a>
             <button type="button" className="rounded p-1 text-muted hover:bg-hover hover:text-danger" aria-label={`Remove ${r.fileName}`} onClick={() => setRemoving(r)}>
               <X className="size-4" />
