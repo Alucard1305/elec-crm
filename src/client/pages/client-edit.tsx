@@ -24,17 +24,16 @@ function useClientForm() {
   return { uc, party: uc ? "tenant" : "client", fields, ucId: uc ? String(division!.id) : null };
 }
 
-// Short fields three per row (Dad #1019); Address two columns wide, Currency beside it under Country (Dad #1105, #1107).
-// Dad #1222: City, PO Box, CR, Tax, Credit limit, Status and Division at half width, in pairs.
+// Dad #1224, #1230: six narrow columns so the whole form fits the first screen. Name and Address take two thirds,
+// everything else half of the old width; Client code and Type sit beside the Name.
 const CLIENT_GRID =
-  "lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]:not(:has(#client-address))]:col-span-6 lg:[&>:has(#client-address)]:col-span-4 " +
-  "lg:[&>:has(:is(#client-city,#client-poBox,#client-crNumber,#client-taxNumber,#client-creditLimit,#client-status,[data-testid=client-divisions]))]:col-span-1";
+  "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(:is(#client-name,#client-address))]:col-span-4";
 
 /**
  * inline: the client page's Details card, always editable (Dad #1010).
  * No Division ticks on the form (Dad #1105): divisions set earlier (#706) stay stored and still decide who sees the client (#779).
  */
-export function ClientEditDialog({ client: c, hasProjects, onClose, inline, divisionNames }: { client: ClientRow; hasProjects: boolean; onClose: () => void; inline?: boolean; divisionNames?: string }) {
+export function ClientEditDialog({ client: c, onClose, inline, divisionNames }: { client: ClientRow; onClose: () => void; inline?: boolean; divisionNames?: string }) {
   const qc = useQueryClient();
   // Client code is always editable (Dad #1128); with projects, saving a new code renumbers them (#704).
   const form = useClientForm();
@@ -53,8 +52,8 @@ export function ClientEditDialog({ client: c, hasProjects, onClose, inline, divi
       // Dad #1203: in a box like the other fields, still read only.
       custom={showDivision ? { divisionNames: (v) => <Input readOnly tabIndex={-1} aria-label="Division" title={v} value={v || "—"} className="cursor-default text-ink-2" data-testid="client-divisions" /> } : undefined}
       idPrefix="client"
-      // No note under Client code (Dad #1105), except the warning that a new code renumbers its projects.
-      hints={{ code: hasProjects ? "A new code renumbers this client's projects." : "" }}
+      // No note under Client code (Dad #1105, #1230); a new code still renumbers its projects (#704).
+      hints={{ code: "" }}
       onSubmit={async (json) => {
         delete json.divisionNames;
         await api(`/clients/${c.id}`, { method: "PUT", json });
@@ -81,7 +80,7 @@ export function NewClientDialog({ onClose }: { onClose: () => void }) {
       gridClassName={CLIENT_GRID}
       idPrefix="client"
       submitLabel={`Create ${form.party}`}
-      hints={{ code: "Suggested: the next free code. You can change it." }}
+      hints={{ code: "" }}
       onSubmit={async (json) => {
         const r = await api<{ id: number }>("/clients", { method: "POST", json: form.ucId ? { ...json, divisionIds: form.ucId } : json });
         await qc.invalidateQueries({ queryKey: ["clients"] });

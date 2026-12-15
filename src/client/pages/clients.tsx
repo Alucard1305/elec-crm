@@ -167,7 +167,7 @@ export function ClientRecordPage() {
         <>
           {/* Editors change the details in place, no Edit button (Dad #1010, as projects #977). */}
           {canEdit ? (
-            <ClientEditDialog key={String(c.updated_at ?? c.id)} client={c} hasProjects={projects.length > 0} onClose={() => {}} inline divisionNames={divisionNames} />
+            <ClientEditDialog key={String(c.updated_at ?? c.id)} client={c} onClose={() => {}} inline divisionNames={divisionNames} />
           ) : (
           <DetailsSection
             fields={[
