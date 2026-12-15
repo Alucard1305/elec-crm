@@ -78,8 +78,6 @@ function EmployeeFormDialog({ employee, onClose, inline }: { employee?: Record<s
   const { divisions, division } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const next = useQuery({ queryKey: ["employees-next-number"], queryFn: () => api<{ employeeNumber: string }>("/employees/next-number"), enabled: !employee, staleTime: 0 });
-  if (!employee && next.isLoading) return null;
   return (
     <EntityFormDialog
       title={inline ? "Details" : employee ? `Edit ${String(employee.employee_number)} · ${String(employee.name)}` : "New employee"}
@@ -92,7 +90,7 @@ function EmployeeFormDialog({ employee, onClose, inline }: { employee?: Record<s
       fields={EMPLOYEE_FIELDS}
       // Dad #1238: Bank and IBAN off the form; hidden fields still save their stored values (the bank transfer file uses them).
       hide={(key) => key === "bankName" || key === "iban"}
-      initial={employee ?? { employee_number: next.data?.employeeNumber ?? "", division_id: division?.id ?? null }}
+      initial={employee ?? { division_id: division?.id ?? null }} // Dad #1257: employee number typed by the office, no automatic number
       idPrefix="employee"
       submitLabel={employee ? undefined : "Add employee"}
       refOptions={{ divisionId: divisions.map((d) => ({ value: d.id, label: d.name })) }}

@@ -83,11 +83,6 @@ function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-people.get("/employees/next-number", async (c) => {
-  const r = await c.env.DB.prepare("SELECT MAX(CAST(employee_number AS INTEGER)) AS m FROM employees WHERE employee_number GLOB '[0-9]*'").first<{ m: number | null }>();
-  return c.json({ employeeNumber: String((r?.m ?? 1000) + 1) });
-});
-
 people.get("/employees/:id{[0-9]+}", async (c) => {
   const id = Number(c.req.param("id"));
   const db = c.env.DB;
