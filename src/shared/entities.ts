@@ -171,3 +171,9 @@ export const PROJECT_FIELDS: FieldDef[] = [
 export const PROJECT_IMPORT_EXTRA: FieldDef[] = [
   { key: "code", col: "code", label: "Project code (e.g. 10357-4)", kind: "code", max: 30, importOnly: true, aliases: ["project code", "job no", "job number", "codice progetto", "commessa"] },
 ];
+
+/** Dad #1259: one free "Project name" box. The first word is the project code, the rest the name ("279-49 - Water" -> 279-49, Water). */
+export function splitProjectName(full: string): { code: string; description: string } {
+  const m = full.trim().match(/^(\S+)\s*(?:-\s*)?([\s\S]*)$/);
+  return m ? { code: m[1]!, description: m[2]!.trim() } : { code: "", description: "" };
+}

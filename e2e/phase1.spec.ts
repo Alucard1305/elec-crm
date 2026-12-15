@@ -25,7 +25,7 @@ test("new client, contact and project with automatic code", async ({ page, isMob
 
   await page.getByTestId("client-new-project").click();
   await page.getByTestId("project-divisionId").selectOption({ label: "EQ Technical" });
-  await page.getByTestId("project-description").fill("AMC TEST 2026");
+  await page.getByTestId("project-description").fill(`${code}-1 AMC TEST 2026`);
   await page.getByTestId("project-save").click();
   await expect(page.getByRole("heading", { name: `${code}-1 - AMC TEST 2026` })).toBeVisible();
 });

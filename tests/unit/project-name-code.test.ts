@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createTestDb } from "./sqlite-adapter";
 import { stripProjectCode } from "../../src/worker/routes/projects";
+import { splitProjectName } from "../../src/shared/entities";
 
 describe("project name without its own code (#1071)", () => {
   it("strips a typed code prefix, keeps everything else", () => {
@@ -29,5 +30,15 @@ describe("project name without its own code (#1071)", () => {
       "516-2",
       "Safety Valve",
     ]);
+  });
+});
+
+describe("one free Project name box (#1259)", () => {
+  it("takes the first word as the code", () => {
+    expect(splitProjectName("279-49 - Water")).toEqual({ code: "279-49", description: "Water" });
+    expect(splitProjectName("  279-49 Water pump - Level 2 ")).toEqual({ code: "279-49", description: "Water pump - Level 2" });
+    expect(splitProjectName("279-49 -Water")).toEqual({ code: "279-49", description: "Water" });
+    expect(splitProjectName("279-49")).toEqual({ code: "279-49", description: "" });
+    expect(splitProjectName("   ")).toEqual({ code: "", description: "" });
   });
 });

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, FolderKanban, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
-import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS } from "@shared/entities";
+import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS, splitProjectName } from "@shared/entities";
 import { formatAppDate, formatMoney } from "@shared/format";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -285,7 +285,7 @@ export function ProjectFormDialog({
     divisionId: preset?.divisionId ?? division?.id ?? null,
   };
   const label = project ? `${project.client_code} · ${project.client_name}` : preset?.clientLabel;
-  const [code, setCode] = useState(project ? String(project.code) : ""); // Dad #1199, #1240: typed freely, no automatic number
+  const [full, setFull] = useState(project ? projectName({ code: String(project.code), description: String(project.description ?? "") }) : ""); // Dad #1199, #1240, #1259: code and name typed freely in one box
   return (
     <EntityFormDialog
       title={inline ? t("record.details") : project ? `Edit project ${project.code}` : "New project"}
@@ -304,32 +304,24 @@ export function ProjectFormDialog({
         return false;
       }}
       // No notes under Client and Project name on an existing project (Dad #1055).
-      hints={project ? {} : { description: "Type the project code (e.g. 10357-4), then the name." }}
+      hints={project ? {} : { description: "Code first, then the name (e.g. 10357-4 Safety Valve)." }}
       refOptions={{
         divisionId: divisions.map((d) => ({ value: d.id, label: d.name })),
         contactId: contacts.data ?? [],
       }}
       custom={{
-        // One "Project name" box: code, then the name (Dad #971, #1053). The wrapper shows focus, so the inner outlines are off (Dad #1075, #1092).
-        // Dad #1199: the code is no longer fixed; it is typed like the name. set(value) marks the form changed, so Save shows.
-        description: (value: string, set: (v: string) => void) => (
-          <div className="flex h-8 items-center rounded border border-line bg-white ps-1 focus-within:border-info focus-within:ring-1 focus-within:ring-info">
-            <Input
-              aria-label="Project code"
-              placeholder={project ? undefined : "Code"}
-              maxLength={30}
-              className="h-full shrink-0 border-0 bg-transparent px-1.5 font-medium focus:ring-0 focus-visible:outline-none!"
-              style={{ width: `${Math.max(code.length, 4) + 1}ch` }}
-              value={code}
-              onChange={(e) => {
-                setCode(e.target.value);
-                set(value);
-              }}
-              data-testid="project-code"
-            />
-            <span className="text-sm text-ink-2">-</span>
-            <Input id="project-description" maxLength={200} className="h-full min-w-0 flex-1 border-0 bg-transparent ps-1.5 focus:ring-0 focus-visible:outline-none!" value={value} onChange={(e) => set(e.target.value)} data-testid="project-description" />
-          </div>
+        // Dad #1259: one plain "Project name" box; the code is its first word. set(rest) keeps the form's required check and Save button working.
+        description: (_value: string, set: (v: string) => void) => (
+          <Input
+            id="project-description"
+            maxLength={232}
+            value={full}
+            onChange={(e) => {
+              setFull(e.target.value);
+              set(splitProjectName(e.target.value).description);
+            }}
+            data-testid="project-description"
+          />
         ),
         clientId: (value, set) => (
           <ClientPicker
@@ -346,7 +338,7 @@ export function ProjectFormDialog({
       }}
       onValuesChange={(v, key) => (key === "clientId" ? { ...v, contactId: "" } : undefined)}
       onSubmit={async (values) => {
-        const json = { ...values, code: code.trim() };
+        const json = { ...values, ...splitProjectName(full) };
         if (!json.code) throw new Error("Enter the project code."); // Dad #1240: no automatic number
         if (project) {
           await api(`/projects/${project.id}`, { method: "PUT", json });
