@@ -19,7 +19,7 @@ import { DetailsSection, RecordLayout } from "@/components/record/details";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { PathBar } from "@/components/record/path-bar";
 import { EntityFormDialog, ErrorBox } from "@/components/record/entity-form";
-import { AttachmentsCard } from "@/components/record/attachments";
+import { AttachmentsCard, PhotoBox } from "@/components/record/attachments";
 import { loadChunk } from "@/lib/chunk";
 
 /** "1250" (hours × 100) → "12.5" */
@@ -85,9 +85,11 @@ function EmployeeFormDialog({ employee, onClose, inline }: { employee?: Record<s
       // Dad #1238: Name first and two thirds wide beside the employee number; the short fields at half of the old width.
       gridClassName={
         "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>:has(#employee-name)]:order-first lg:[&>:has(#employee-name)]:col-span-4 " +
-        "lg:[&>:has(:is(#employee-employeeNumber,#employee-jobTitle,#employee-nationality))]:col-span-2"
+        "lg:[&>:has(:is(#employee-employeeNumber,#employee-jobTitle,#employee-nationality,#employee-photo))]:col-span-2"
       }
-      fields={EMPLOYEE_FIELDS}
+      // Dad #1320: the photo sits in the free space under Joining date (saved employees only: the file needs the record).
+      fields={employee ? [...EMPLOYEE_FIELDS, { key: "photo", col: "", label: "Photo", kind: "text" }] : EMPLOYEE_FIELDS}
+      custom={employee ? { photo: () => <PhotoBox id="employee-photo" entityType="employee_photo" entityId={employee.id} label={`Photo of ${String(employee.name)}`} /> } : undefined}
       // Dad #1238: Bank and IBAN off the form; hidden fields still save their stored values (the bank transfer file uses them).
       hide={(key) => key === "bankName" || key === "iban"}
       initial={employee ?? { division_id: division?.id ?? null }} // Dad #1257: employee number typed by the office, no automatic number
@@ -95,6 +97,7 @@ function EmployeeFormDialog({ employee, onClose, inline }: { employee?: Record<s
       submitLabel={employee ? undefined : "Add employee"}
       refOptions={{ divisionId: divisions.map((d) => ({ value: d.id, label: d.name })) }}
       onSubmit={async (json) => {
+        delete json.photo;
         if (employee) {
           await api(`/employees/${employee.id}`, { method: "PUT", json });
           await qc.invalidateQueries({ queryKey: ["employee", String(employee.id)] });
@@ -249,7 +252,6 @@ export function EmployeeRecordPage() {
         }
         side={
           <>
-            <AttachmentsCard entityType="employee_photo" entityId={e.id} title="Photo" photos />
             <AttachmentsCard entityType="employee" entityId={e.id} title="QID, passport and contract" />
           </>
         }
