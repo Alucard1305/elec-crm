@@ -815,7 +815,7 @@ const STAGES: Record<SalesDocType, { key: string; label: string }[]> = {
   ],
 };
 
-function ActionDialog({ title, label, required, onConfirm, onClose, variant = "brand" }: { title: string; label: string; required?: boolean; onConfirm: (comment: string) => Promise<void>; onClose: () => void; variant?: "brand" | "danger" }) {
+function ActionDialog({ title, label, required, onConfirm, onClose, variant = "brand", noComment }: { title: string; label: string; required?: boolean; onConfirm: (comment: string) => Promise<void>; onClose: () => void; variant?: "brand" | "danger"; noComment?: boolean }) {
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -826,7 +826,8 @@ function ActionDialog({ title, label, required, onConfirm, onClose, variant = "b
       title={title}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          {/* "Back", not "Cancel", beside "Cancel document" / "Delete" (Dad #1279). */}
+          <Button onClick={onClose}>Back</Button>
           <Button
             variant={variant}
             disabled={busy || (required && !comment.trim())}
@@ -849,9 +850,11 @@ function ActionDialog({ title, label, required, onConfirm, onClose, variant = "b
         </>
       }
     >
-      <Field label={required ? "Reason" : "Comment (optional)"} htmlFor="action-comment" required={required}>
-        <Textarea id="action-comment" value={comment} onChange={(e) => setComment(e.target.value)} autoFocus data-testid="action-comment" />
-      </Field>
+      {!noComment && (
+        <Field label={required ? "Reason" : "Comment (optional)"} htmlFor="action-comment" required={required}>
+          <Textarea id="action-comment" value={comment} onChange={(e) => setComment(e.target.value)} autoFocus data-testid="action-comment" />
+        </Field>
+      )}
       <div className="mt-3">
         <ErrorBox message={error} />
       </div>
@@ -1936,6 +1939,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               label={dialog.label}
               required={dialog.required}
               variant={dialog.destructive ? "danger" : "brand"}
+              noComment={dialog.action === "delete"}
               onConfirm={async (comment) => {
                 if (dialog.action !== "delete") return act(dialog.action, comment);
                 await api(`/docs/${type}/${d.id}/delete`, { method: "POST" });
