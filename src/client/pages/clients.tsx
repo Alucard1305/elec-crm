@@ -126,7 +126,7 @@ export function ClientsListPage() {
 interface ClientDetail {
   client: Record<string, string | number | null> & { id: number; code: string; name: string; status: string };
   contacts: ContactRow[];
-  projects: { id: number; code: string; description: string; type: string; status: string; startDate: string | null; divisionName: string }[];
+  projects: { id: number; code: string; description: string; type: string; status: string; startDate: string | null; divisionName: string; divisionId: number }[];
   activity: ActivityItem[];
   divisions: { id: number; name: string }[];
 }
@@ -195,7 +195,14 @@ export function ClientRecordPage() {
         <>
           {/* Editors change the details in place, no Edit button (Dad #1010, as projects #977). */}
           {canEdit ? (
-            <ClientEditDialog key={String(c.updated_at ?? c.id)} client={c} onClose={() => {}} inline divisionNames={divisionNames} />
+            <ClientEditDialog
+              key={String(c.updated_at ?? c.id)}
+              client={c}
+              onClose={() => {}}
+              inline
+              divisionIds={divisions.map((d) => d.id)}
+              projectDivisionIds={projects.map((p) => p.divisionId)}
+            />
           ) : (
           <DetailsSection
             fields={[

@@ -3,7 +3,7 @@ import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAt
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 
-const control =
+export const control =
   "w-full rounded border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-info focus:outline-none focus:ring-1 focus:ring-info aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) =>

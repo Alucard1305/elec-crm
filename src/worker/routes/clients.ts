@@ -116,7 +116,7 @@ clients.get("/:id{[0-9]+}", async (c) => {
     db.prepare("SELECT * FROM clients WHERE id = ?1").bind(id),
     db.prepare("SELECT id, title, name, role, phone, mobile, email, is_primary AS isPrimary FROM contacts WHERE client_id = ?1 AND status = 'active' ORDER BY is_primary DESC, name LIMIT 100").bind(id),
     db.prepare(
-      `SELECT p.id, p.code, p.description, p.type, p.status, p.start_date AS startDate, d.name AS divisionName, d.slug AS divisionSlug
+      `SELECT p.id, p.code, p.description, p.type, p.status, p.start_date AS startDate, d.id AS divisionId, d.name AS divisionName, d.slug AS divisionSlug
        FROM projects p JOIN divisions d ON d.id = p.division_id WHERE p.client_id = ?1 ORDER BY p.seq DESC LIMIT 200`,
     ).bind(id),
     db.prepare(

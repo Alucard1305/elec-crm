@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { CLIENT_FIELDS, CONTACT_FIELDS, type FieldDef } from "@shared/entities";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
-import { Input } from "@/components/ui/form";
+import { control } from "@/components/ui/form";
+import { cn } from "@/lib/cn";
 import { EntityFormDialog, ErrorBox } from "@/components/record/entity-form";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -29,23 +31,59 @@ function useClientForm() {
 // Dad #1327: Address ends where Name ends (Currency keeps its column). Dad #1339: Division as wide as CR + Tax number above it.
 const CLIENT_GRID =
   "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#client-name)]:col-span-4 lg:[&>:has(#client-address)]:col-span-3 " +
-  "lg:[&>:has(#client-currency)]:col-start-6 lg:[&>:has(:is(#client-paymentTerms,#client-divisionNames))]:col-span-2";
+  "lg:[&>:has(#client-currency)]:col-start-6 lg:[&>:has(:is(#client-paymentTerms,#client-divisionIds))]:col-span-2";
 
 /** Dad #1349: the tenant's ID (stored on their leases, #1341), in the free column under Tenant code. Edit card only: a new tenant has no lease yet. */
 const TENANT_ID_FIELD: FieldDef = { key: "idNumber", col: "id_number", label: "ID", kind: "text", max: 40 };
 
 /**
- * inline: the client page's Details card, always editable (Dad #1010).
- * No Division ticks on the form (Dad #1105): divisions set earlier (#706) stay stored and still decide who sees the client (#779).
+ * Dad #1327, #1351: Division is a menu of ticks, a client can work with several divisions. The ticks are the client's own
+ * divisions (client_divisions, #706), which decide who sees it (#779). Divisions of its projects show ticked and locked;
+ * divisions this user cannot see are not listed and stay as they are.
  */
-export function ClientEditDialog({ client: c, onClose, inline, divisionNames }: { client: ClientRow; onClose: () => void; inline?: boolean; divisionNames?: string }) {
+function DivisionPicker({ value, set, locked }: { value: string; set: (v: string) => void; locked: number[] }) {
+  const { divisions: menu } = useSession(); // Elec Qatar is the group company and a division too
+  const ids = value ? value.split(",").map(Number) : [];
+  const on = (id: number) => ids.includes(id) || locked.includes(id);
+  const names = menu.filter((d) => on(d.id)).map((d) => d.name).join(", ");
+  return (
+    <Popover.Root>
+      <Popover.Trigger id="client-divisionIds" className={cn(control, "flex h-8 items-center gap-1 text-start")} title={names} data-testid="client-divisions">
+        <span className="min-w-0 flex-1 truncate">{names || "—"}</span>
+        <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="start" sideOffset={4} className="z-50 space-y-1 rounded-[var(--radius-card)] bg-card p-2 shadow-[var(--shadow-pop)]">
+          {menu.map((d) => (
+            <label key={d.id} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-hover" title={locked.includes(d.id) ? "It has projects in this division" : undefined}>
+              <input
+                type="checkbox"
+                checked={on(d.id)}
+                disabled={locked.includes(d.id)}
+                onChange={(e) => set((e.target.checked ? [...ids, d.id] : ids.filter((x) => x !== d.id)).join(","))}
+                data-testid={`client-division-${d.slug}`}
+              />
+              {d.name}
+            </label>
+          ))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/**
+ * inline: the client page's Details card, always editable (Dad #1010).
+ * divisionIds: the client's own divisions; projectDivisionIds: those of its projects (always ticked).
+ */
+export function ClientEditDialog({ client: c, onClose, inline, divisionIds, projectDivisionIds = [] }: { client: ClientRow; onClose: () => void; inline?: boolean; divisionIds?: number[]; projectDivisionIds?: number[] }) {
   const qc = useQueryClient();
   // Client code is always editable (Dad #1128); with projects, saving a new code renumbers them (#704).
   const form = useClientForm();
-  // Dad #1171: Division shown after Status, read only (clients are shared across divisions, #1134).
-  const showDivision = divisionNames !== undefined && !form.uc;
+  // Dad #1171: Division after Status (Dad #1327: under Client code by the grid).
+  const showDivision = divisionIds !== undefined && !form.uc;
   const fields = showDivision
-    ? form.fields.flatMap((f) => (f.key === "status" ? [f, { key: "divisionNames", col: "division_names", label: "Division", kind: "text" } as FieldDef] : [f]))
+    ? form.fields.flatMap((f) => (f.key === "status" ? [f, { key: "divisionIds", col: "division_ids", label: "Division", kind: "text" } as FieldDef] : [f]))
     : form.uc
       ? form.fields.flatMap((f) => (f.key === "address" ? [f, TENANT_ID_FIELD] : [f]))
       : form.fields;
@@ -55,14 +93,12 @@ export function ClientEditDialog({ client: c, onClose, inline, divisionNames }: 
       inline={inline}
       gridClassName={CLIENT_GRID}
       fields={fields}
-      initial={showDivision ? { ...c, division_names: divisionNames } : c}
-      // Dad #1203: in a box like the other fields, still read only.
-      custom={showDivision ? { divisionNames: (v) => <Input id="client-divisionNames" readOnly tabIndex={-1} aria-label="Division" title={v} value={v || "—"} className="cursor-default text-ink-2" data-testid="client-divisions" /> } : undefined}
+      initial={showDivision ? { ...c, division_ids: divisionIds.join(",") } : c}
+      custom={showDivision ? { divisionIds: (v, set) => <DivisionPicker value={v} set={set} locked={projectDivisionIds} /> } : undefined}
       idPrefix="client"
       // No note under Client code (Dad #1105, #1230); a new code still renumbers its projects (#704).
       hints={{ code: "" }}
       onSubmit={async (json) => {
-        delete json.divisionNames;
         await api(`/clients/${c.id}`, { method: "PUT", json });
         await qc.invalidateQueries({ queryKey: ["client", String(c.id)] });
         await qc.invalidateQueries({ queryKey: ["clients"] });
