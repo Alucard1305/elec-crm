@@ -10,7 +10,7 @@ import { SUPER_ADMIN_ONLY } from "../../shared/modules";
 export const attachmentsApi = new Hono<AppEnv>();
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc", "employee", "salary_run", "letter", "deal", "uc_unit", "uc_lease"] as const;
+const ENTITY_TYPES = ["client", "project", "supplier", "product", "estimate", "client_po", "invoice", "delivery_note", "payment", "rfq", "supplier_po", "expense", "amc", "employee", "salary_run", "letter", "deal", "uc_unit", "uc_lease", "employee_photo", "product_photo"] as const;
 /** Record type → [permission module, table holding division_id or null for shared records]. */
 const ACCESS: Record<(typeof ENTITY_TYPES)[number], [string, string | null]> = {
   client: ["clients", null],
@@ -27,6 +27,8 @@ const ACCESS: Record<(typeof ENTITY_TYPES)[number], [string, string | null]> = {
   expense: ["expenses", "expenses"],
   amc: ["amc", "amc_contracts"],
   employee: ["employees", "employees"],
+  employee_photo: ["employees", "employees"], // Dad #1287
+  product_photo: ["products", null], // Dad #1291: Photo 1 and Photo 2
   salary_run: ["employees", "salary_runs"],
   letter: ["letters", "letters"],
   deal: ["deals", null],

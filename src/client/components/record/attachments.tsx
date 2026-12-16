@@ -19,8 +19,8 @@ interface AttachmentRow {
 const MAX = 10 * 1024 * 1024;
 const size = (b: number | null) => (!b ? "" : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
-/** "Files" list on a record page: upload scans/photos (camera on phones), open, remove. */
-export function AttachmentsCard({ entityType, entityId, title = "Files" }: { entityType: string; entityId: number; title?: string }) {
+/** "Files" list on a record page: upload scans/photos (camera on phones), open, remove. `photos`: images only, shown big (Dad #1287, #1291). */
+export function AttachmentsCard({ entityType, entityId, title = "Files", photos }: { entityType: string; entityId: number; title?: string; photos?: boolean }) {
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -75,7 +75,7 @@ export function AttachmentsCard({ entityType, entityId, title = "Files" }: { ent
         items={rows}
         getKey={(r) => r.id}
         showAll
-        emptyText={q.isLoading ? "Loading…" : storageOff ? "File storage is not switched on yet." : "No files yet. Add a scan, photo or PDF."}
+        emptyText={q.isLoading ? "Loading…" : storageOff ? "File storage is not switched on yet." : photos ? "No photo yet." : "No files yet. Add a scan, photo or PDF."}
         actions={
           !storageOff && (
             <>
@@ -83,7 +83,7 @@ export function AttachmentsCard({ entityType, entityId, title = "Files" }: { ent
                 ref={input}
                 type="file"
                 multiple
-                accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt,.csv"
+                accept={photos ? "image/*" : "application/pdf,image/*,.doc,.docx,.xls,.xlsx,.txt,.csv"}
                 className="hidden"
                 onChange={(e) => void upload(e.target.files)}
                 data-testid={`attach-input-${entityType}`}
@@ -99,7 +99,7 @@ export function AttachmentsCard({ entityType, entityId, title = "Files" }: { ent
             {/* Photos show as a thumbnail, not only a file name (Dad #1079). */}
             {r.contentType?.startsWith("image/") ? (
               <a href={`/api/attachments/${r.id}/file`} target="_blank" rel="noreferrer" className="shrink-0">
-                <img src={`/api/attachments/${r.id}/file`} alt={r.fileName} loading="lazy" className="size-16 rounded border border-line object-cover" />
+                <img src={`/api/attachments/${r.id}/file`} alt={r.fileName} loading="lazy" className={`${photos ? "size-32" : "size-16"} rounded border border-line object-cover`} />
               </a>
             ) : (
               <span className="text-muted [&_svg]:size-4"><FileText /></span>

@@ -247,7 +247,12 @@ export function EmployeeRecordPage() {
             <ActivityTimeline items={activity} />
           </>
         }
-        side={<AttachmentsCard entityType="employee" entityId={e.id} title="QID, passport and contract" />}
+        side={
+          <>
+            <AttachmentsCard entityType="employee_photo" entityId={e.id} title="Photo" photos />
+            <AttachmentsCard entityType="employee" entityId={e.id} title="QID, passport and contract" />
+          </>
+        }
       />
     </>
   );
