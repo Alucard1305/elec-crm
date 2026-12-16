@@ -57,8 +57,6 @@ const columns: ListColumn<SupplierListRow>[] = [
 function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRow; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const next = useQuery({ queryKey: ["suppliers-next-code"], queryFn: () => api<{ code: string }>("/suppliers/next-code"), enabled: !supplier, staleTime: 0 });
-  if (!supplier && next.isLoading) return null;
   return (
     <EntityFormDialog
       title={inline ? "Details" : supplier ? `Edit ${supplier.code} · ${supplier.name}` : "New supplier"}
@@ -70,7 +68,8 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
         "lg:[&>:has(:is(#supplier-code,#supplier-country,#supplier-status,#supplier-currency,#supplier-city,#supplier-poBox))]:col-span-1"
       }
       fields={SUPPLIER_FIELDS}
-      initial={supplier ?? { code: next.data?.code ?? "" }}
+      // Dad #1311: the code is typed, not filled in.
+      initial={supplier ?? null}
       idPrefix="supplier"
       submitLabel={supplier ? undefined : "Create supplier"}
       // No note under Supplier code (Dad #1145).
