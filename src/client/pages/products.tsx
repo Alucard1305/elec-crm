@@ -18,6 +18,7 @@ import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
 import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
+import { AttachmentsCard } from "@/components/record/attachments";
 
 export interface ProductRow {
   id: number;
@@ -230,6 +231,10 @@ export function ProductRecordPage() {
         </>
       }
       side={
+        <>
+        {/* Dad #1291, #1307: Photo 1 and Photo 2, then supplier offers (PDF), documents and screenshots. */}
+        <AttachmentsCard entityType="product_photo" entityId={p.id} title="Photos" photos />
+        <AttachmentsCard entityType="product" entityId={p.id} title="Offers, documents and screenshots" />
         <RelatedList
           icon={<ArrowDownUp />}
           title="Stock movements"
@@ -250,6 +255,7 @@ export function ProductRecordPage() {
             </div>
           )}
         />
+        </>
       }
     />
   );
