@@ -87,7 +87,6 @@ const columns: ListColumn<ProductRow>[] = [
   },
   { accessorKey: "sellingPrice", header: "Price (QAR)", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => formatMoney(r.sellingPrice) },
   { id: "margin", accessorFn: (r) => marginPct(r), header: "Margin", numeric: true, cell: ({ row }) => <MarginText p={row.original} />, exportValue: (r) => marginPct(r)?.toFixed(1) ?? "" },
-  { id: "supplier", accessorKey: "supplierName", header: "Supplier" },
 ];
 
 function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow; onClose: () => void; inline?: boolean }) {
