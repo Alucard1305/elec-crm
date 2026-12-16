@@ -24,10 +24,12 @@ function useClientForm() {
   return { uc, party: uc ? "tenant" : "client", fields, ucId: uc ? String(division!.id) : null };
 }
 
-// Dad #1224, #1230: six narrow columns so the whole form fits the first screen. Name and Address take two thirds,
+// Dad #1224, #1230: six narrow columns so the whole form fits the first screen. Name takes two thirds,
 // everything else half of the old width; Client code and Type sit beside the Name. Payment terms keeps room for its List button.
+// Dad #1327: Address ends where Name ends (Currency keeps its column). Dad #1339: Division as wide as CR + Tax number above it.
 const CLIENT_GRID =
-  "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(:is(#client-name,#client-address))]:col-span-4 lg:[&>:has(#client-paymentTerms)]:col-span-2";
+  "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#client-name)]:col-span-4 lg:[&>:has(#client-address)]:col-span-3 " +
+  "lg:[&>:has(#client-currency)]:col-start-6 lg:[&>:has(:is(#client-paymentTerms,#client-divisionNames))]:col-span-2";
 
 /**
  * inline: the client page's Details card, always editable (Dad #1010).
@@ -50,7 +52,7 @@ export function ClientEditDialog({ client: c, onClose, inline, divisionNames }: 
       fields={fields}
       initial={showDivision ? { ...c, division_names: divisionNames } : c}
       // Dad #1203: in a box like the other fields, still read only.
-      custom={showDivision ? { divisionNames: (v) => <Input readOnly tabIndex={-1} aria-label="Division" title={v} value={v || "—"} className="cursor-default text-ink-2" data-testid="client-divisions" /> } : undefined}
+      custom={showDivision ? { divisionNames: (v) => <Input id="client-divisionNames" readOnly tabIndex={-1} aria-label="Division" title={v} value={v || "—"} className="cursor-default text-ink-2" data-testid="client-divisions" /> } : undefined}
       idPrefix="client"
       // No note under Client code (Dad #1105, #1230); a new code still renumbers its projects (#704).
       hints={{ code: "" }}
