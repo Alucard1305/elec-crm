@@ -8,6 +8,7 @@ import { formatAppDate, formatMoney, formatQty } from "@shared/format";
 import { api } from "@/lib/api";
 import { useSession, usePermission } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
+import { RowDeleteCell } from "@/components/list/row-delete";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Spinner, ErrorState } from "@/components/ui/states";
@@ -54,6 +55,22 @@ const columns: ListColumn<SupplierListRow>[] = [
   { accessorKey: "updatedAt", header: "Last modified", cell: ({ getValue }) => formatAppDate(getValue<number>()), exportValue: (r) => formatAppDate(r.updatedAt) },
 ];
 
+/** Dad #1318: DELETE at the end of each row (Super Admins), like Projects and Tenants. */
+const deleteColumn: ListColumn<SupplierListRow> = {
+  id: "delete",
+  header: "",
+  cell: ({ row }) => (
+    <RowDeleteCell
+      path={`/suppliers/${row.original.id}`}
+      queryKey="suppliers"
+      title={`Delete ${row.original.code} · ${row.original.name}?`}
+      note="The supplier leaves the lists. Its purchase orders, RFQs and products keep their history."
+      testId={`supplier-delete-${row.original.id}`}
+    />
+  ),
+  exportValue: () => "",
+};
+
 function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRow; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -89,6 +106,7 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
 }
 
 export function SuppliersListPage() {
+  const { user } = useSession();
   const canEdit = usePermission("suppliers") === "edit";
   const [creating, setCreating] = useState(false);
   return (
@@ -99,7 +117,7 @@ export function SuppliersListPage() {
         icon={<Factory />}
         endpoint="/suppliers"
         queryKey="suppliers"
-        columns={columns}
+        columns={user?.isSuperAdmin ? [...columns, deleteColumn] : columns}
         initialSort={[{ id: "name", desc: false }]}
         views={[
           { key: "active", label: "Active suppliers", params: { status: "active" } },
