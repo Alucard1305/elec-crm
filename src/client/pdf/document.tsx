@@ -364,11 +364,11 @@ function Bottom({ d }: { d: PdfData }) {
   );
 }
 
-/** "For   M/S …" with room to sign under it (#745). */
+/** "For   <legal name>" with room to sign under it (#745; no "M/S", Dad #1285). */
 function OurSignature({ legalName, k = 1 }: { legalName: string; k?: number }) {
   return (
     <View style={{ width: 230 }}>
-      <Text style={{ fontSize: sized(k, 9.5) }}>For{"\u00A0\u00A0\u00A0"}M/S {legalName.toUpperCase()}</Text>
+      <Text style={{ fontSize: sized(k, 9.5) }}>For{"\u00A0\u00A0\u00A0"}{legalName.toUpperCase()}</Text>
       <View style={{ borderTopWidth: 0.75, borderTopColor: LINE, marginTop: 30, paddingTop: 2 }}>
         <Text style={{ fontSize: 7.5 }}>Name and signature</Text>
       </View>
