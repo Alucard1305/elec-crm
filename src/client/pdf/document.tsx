@@ -292,6 +292,8 @@ function Bottom({ d }: { d: PdfData }) {
   ].map((n) => `- ${n}`);
   // Estimates and invoices: no signature lines, the stamp sits on the right level with the bank details (Dad #1081, #1083).
   const stampByBank = d.kind === "estimate" || d.kind === "invoice";
+  // RFQs: the stamp sits low, level with our signature on the left (Dad #1285).
+  const stampBySignature = d.kind === "rfq";
   const k = textScale(d);
   const stamp = d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginLeft: "auto", marginRight: 30 }} /> : null;
   // Pinned to the bottom of the last page, close to the footer band, even when it moves to page 2 (Dad #766).
@@ -324,7 +326,7 @@ function Bottom({ d }: { d: PdfData }) {
               ))}
             </View>
           )}
-          {!stampByBank && d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30 }} /> : null}
+          {!stampByBank && !stampBySignature && d.approved && div.stampUrl ? <Image src={div.stampUrl} style={{ width: 92, height: 82, objectFit: "contain", marginTop: 4, marginRight: 30 }} /> : null}
         </View>
       </View>
       {d.signatureBoxes ? (
@@ -355,6 +357,7 @@ function Bottom({ d }: { d: PdfData }) {
         <View style={[s.row, { marginTop: 22, justifyContent: "space-between", alignItems: "flex-end" }]}>
           {d.banks.length > 0 && <BankDetails banks={d.banks} />}
           {d.kind === "invoice" ? stamp : <OurSignature legalName={div.legalName} k={k} />}
+          {stampBySignature && stamp}
         </View>
       )}
     </View>
