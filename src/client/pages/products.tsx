@@ -38,6 +38,8 @@ export interface ProductRow {
   supplierName: string | null;
   supplierId: number | null;
   superAdminOnly?: number;
+  notes: string | null;
+  supplierProductCode: string | null;
 }
 
 /** Margin on the selling price, in %, or null when it cannot be computed. */
@@ -95,8 +97,8 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
     <EntityFormDialog
       title={inline ? "Details" : product ? `Edit ${product.code}` : "New product"}
       inline={inline}
-      // Short fields three per row (Dad #1019).
-      gridClassName="lg:grid-cols-3 lg:[&>[data-wide]]:col-span-3"
+      // Short fields three per row (Dad #1019); Unit, prices, currency, stock and reorder at half width (Dad #1303).
+      gridClassName="lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#product-unit)]:col-span-1 lg:[&>:has(#product-costPrice)]:col-span-1 lg:[&>:has(#product-costCurrency)]:col-span-1 lg:[&>:has(#product-sellingPrice)]:col-span-1 lg:[&>:has(#product-stockQty)]:col-span-1 lg:[&>:has(#product-reorderLevel)]:col-span-1"
       fields={PRODUCT_FIELDS}
       initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive) } : null}
       idPrefix="product"
@@ -206,7 +208,9 @@ export function ProductRecordPage() {
           ) : (
           <DetailsSection
             fields={[
-              { label: "Product code", value: p.code },
+              { label: "Product code internal", value: p.code },
+              { label: "Product code supplier", value: p.supplierProductCode },
+              { label: "Notes", value: p.notes },
               { label: "Description", value: p.description },
               { label: "Supplier / brand", value: p.brand },
               { label: "Category", value: p.category },

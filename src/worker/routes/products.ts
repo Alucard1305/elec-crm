@@ -19,7 +19,7 @@ export const COST_QAR_SQL = `CASE WHEN p.cost_currency = 'QAR' THEN p.cost_price
 
 const SELECT_ROW = `p.id, p.code, p.description, p.brand, p.category, p.unit, p.cost_price AS costPrice, p.cost_currency AS costCurrency,
   (${COST_QAR_SQL}) AS costQar, p.selling_price AS sellingPrice, p.stock_qty_milli AS stockQty, p.reorder_level_milli AS reorderLevel,
-  p.is_active AS isActive, p.super_admin_only AS superAdminOnly, p.updated_at AS updatedAt, s.name AS supplierName, p.default_supplier_id AS supplierId`;
+  p.is_active AS isActive, p.super_admin_only AS superAdminOnly, p.notes, p.supplier_product_code AS supplierProductCode, p.updated_at AS updatedAt, s.name AS supplierName, p.default_supplier_id AS supplierId`;
 
 const SORTABLE: Record<string, string> = {
   code: "p.code",
@@ -52,7 +52,7 @@ function searchWhere(w: Where, q: string) {
   for (const word of words) {
     w.add((n) => {
       const pat = n(likePattern(word, "contains"));
-      return `(p.code LIKE ${pat} ESCAPE '\\' OR p.description LIKE ${pat} ESCAPE '\\' OR p.brand LIKE ${pat} ESCAPE '\\')`;
+      return `(p.code LIKE ${pat} ESCAPE '\\' OR p.supplier_product_code LIKE ${pat} ESCAPE '\\' OR p.description LIKE ${pat} ESCAPE '\\' OR p.brand LIKE ${pat} ESCAPE '\\')`;
     });
   }
 }

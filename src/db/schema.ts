@@ -403,6 +403,9 @@ export const products = sqliteTable(
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
     /** Dad #879 (migration 0022): hidden from Admins and users. */
     superAdminOnly: integer("super_admin_only", { mode: "boolean" }).notNull().default(false),
+    /** Dad #1289, #1301 (migration 0035). */
+    notes: text("notes"),
+    supplierProductCode: text("supplier_product_code"),
     ...audit(),
   },
   (t) => [

@@ -38,6 +38,8 @@ export interface FieldDef {
   suggestions?: readonly string[];
   /** With suggestions: a fixed menu, no "Other…". Stays text in the database, so values typed before still show and save. */
   fixed?: boolean;
+  /** For money: 0 shows as an empty box and an empty box saves 0 (Dad #1303). */
+  emptyZero?: boolean;
 }
 
 /** Usual payment terms (Dad #608). */
@@ -109,15 +111,22 @@ export const SUPPLIER_CONTACT_FIELDS: FieldDef[] = CONTACT_FIELDS.filter((f) => 
 
 export const UNITS = ["PCS", "SET", "LOT", "M", "M2", "M3", "KG", "L", "BOX", "ROLL", "PAIR", "HR", "DAY", "JOB", "LS"] as const;
 
+/** Dad #1305. */
+export const PRODUCT_CATEGORIES = ["TECHNICAL", "COOLING", "CIVIL", "MEP"] as const;
+
 export const PRODUCT_FIELDS: FieldDef[] = [
-  { key: "code", col: "code", label: "Product code", kind: "code", required: true, max: 40, pattern: "^[^\\s].{0,39}$", patternMessage: "Enter the product code", aliases: ["code", "item code", "article", "article code", "part number", "part no", "sku", "codice", "codice articolo", "ref"] },
+  // Dad #1301: our code is "Product code internal", the supplier's code beside it; Dad #1289: Notes on the same first row.
+  { key: "code", col: "code", label: "Product code internal", kind: "code", required: true, max: 40, pattern: "^[^\\s].{0,39}$", patternMessage: "Enter the product code", aliases: ["code", "item code", "article", "article code", "part number", "part no", "sku", "codice", "codice articolo", "ref"] },
+  { key: "supplierProductCode", col: "supplier_product_code", label: "Product code supplier", kind: "text", max: 60, aliases: ["supplier product code", "supplier item code", "supplier part number", "manufacturer code", "codice fornitore"] },
+  { key: "notes", col: "notes", label: "Notes", kind: "text", max: 500, aliases: ["notes", "note", "remarks"] },
   { key: "description", col: "description", label: "Description", kind: "text", required: true, max: 500, wide: true, aliases: ["item", "item description", "product", "product name", "name", "descrizione"] },
   { key: "brand", col: "brand", label: "Supplier / brand", kind: "text", max: 80, aliases: ["brand", "make", "manufacturer", "marca"] },
-  { key: "category", col: "category", label: "Category", kind: "text", max: 80, aliases: ["group", "family", "type", "categoria"] },
+  // Dad #1305: a menu of the usual categories, "Other…" still types any.
+  { key: "category", col: "category", label: "Category", kind: "text", max: 80, suggestions: PRODUCT_CATEGORIES, aliases: ["group", "family", "type", "categoria"] },
   { key: "unit", col: "unit", label: "Unit", kind: "select", options: UNITS.map((u) => ({ value: u, label: u })), default: "PCS", aliases: ["uom", "unit of measure", "um", "unità"] },
-  { key: "costPrice", col: "cost_price", label: "Cost price", kind: "money", default: 0, aliases: ["cost", "purchase price", "buy price", "costo", "prezzo acquisto"] },
+  { key: "costPrice", col: "cost_price", label: "Cost price", kind: "money", default: 0, emptyZero: true, aliases: ["cost", "purchase price", "buy price", "costo", "prezzo acquisto"] },
   { key: "costCurrency", col: "cost_currency", label: "Cost currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["cost currency", "purchase currency"] },
-  { key: "sellingPrice", col: "selling_price", label: "Selling price (QAR)", kind: "money", default: 0, aliases: ["price", "sale price", "selling price", "unit price", "list price", "prezzo", "prezzo vendita"] },
+  { key: "sellingPrice", col: "selling_price", label: "Selling price (QAR)", kind: "money", default: 0, emptyZero: true, aliases: ["price", "sale price", "selling price", "unit price", "list price", "prezzo", "prezzo vendita"] },
   { key: "stockQty", col: "stock_qty_milli", label: "Stock quantity", kind: "qty", default: 0, aliases: ["stock", "qty", "quantity", "on hand", "giacenza", "quantità"] },
   { key: "reorderLevel", col: "reorder_level_milli", label: "Reorder level", kind: "qty", default: 0, aliases: ["reorder", "min stock", "minimum"] },
   { key: "defaultSupplierId", col: "default_supplier_id", label: "Main supplier", kind: "ref", ref: "supplier", aliases: ["supplier", "supplier code", "vendor", "fornitore"] },

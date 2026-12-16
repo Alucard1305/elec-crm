@@ -20,7 +20,7 @@ export function toFormValues(fields: FieldDef[], row: Stored | null): FormValues
     const raw = row ? (row[f.key] !== undefined ? row[f.key] : row[f.col]) : undefined;
     const v = raw === undefined ? f.default ?? null : raw;
     if (f.kind === "boolean") out[f.key] = Boolean(v);
-    else if (v === null || v === undefined) out[f.key] = "";
+    else if (v === null || v === undefined || (f.emptyZero && Number(v) === 0)) out[f.key] = "";
     else if (f.kind === "money") out[f.key] = formatMoney(Number(v));
     else if (f.kind === "qty") out[f.key] = formatQty(Number(v));
     else out[f.key] = String(v);
@@ -35,7 +35,7 @@ export function fromFormValues(fields: FieldDef[], values: FormValues): Record<s
     if (f.importOnly) continue;
     const v = values[f.key];
     if (f.kind === "boolean") out[f.key] = Boolean(v);
-    else if (typeof v !== "string" || v.trim() === "") out[f.key] = null;
+    else if (typeof v !== "string" || v.trim() === "") out[f.key] = f.emptyZero ? 0 : null;
     else if (f.kind === "money") {
       const n = parseMoney(v);
       if (n === null) throw new Error(`${f.label} must be an amount, e.g. 1,900.00`);
@@ -185,7 +185,7 @@ export function EntityFields({
                 value={str}
                 inputMode={numeric ? "decimal" : f.kind === "code" && f.pattern?.startsWith("^[0-9]") ? "numeric" : undefined}
                 className={numeric ? "text-end" : undefined}
-                placeholder={f.kind === "money" ? "0.00" : undefined}
+                placeholder={f.kind === "money" && !f.emptyZero ? "0.00" : undefined}
                 onChange={(e) => onChange(f.key, e.target.value)}
                 onBlur={f.kind === "money" ? (e) => onChange(f.key, tidyMoney(e.target.value)) : undefined}
                 {...common}
