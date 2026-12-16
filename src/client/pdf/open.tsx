@@ -46,6 +46,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
   }
   if (type === "rfq" && d.reply_due_date)
     info.push(["Reply by", formatDocDate(String(d.reply_due_date))]);
+  if (type === "rfq" && d.project_code) info.push(["Project", String(d.project_code)]); // Dad #1283: the code only, as on the PO (#1250)
   if (type === "supplier_po") {
     // As on the existing PO: Object, Delivery, Goods, Payment.
     info.push(
