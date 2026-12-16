@@ -64,9 +64,9 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
       title={inline ? "Details" : supplier ? `Edit ${supplier.code} · ${supplier.name}` : "New supplier"}
       inline={inline}
       // Six columns: Company name two thirds with Status and Supplier code beside it (Dad #1160); Address two thirds;
-      // Code, Country, Status, Currency, City and PO Box half of the old width (Dad #1236).
+      // Code, Country, Status, Currency, City and PO Box half of the old width (Dad #1236); Address half, Attention beside it (Dad #1299).
       gridClassName={
-        "lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(:is(#supplier-name,#supplier-address))]:col-span-4 " +
+        "lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#supplier-name)]:col-span-4 lg:[&>:has(#supplier-address)]:col-span-2 " +
         "lg:[&>:has(:is(#supplier-code,#supplier-country,#supplier-status,#supplier-currency,#supplier-city,#supplier-poBox))]:col-span-1"
       }
       fields={SUPPLIER_FIELDS}
@@ -180,6 +180,7 @@ export function SupplierRecordPage() {
               { label: "Country", value: s.country },
               { label: "Currency", value: s.currency },
               { label: "Address", value: s.address },
+              { label: "Attention", value: s.attention },
               { label: "PO Box", value: s.po_box },
               { label: "City", value: s.city },
               { label: "Email", value: s.email },

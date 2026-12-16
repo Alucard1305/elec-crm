@@ -98,6 +98,7 @@ export const SUPPLIER_FIELDS: FieldDef[] = [
   { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese"] },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
   { key: "address", col: "address", label: "Address", kind: "text", max: 300, wide: true, aliases: ["street", "indirizzo"] },
+  { key: "attention", col: "attention", label: "Attention", kind: "text", max: 120, aliases: ["attention", "att", "attn", "att."] },
   { key: "city", col: "city", label: "City", kind: "text", max: 80, aliases: ["town", "città"] },
   { key: "poBox", col: "po_box", label: "PO Box", kind: "text", max: 40, aliases: ["p.o. box", "po box", "pobox"] },
   { key: "phone", col: "phone", label: "Phone", kind: "phone", max: 60, aliases: ["tel", "telephone"] },

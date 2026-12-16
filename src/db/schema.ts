@@ -353,6 +353,8 @@ export const suppliers = sqliteTable(
     country: text("country").notNull().default("Qatar"),
     currency: text("currency").notNull().default("QAR"),
     address: text("address"),
+    /** Dad #1299 (migration 0036). */
+    attention: text("attention"),
     poBox: text("po_box"),
     city: text("city"),
     phone: text("phone"),
