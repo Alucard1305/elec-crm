@@ -90,12 +90,16 @@ export const CONTACT_FIELDS: FieldDef[] = [
   { key: "isPrimary", col: "is_primary", label: "Primary contact", kind: "boolean", default: false, aliases: ["primary", "main"] },
 ];
 
+/** Dad #1309, capitals as typed so far (ITALY). */
+export const SUPPLIER_COUNTRIES = ["QATAR", "ITALY", "UNITED ARAB EMIRATES", "SAUDI ARABIA", "OMAN", "KUWAIT", "BAHRAIN", "TURKEY", "GERMANY", "FRANCE", "SPAIN", "UNITED KINGDOM", "CHINA", "INDIA", "USA"] as const;
+
 export const SUPPLIER_FIELDS: FieldDef[] = [
   { key: "name", col: "name", label: "Company name", kind: "text", required: true, max: 200, wide: true, aliases: ["supplier", "supplier name", "vendor", "company", "fornitore"] },
   // Dad #1160: Status on the first row, right of a shorter Company name.
   { key: "status", col: "status", label: "Status", kind: "select", options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }], default: "active" },
   { key: "code", col: "code", label: "Supplier code", kind: "code", required: true, max: 20, pattern: "^[A-Za-z0-9._-]{1,20}$", patternMessage: "Letters, numbers, dots and dashes only", aliases: ["supplier code", "code", "vendor code", "codice"] },
-  { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "Qatar", aliases: ["nation", "paese"] },
+  // Dad #1309: a menu of usual countries, "Other…" types any.
+  { key: "country", col: "country", label: "Country", kind: "text", required: true, max: 80, default: "QATAR", suggestions: SUPPLIER_COUNTRIES, aliases: ["nation", "paese"] },
   { key: "currency", col: "currency", label: "Currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["valuta"] },
   { key: "address", col: "address", label: "Address", kind: "text", max: 300, wide: true, aliases: ["street", "indirizzo"] },
   { key: "attention", col: "attention", label: "Attention", kind: "text", max: 120, aliases: ["attention", "att", "attn", "att."] },

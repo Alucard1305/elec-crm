@@ -42,8 +42,8 @@ suppliers.get("/", async (c) => {
   const w = new Where().raw("s.status <> 'deleted'").raw(notPrivate(c.get("user"), "s"));
   if (p.q) w.add((n) => `(s.code LIKE ${n(likePattern(p.q!, "prefix"))} ESCAPE '\\' OR s.name LIKE ${n(likePattern(p.q!, "contains"))} ESCAPE '\\')`);
   if (p.status) w.add((n) => `s.status = ${n(p.status)}`);
-  if (p.abroad) w.raw("s.country <> 'Qatar'");
-  if (p.local) w.raw("s.country = 'Qatar'");
+  if (p.abroad) w.raw("UPPER(s.country) <> 'QATAR'"); // the country menu (Dad #1309) saves capitals
+  if (p.local) w.raw("UPPER(s.country) = 'QATAR'");
   const order = (p.sort && SORTABLE[p.sort]) || "s.name";
   return c.json(
     await pagedList(c.env.DB, {
