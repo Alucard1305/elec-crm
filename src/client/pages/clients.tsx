@@ -41,6 +41,33 @@ const columns = (party: string): ListColumn<ClientListRow>[] => [
   { accessorKey: "updatedAt", header: "Last modified", cell: ({ getValue }) => formatAppDate(getValue<number>()), exportValue: (r) => formatAppDate(r.updatedAt) },
 ];
 
+// Dad #1341: Urban Capital tenants in the columns of Dad's monthly Excel (property, room, tenant, ID, monthly payment, mail).
+const tenantColumns: ListColumn<ClientListRow>[] = [
+  { accessorKey: "propertyCode", header: "Property code", cell: ({ getValue }) => <span className="whitespace-nowrap">{getValue<string | null>() ?? "—"}</span> },
+  { accessorKey: "propertyName", header: "Property name", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
+  { accessorKey: "room", header: "Room", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
+  {
+    accessorKey: "code",
+    header: "Tenant code",
+    cell: ({ row }) => (
+      <Link to={`/clients/${row.original.id}`} className="font-medium text-info hover:underline">
+        {row.original.code}
+      </Link>
+    ),
+  },
+  { accessorKey: "name", header: "Tenant name" },
+  { accessorKey: "idNumber", header: "ID number", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
+  {
+    accessorKey: "monthlyRent",
+    header: "Payment of month (QAR)",
+    numeric: true,
+    cell: ({ getValue }) => (getValue<number | null>() == null ? "—" : formatMoney(getValue<number>())),
+    exportValue: (r) => (r.monthlyRent == null ? "" : r.monthlyRent / 100),
+    total: (rows) => formatMoney(rows.reduce((s, r) => s + (r.monthlyRent ?? 0), 0)),
+  },
+  { accessorKey: "email", header: "Mail address", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
+];
+
 // Dad #931: a DELETE button at the end of each tenant row (Super Admins, like the record page's Delete).
 const deleteColumn = (noun: string): ListColumn<ClientListRow> => ({
   id: "delete",
@@ -64,10 +91,10 @@ export function ClientsListPage() {
       endpoint="/clients"
       queryKey="clients"
       columns={[
-        ...columns(party).filter((c) => !(uc && "accessorKey" in c && c.accessorKey === "divisions")),
+        ...(uc ? tenantColumns : columns(party)),
         ...(uc && user?.isSuperAdmin ? [deleteColumn(party.toLowerCase())] : []),
       ]}
-      initialSort={[{ id: "code", desc: false }]}
+      initialSort={[{ id: uc ? "propertyCode" : "code", desc: false }]}
       views={[
         { key: "all", label: `All ${party.toLowerCase()}s`, params: {} },
         { key: "active", label: `Active ${party.toLowerCase()}s`, params: { status: "active" } },

@@ -6,6 +6,7 @@ import type { ClientListRow, Paged } from "../../shared/types";
 import { CLIENT_FIELDS, CONTACT_FIELDS } from "../../shared/entities";
 import { syncProjectLater } from "../lib/tracker-sync";
 import { divisionVisible } from "../../shared/modules";
+import { todayInQatar } from "../../shared/format";
 import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, notPrivate, privateRecords, schemaFor, updateWithAudit } from "../lib/entity";
 
 /**
@@ -25,6 +26,12 @@ const SORTABLE: Record<string, string> = {
   projectCount: "projectCount",
   divisions: "divisions",
   currency: "c.currency",
+  propertyCode: "propertyCode",
+  propertyName: "propertyName",
+  room: "room",
+  idNumber: "idNumber",
+  monthlyRent: "monthlyRent",
+  email: "c.email",
 };
 
 const listQuery = pageQuery.extend({
@@ -75,15 +82,23 @@ clients.get("/", async (c) => {
   }
   const whereSql = `WHERE ${where.join(" AND ")}`;
   const orderCol = (sort && SORTABLE[sort]) || "c.code";
+  // Dad #1341: Urban Capital tenants show their current tenancies (property, room, ID, monthly rent), like Dad's Excel.
+  params.push(todayInQatar());
+  const today = `?${params.length}`;
+  const current = (col: string) =>
+    `(SELECT REPLACE(GROUP_CONCAT(${col}), ',', ', ') FROM uc_leases l JOIN uc_units u ON u.id = l.unit_id JOIN projects pl ON pl.id = u.project_id WHERE l.client_id = c.id AND (l.end_date IS NULL OR l.end_date >= ${today}))`;
   const offset = (page - 1) * pageSize;
   const [rows, count] = await c.env.DB.batch([
     c.env.DB.prepare(
       `SELECT c.id, c.code, c.name, c.type, c.country, c.city, c.phone, c.email, c.currency, c.status, c.updated_at AS updatedAt,
               (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id) AS projectCount,
+              ${current("DISTINCT pl.code")} AS propertyCode, ${current("DISTINCT pl.description")} AS propertyName,
+              ${current("SUBSTR(u.code, LENGTH(pl.code) + 2)")} AS room, ${current("DISTINCT l.qatari_id")} AS idNumber,
+              (SELECT SUM(l.monthly_rent) FROM uc_leases l WHERE l.client_id = c.id AND (l.end_date IS NULL OR l.end_date >= ${today})) AS monthlyRent,
               (SELECT REPLACE(GROUP_CONCAT(d.name), ',', ', ') FROM divisions d WHERE d.id IN (SELECT pd.division_id FROM projects pd WHERE pd.client_id = c.id UNION SELECT cd.division_id FROM client_divisions cd WHERE cd.client_id = c.id)) AS divisions
        FROM clients c ${whereSql} ORDER BY ${orderCol} ${dir === "desc" ? "DESC" : "ASC"}, c.id LIMIT ${pageSize} OFFSET ${offset}`,
     ).bind(...params),
-    c.env.DB.prepare(`SELECT COUNT(*) AS n FROM clients c ${whereSql}`).bind(...params),
+    c.env.DB.prepare(`SELECT COUNT(*) AS n FROM clients c ${whereSql}`).bind(...params.slice(0, -1)), // without the date of the tenancy columns
   ]);
   const body: Paged<ClientListRow> = {
     rows: (rows?.results ?? []) as ClientListRow[],

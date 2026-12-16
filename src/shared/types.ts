@@ -65,6 +65,13 @@ export interface ClientListRow {
   /** Divisions of the client's projects, e.g. "EQ Technical, Elec Qatar"; null when it has none. */
   divisions: string | null;
   updatedAt: number;
+  /** Urban Capital (Dad #1341): from the tenant's current tenancies; null for other clients. */
+  propertyCode: string | null;
+  propertyName: string | null;
+  room: string | null;
+  idNumber: string | null;
+  /** Minor units, QAR, per month. */
+  monthlyRent: number | null;
 }
 
 export interface ActivityItem {

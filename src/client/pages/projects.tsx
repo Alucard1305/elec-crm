@@ -102,7 +102,7 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
 ];
 
 /** The renewal alarm (Dad #1335): an open lease ending within 30 days, or already ended, shows in red with a bell. */
-export const leaseDue = (endDate: string | null, today = todayInQatar()) => {
+const leaseDue = (endDate: string | null, today = todayInQatar()) => {
   if (!endDate) return false;
   const limit = new Date(`${today}T00:00:00Z`);
   limit.setUTCDate(limit.getUTCDate() + 30);
