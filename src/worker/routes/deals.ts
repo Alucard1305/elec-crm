@@ -21,6 +21,7 @@ const body = z.object({
   receivedDate: date,
   company: z.string().trim().min(1).max(200),
   contact: z.string().trim().max(200).nullish(),
+  client: z.string().trim().max(200).nullish(),
   source: z.enum(DEAL_SOURCES),
   subject: z.string().trim().min(1).max(300),
   stage: z.enum(DEAL_STAGES),
@@ -29,7 +30,7 @@ const body = z.object({
   notes: z.string().max(20_000).nullish(),
 });
 
-const COLS = `id, received_date AS receivedDate, company, contact, source, subject, stage, urgent, reminder_date AS reminderDate, notes, updated_at AS updatedAt`;
+const COLS = `id, received_date AS receivedDate, company, contact, client, source, subject, stage, urgent, reminder_date AS reminderDate, notes, updated_at AS updatedAt`;
 
 deals.get("/deals", async (c) => {
   // Open deals first, urgent and earliest reminder on top; closed (won/lost) at the bottom.
@@ -39,7 +40,7 @@ deals.get("/deals", async (c) => {
   return c.json(results.map((r) => ({ ...r, urgent: !!r.urgent })));
 });
 
-const values = (b: z.infer<typeof body>) => [b.receivedDate, b.company, b.contact || null, b.source, b.subject, b.stage, b.urgent ? 1 : 0, b.reminderDate || null, b.notes || null];
+const values = (b: z.infer<typeof body>) => [b.receivedDate, b.company, b.contact || null, b.source, b.subject, b.stage, b.urgent ? 1 : 0, b.reminderDate || null, b.notes || null, b.client || null];
 
 deals.post("/deals", async (c) => {
   const parsed = body.safeParse(await c.req.json().catch(() => null));
@@ -48,7 +49,7 @@ deals.post("/deals", async (c) => {
   const db = c.env.DB;
   const row = await db
     .prepare(
-      "INSERT INTO deals (received_date, company, contact, source, subject, stage, urgent, reminder_date, notes, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) RETURNING id",
+      "INSERT INTO deals (received_date, company, contact, source, subject, stage, urgent, reminder_date, notes, client, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id",
     )
     .bind(...values(parsed.data), user.id)
     .first<{ id: number }>();
@@ -64,7 +65,7 @@ deals.put("/deals/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const res = await db
     .prepare(
-      "UPDATE deals SET received_date = ?1, company = ?2, contact = ?3, source = ?4, subject = ?5, stage = ?6, urgent = ?7, reminder_date = ?8, notes = ?9, updated_by = ?10, updated_at = ?11 WHERE id = ?12 RETURNING id",
+      "UPDATE deals SET received_date = ?1, company = ?2, contact = ?3, source = ?4, subject = ?5, stage = ?6, urgent = ?7, reminder_date = ?8, notes = ?9, client = ?10, updated_by = ?11, updated_at = ?12 WHERE id = ?13 RETURNING id",
     )
     .bind(...values(parsed.data), user.id, Date.now(), id)
     .first<{ id: number }>();

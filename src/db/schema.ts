@@ -266,6 +266,8 @@ export const deals = sqliteTable(
     receivedDate: text("received_date").notNull(),
     company: text("company").notNull(),
     contact: text("contact"),
+    /** Dad #1295 (migration 0037): free text. */
+    client: text("client"),
     source: text("source").notNull().default("email"),
     subject: text("subject").notNull(),
     stage: text("stage").notNull().default("new"),

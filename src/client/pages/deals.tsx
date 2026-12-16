@@ -19,6 +19,7 @@ interface Deal {
   receivedDate: string;
   company: string;
   contact: string | null;
+  client: string | null;
   source: (typeof DEAL_SOURCES)[number];
   subject: string;
   stage: (typeof DEAL_STAGES)[number];
@@ -28,7 +29,7 @@ interface Deal {
 }
 
 type Draft = Omit<Deal, "id"> & { id?: number };
-const blank = (): Draft => ({ receivedDate: todayInQatar(), company: "", contact: "", source: "email", subject: "", stage: "new", urgent: false, reminderDate: "", notes: "" });
+const blank = (): Draft => ({ receivedDate: todayInQatar(), company: "", contact: "", client: "", source: "email", subject: "", stage: "new", urgent: false, reminderDate: "", notes: "" });
 const closed = (d: Deal) => d.stage === "won" || d.stage === "lost";
 
 /** Deals (#791/#797): Super Admin only list of incoming requests, urgency reminders, notes and negotiation files. */
@@ -82,7 +83,7 @@ export function DealsPage() {
                 {rows.map((d) => {
                   const isDue = !closed(d) && !!d.reminderDate && d.reminderDate <= today;
                   return (
-                    <tr key={d.id} className={`cursor-pointer border-b border-line-soft hover:bg-hover ${closed(d) ? "text-muted" : ""}`} onClick={() => setEditing({ ...d, contact: d.contact ?? "", reminderDate: d.reminderDate ?? "", notes: d.notes ?? "" })} data-testid={`deal-${d.id}`}>
+                    <tr key={d.id} className={`cursor-pointer border-b border-line-soft hover:bg-hover ${closed(d) ? "text-muted" : ""}`} onClick={() => setEditing({ ...d, contact: d.contact ?? "", client: d.client ?? "", reminderDate: d.reminderDate ?? "", notes: d.notes ?? "" })} data-testid={`deal-${d.id}`}>
                       <td className="h-11 px-4 whitespace-nowrap">{formatAppDate(d.receivedDate)}</td>
                       <td className="px-3">
                         <span className="font-medium">{d.company}</span>
@@ -161,11 +162,15 @@ function DealModal({ draft, onClose }: { draft: Draft; onClose: () => void }) {
         <Field label="Contact (name, email, phone)" htmlFor="deal-contact">
           <Input id="deal-contact" value={d.contact ?? ""} onChange={(e) => set("contact", e.target.value)} />
         </Field>
-        <Field label="Subject" htmlFor="deal-subject" required wide>
-          <Input id="deal-subject" value={d.subject} onChange={(e) => set("subject", e.target.value)} />
-        </Field>
+        {/* Dad #1295: Client on the second row, under the contact. */}
         <Field label="Received" htmlFor="deal-received" required>
           <Input id="deal-received" type="date" value={d.receivedDate} onChange={(e) => set("receivedDate", e.target.value)} />
+        </Field>
+        <Field label="Client" htmlFor="deal-client">
+          <Input id="deal-client" value={d.client ?? ""} onChange={(e) => set("client", e.target.value)} />
+        </Field>
+        <Field label="Subject" htmlFor="deal-subject" required wide>
+          <Input id="deal-subject" value={d.subject} onChange={(e) => set("subject", e.target.value)} />
         </Field>
         <Field label="Source" htmlFor="deal-source">
           <Select id="deal-source" value={d.source} onChange={(e) => set("source", e.target.value as Draft["source"])}>
