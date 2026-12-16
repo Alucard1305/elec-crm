@@ -135,7 +135,8 @@ export function ClientRecordPage() {
         <HighlightsPanel
           icon={<Building2 />}
           objectLabel={uc ? "Tenant" : "Client"}
-          title={`${c.code} · ${c.name}`}
+          // Dad #1337: a name that already starts with the code ("1001-1 - Airport…") is not prefixed with it again.
+          title={c.name.startsWith(c.code) ? c.name : `${c.code} · ${c.name}`}
           actions={
             <>
               <Button variant="brand" onClick={() => navigate(`/estimates/new?clientId=${c.id}`)} data-testid="client-new-estimate">
