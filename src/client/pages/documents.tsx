@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
+  Trash2,
   Check,
   ClipboardList,
   Mail,
@@ -1630,7 +1631,10 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
     btn("revise", <><FilePen /> New revision</>, () => void revise());
   }
   if (latest && d.status !== "cancelled" && (data.canEdit || data.canApprove) && (!approved || data.canApprove)) {
-    btn("cancel", <><Ban /> Cancel</>, () => setDialog({ action: "cancel", title: `Cancel ${label}?`, label: "Cancel document", destructive: true }));
+    // Dad #1279: a draft that never had a number is deleted for good; numbered documents are cancelled (kept, number used). Both in red.
+    if (EDITABLE_STATUSES.includes(d.status) && !d.number && !Number(d.revision) && data.canEdit)
+      btn("delete", <span className="inline-flex items-center gap-1 text-danger"><Trash2 /> Delete</span>, () => setDialog({ action: "delete", title: `Delete ${label}? This cannot be undone.`, label: "Delete", destructive: true }));
+    else btn("cancel", <span className="inline-flex items-center gap-1 text-danger"><Ban /> Cancel</span>, () => setDialog({ action: "cancel", title: `Cancel ${label}?`, label: "Cancel document", destructive: true }));
   }
   if (type !== "delivery_note" && data.canEdit) {
     btn("copy", <><Copy /> Copy</>, () => navigate(`${cfg.path}/new?copyOf=${d.id}`));
@@ -1931,7 +1935,12 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               label={dialog.label}
               required={dialog.required}
               variant={dialog.destructive ? "danger" : "brand"}
-              onConfirm={(comment) => act(dialog.action, comment)}
+              onConfirm={async (comment) => {
+                if (dialog.action !== "delete") return act(dialog.action, comment);
+                await api(`/docs/${type}/${d.id}/delete`, { method: "POST" });
+                await qc.invalidateQueries({ queryKey: [`docs-${type}`] });
+                navigate(cfg.path);
+              }}
               onClose={() => setDialog(null)}
             />
           )}

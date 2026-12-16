@@ -303,6 +303,34 @@ export async function updateDoc(db: D1Database, type: SalesDocType, id: number, 
   await db.batch(stmts);
 }
 
+/**
+ * Dad #1279: a draft that never had a number is deleted for good (Cancel keeps numbered documents).
+ * Blocked while it has files or another document points to it (the foreign keys refuse the delete).
+ */
+export async function deleteDraft(db: D1Database, type: SalesDocType, id: number, user: CurrentUser): Promise<void> {
+  const cfg = SALES_DOCS[type];
+  const doc = await getDoc(db, type, id);
+  if (!doc) throw new DocError(404, `${cfg.label} not found.`);
+  if (!canEditDoc(user, type, doc.division_id)) throw new DocError(403, "You cannot delete this document.");
+  if (!EDITABLE_STATUSES.includes(doc.status) || doc.number || doc.revision > 0) throw new DocError(409, "Only drafts without a number can be deleted. Cancel it instead.");
+  if (await db.prepare("SELECT 1 AS x FROM attachments WHERE entity_type = ?1 AND entity_id = ?2 AND status = 'active'").bind(type, id).first())
+    throw new DocError(409, "Remove its files first, then delete it.");
+  const stmts = [
+    ...(cfg.linesTable ? [db.prepare(`DELETE FROM ${cfg.linesTable} WHERE ${cfg.lineFk} = ?1`).bind(id)] : []),
+    db.prepare("DELETE FROM doc_links WHERE doc_type = ?1 AND doc_id = ?2").bind(type, id),
+    db.prepare("DELETE FROM approval_actions WHERE doc_type = ?1 AND doc_id = ?2").bind(type, id),
+    db.prepare("DELETE FROM notifications WHERE doc_type = ?1 AND doc_id = ?2").bind(type, id),
+    db.prepare(`DELETE FROM ${cfg.table} WHERE id = ?1`).bind(id),
+    auditStatement(db, { userId: user.id, divisionId: doc.division_id, entityType: type, entityId: id, action: "delete", summary: `Deleted ${cfg.label.toLowerCase()} ${docLabel(doc)}` }),
+  ];
+  try {
+    await db.batch(stmts);
+  } catch (err) {
+    if (/FOREIGN KEY/i.test(String(err))) throw new DocError(409, "Another document uses this draft. Cancel it instead.");
+    throw err;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Approval workflow (SPEC §5)
 // ---------------------------------------------------------------------------

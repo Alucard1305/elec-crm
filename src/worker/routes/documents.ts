@@ -13,6 +13,7 @@ import {
   linesSelect,
   reviseDoc,
   runAction,
+  deleteDraft,
   updateDoc,
   type DocInput,
   type DocRow,
@@ -568,6 +569,11 @@ documents.post("/:type/:id{[0-9]+}/action", async (c) => {
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const status = await runAction(c.env.DB, type, Number(c.req.param("id")), parsed.data.action as WorkflowAction, c.get("user"), parsed.data.comment);
   return c.json({ ok: true, status });
+});
+
+documents.post("/:type/:id{[0-9]+}/delete", async (c) => {
+  await deleteDraft(c.env.DB, typeOf(c.req.param("type")), Number(c.req.param("id")), c.get("user"));
+  return c.json({ ok: true });
 });
 
 documents.post("/:type/:id{[0-9]+}/revise", async (c) => {
