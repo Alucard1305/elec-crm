@@ -375,8 +375,8 @@ amc.post("/amc/:id{[0-9]+}/renew", async (c) => {
   const end = new Date(Date.parse(addMonths(start, months)) - 86_400_000).toISOString().slice(0, 10);
   const row = await db
     .prepare(
-      `INSERT INTO amc_contracts (division_id, project_id, start_date, end_date, visit_frequency, visits_per_period, billing_basis, value_per_unit, currency, scope, renewal_reminder_days, status, created_by, updated_by)
-       SELECT division_id, project_id, ?2, ?3, visit_frequency, visits_per_period, billing_basis, value_per_unit, currency, scope, renewal_reminder_days, 'active', ?4, ?4 FROM amc_contracts WHERE id = ?1 RETURNING id`,
+      `INSERT INTO amc_contracts (division_id, project_id, start_date, end_date, visit_frequency, visits_per_period, emergency_visits, billing_basis, value_per_unit, currency, scope, renewal_reminder_days, status, created_by, updated_by)
+       SELECT division_id, project_id, ?2, ?3, visit_frequency, visits_per_period, emergency_visits, billing_basis, value_per_unit, currency, scope, renewal_reminder_days, 'active', ?4, ?4 FROM amc_contracts WHERE id = ?1 RETURNING id`,
     )
     .bind(id, start, end, user.id)
     .first<{ id: number }>();

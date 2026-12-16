@@ -517,6 +517,8 @@ export const amcContracts = sqliteTable(
     /** monthly | quarterly | twice_yearly | yearly */
     visitFrequency: text("visit_frequency").notNull(),
     visitsPerPeriod: integer("visits_per_period").notNull().default(1),
+    /** Dad #1329 (migration 0039): emergency visits included, a quantity (x 1000). */
+    emergencyVisits: integer("emergency_visits"),
     /** per_visit | per_period */
     billingBasis: text("billing_basis").notNull().default("per_period"),
     valuePerUnit: integer("value_per_unit").notNull().default(0),

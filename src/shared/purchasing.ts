@@ -154,9 +154,11 @@ export const AMC_FIELDS: FieldDef[] = [
   { key: "endDate", col: "end_date", label: "End date", kind: "date", required: true },
   { key: "visitFrequency", col: "visit_frequency", label: "Visit frequency", kind: "select", options: AMC_FREQUENCIES.map((f) => ({ value: f.value, label: f.label })), required: true, default: "quarterly" },
   { key: "visitsPerPeriod", col: "visits_per_period", label: "Visits in each period", kind: "select", options: ["1", "2", "3", "4"].map((v) => ({ value: v, label: v })), required: true, default: "1" },
+  // Dad #1329: Emergency visits under Start date, Currency beside it; then Invoicing, Value (as wide as Start date) and Renewal reminder.
+  { key: "emergencyVisits", col: "emergency_visits", label: "Emergency visits", kind: "qty" },
+  { key: "currency", col: "currency", label: "Currency", kind: "select", options: CURRENCIES.map((c) => ({ value: c, label: c })), default: "QAR" },
   { key: "billingBasis", col: "billing_basis", label: "Invoicing", kind: "select", options: AMC_BILLING, required: true, default: "per_period" },
   { key: "valuePerUnit", col: "value_per_unit", label: "Value per period / visit", kind: "money", required: true },
-  { key: "currency", col: "currency", label: "Currency", kind: "select", options: CURRENCIES.map((c) => ({ value: c, label: c })), default: "QAR" },
   { key: "renewalReminderDays", col: "renewal_reminder_days", label: "Renewal reminder", kind: "select", options: ["15", "30", "60", "90"].map((v) => ({ value: v, label: `${v} days before the end` })), default: "30" },
   { key: "scope", col: "scope", label: "Scope of work", kind: "textarea", max: 4000, wide: true },
 ];

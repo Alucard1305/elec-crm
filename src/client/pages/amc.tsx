@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, CalendarClock, CalendarDays, Check, FileText, Pencil, Plus, RefreshCw, SkipForward, Undo2, Wrench } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { AMC_BILLING, AMC_FIELDS, AMC_FREQUENCIES } from "@shared/purchasing";
-import { formatAppDate, formatMoney, todayInQatar } from "@shared/format";
+import { formatAppDate, formatMoney, formatQty, todayInQatar } from "@shared/format";
 import { api, qs } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
@@ -184,7 +184,9 @@ function AmcFormDialog({ contract, projectId, projectLabel, onClose }: { contrac
       initial={contract ?? (projectId ? { projectId } : null)}
       idPrefix="amc"
       // Dad #1213: Start date and End date half width, side by side on the first row next to Project.
-      gridClassName="sm:grid-cols-4 sm:[&>*]:col-span-2 sm:[&>:has(#amc-startDate)]:col-span-1 sm:[&>:has(#amc-endDate)]:col-span-1 sm:[&>[data-wide]]:col-span-4"
+      // Dad #1329: Visit frequency and Visits in each period half width under Project; Emergency visits under Start date;
+      // Value per period / visit as wide as Start date. Only Project and Invoicing keep two columns.
+      gridClassName="sm:grid-cols-4 sm:[&>*]:col-span-1 sm:[&>:has(:is(#amc-projectId,#amc-billingBasis))]:col-span-2 sm:[&>[data-wide]]:col-span-4"
       before={contract ? <p className="mb-2 text-sm text-muted">Visits not done, skipped or invoiced are planned again from the new terms.</p> : undefined}
       custom={{
         projectId: (value, set) => <ProjectPicker id="amc-projectId" value={value} initialLabel={contract ? `${contract.project_code} - ${contract.project_name}` : projectLabel} onChange={(v) => set(v)} />,
@@ -293,6 +295,7 @@ export function AmcRecordPage() {
             fields={[
               { label: "Project", value: <Link to={`/projects/${a.project_id}`} className="text-info hover:underline">{`${a.project_code} - ${a.project_name}`}</Link> },
               { label: "Visits", value: `${a.visits_per_period > 1 ? `${a.visits_per_period} in each period, ` : ""}${freqLabel(a.visit_frequency)}` },
+              { label: "Emergency visits", value: a.emergency_visits == null ? null : formatQty(Number(a.emergency_visits)) },
               { label: "Invoicing", value: billLabel(a.billing_basis) },
               { label: "Renewal reminder", value: `${String(a.renewal_reminder_days)} days before the end` },
               { label: "Scope of work", value: (a.scope as string | null) ?? null, wide: true },
