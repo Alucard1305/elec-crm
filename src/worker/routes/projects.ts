@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS, type FieldDef } from "../../shared/entities";
+import { todayInQatar } from "../../shared/format";
 import { syncProjectLater } from "../lib/tracker-sync";
 import { auditStatement, canEditModule, canViewModule, columnsFor, notPrivate, firstIssue, schemaFor, updateWithAudit } from "../lib/entity";
 
@@ -25,6 +26,7 @@ const SORTABLE: Record<string, string> = {
   type: "p.type",
   status: "p.status",
   startDate: "p.start_date",
+  endDate: "p.end_date",
   amount: "p.amount",
   updatedAt: "p.updated_at",
 };
@@ -36,6 +38,8 @@ const listQuery = pageQuery.extend({
   status: z.string().optional(),
   open: z.literal("1").optional(),
   type: z.string().optional(),
+  /** Dad #1335: Urban Capital leases ending within this many days (already ended ones too, while open). */
+  endingDays: z.coerce.number().int().min(1).max(366).optional(),
   divisionId: z.coerce.number().int().optional(),
   clientId: z.coerce.number().int().optional(),
 });
@@ -55,6 +59,7 @@ projects.get("/", async (c) => {
   // AMC projects are often typed Supply; "AMC" in the name counts too (Dad #1021).
   if (p.type === "amc") w.raw("(p.type = 'amc' OR p.description LIKE '%AMC%')");
   else if (p.type) w.add((n) => `p.type = ${n(p.type)}`);
+  if (p.endingDays) w.add((n) => `p.end_date IS NOT NULL AND p.end_date <= date(${n(todayInQatar())}, '+' || ${n(p.endingDays)} || ' days') AND p.status IN ('open','in_progress')`);
   if (p.divisionId) w.add((n) => `p.division_id = ${n(p.divisionId)}`);
   if (p.clientId) w.add((n) => `p.client_id = ${n(p.clientId)}`);
   w.raw(notPrivate(user, "c"));

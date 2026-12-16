@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, FolderKanban, Plus } from "lucide-react";
+import { BellRing, CalendarDays, FolderKanban, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS, splitProjectName } from "@shared/entities";
-import { formatAppDate, formatMoney } from "@shared/format";
+import { formatAppDate, formatMoney, todayInQatar } from "@shared/format";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
@@ -94,8 +94,30 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
     exportValue: (r) => (r.amount === null ? "" : `${r.currency} ${formatMoney(r.amount)}`),
     total: (rows) => moneyTotals(rows, (r) => r.amount, (r) => r.currency),
   },
-  { accessorKey: "startDate", header: "Start", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" },
+  { accessorKey: "startDate", header: word === "Landlord" ? "Start lease" : "Start", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" },
+  // Dad #1335: Urban Capital shows when each lease ends, in red from 30 days before.
+  ...(word === "Landlord"
+    ? [{ accessorKey: "endDate", header: "End lease", cell: ({ row }) => <LeaseEndCell row={row.original} />, exportValue: (r) => r.endDate ?? "" } satisfies ListColumn<ProjectListRow>]
+    : []),
 ];
+
+/** The renewal alarm (Dad #1335): an open lease ending within 30 days, or already ended, shows in red with a bell. */
+export const leaseDue = (endDate: string | null, today = todayInQatar()) => {
+  if (!endDate) return false;
+  const limit = new Date(`${today}T00:00:00Z`);
+  limit.setUTCDate(limit.getUTCDate() + 30);
+  return endDate <= limit.toISOString().slice(0, 10);
+};
+
+function LeaseEndCell({ row }: { row: ProjectListRow }) {
+  const due = leaseDue(row.endDate) && (row.status === "open" || row.status === "in_progress");
+  return (
+    <span className={`whitespace-nowrap ${due ? "font-semibold text-danger" : ""}`} title={due ? "Renewal due: the lease ends within 30 days" : undefined}>
+      {due && <BellRing className="me-1 inline size-3.5" />}
+      {formatAppDate(row.endDate)}
+    </span>
+  );
+}
 
 /** Dad #1184: DELETE at the end of each row (Super Admins). The server refuses a project that has documents, payments or expenses. */
 const deleteColumn: ListColumn<ProjectListRow> = {
@@ -381,6 +403,7 @@ export function ProjectsListPage() {
           { key: "amc", label: "AMC projects", params: { type: "amc" } },
           { key: "completed", label: "Completed", params: { status: "completed" } },
           { key: "on_hold", label: "On hold", params: { status: "on_hold" } },
+          ...(word === "Landlord" ? [{ key: "ending", label: "Leases ending in 30 days", params: { endingDays: "30" } }] : []),
         ]}
         extraParams={{ divisionId: division?.id, clientId }}
         rowHref={(r) => `/projects/${r.id}`}
