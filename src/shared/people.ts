@@ -24,9 +24,9 @@ export const EMPLOYEE_FIELDS: FieldDef[] = [
   { key: "joiningDate", col: "joining_date", label: "Joining date", kind: "date", aliases: ["joining", "date of joining", "doj", "start date", "data assunzione"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: EMPLOYEE_STATUSES, default: "active" },
   { key: "basicSalary", col: "basic_salary", label: "Basic salary", kind: "money", required: true, default: 0, aliases: ["basic", "basic pay", "salary", "stipendio base"] },
-  { key: "housingAllowance", col: "housing_allowance", label: "Housing allowance", kind: "money", default: 0, aliases: ["housing", "accommodation", "hra"] },
+  // Dad #1287: one "Allowance" (was Housing); Other allowances left the form (migration 0034 added them here).
+  { key: "housingAllowance", col: "housing_allowance", label: "Allowance", kind: "money", default: 0, aliases: ["housing", "housing allowance", "accommodation", "hra", "allowance", "allowances", "other", "other allowance", "food"] },
   { key: "transportAllowance", col: "transport_allowance", label: "Transport allowance", kind: "money", default: 0, aliases: ["transport", "transportation"] },
-  { key: "otherAllowance", col: "other_allowance", label: "Other allowances", kind: "money", default: 0, aliases: ["other", "other allowance", "food", "allowance", "allowances"] },
   { key: "overtimeRate", col: "overtime_rate", label: "Overtime pay per hour (optional)", kind: "money", default: 0, hint: "Leave 0 to use the rule in Admin (basic ÷ 30 ÷ 8 × 125%).", aliases: ["ot rate", "overtime rate"] },
   { key: "bankName", col: "bank_name", label: "Bank", kind: "text", max: 80, aliases: ["bank", "bank name"] },
   { key: "iban", col: "iban", label: "IBAN", kind: "text", max: 40, pattern: "^[A-Za-z0-9 ]{0,40}$", patternMessage: "Letters and numbers only", aliases: ["iban", "account", "account number", "iban no"] },

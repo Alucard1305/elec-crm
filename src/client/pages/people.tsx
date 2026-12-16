@@ -207,7 +207,7 @@ export function EmployeeRecordPage() {
                 { label: "Joined", value: formatAppDate(str("joining_date")) },
                 { label: "Status", value: EMPLOYEE_STATUSES.find((s) => s.value === e.status)?.label },
                 { label: "Basic salary", value: `QAR ${money("basic_salary")}` },
-                { label: "Allowances", value: `Housing ${money("housing_allowance")} · Transport ${money("transport_allowance")} · Other ${money("other_allowance")}` },
+                { label: "Allowances", value: `Allowance ${money("housing_allowance")} · Transport ${money("transport_allowance")}` },
                 { label: "Overtime per hour", value: Number(e.overtime_rate) ? `QAR ${money("overtime_rate")}` : "Rule in Admin (125% / 150% of hourly basic)" },
                 { label: "Bank", value: [str("bank_name"), str("iban")].filter(Boolean).join(" · ") || <span className="text-danger">No IBAN: needed for the bank transfer file</span>, wide: true },
               ]}
