@@ -535,7 +535,6 @@ export function ExpenseRecordPage() {
           <DetailsSection
             fields={[
               { label: "CE number", value: (e.ce_number as string | null) ?? "Not grouped yet" },
-              { label: "Number", value: e.number ?? "Given at approval" },
               { label: "Category", value: String(e.category) },
               { label: "Month", value: e.expense_month ? String(e.expense_month) : null },
               { label: "Activity", value: e.activity ? String(e.activity) : null },
