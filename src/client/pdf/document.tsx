@@ -114,9 +114,9 @@ const s = StyleSheet.create({
   statement: { fontSize: 8.5, marginBottom: 3 },
 });
 
-/** RFQ body text at the supplier address size, 9.5 pt (Dad #1244 asked bigger, #1261 found double too big). Other documents keep their sizes. */
+/** RFQ body text at 10.5 pt (Dad #1244 asked bigger, #1261 found double too big, #1277 a little bigger than 9.5). Other documents keep their sizes. */
 const textScale = (d: PdfData) => (d.kind === "rfq" ? 2 : 1);
-const sized = (k: number, n: number) => (k > 1 ? 9.5 : n);
+const sized = (k: number, n: number) => (k > 1 ? 10.5 : n);
 
 /** Column widths (points) of the lines table; description takes the rest. */
 function columns(prices: boolean, k = 1) {
