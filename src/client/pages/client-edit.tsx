@@ -31,6 +31,9 @@ const CLIENT_GRID =
   "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#client-name)]:col-span-4 lg:[&>:has(#client-address)]:col-span-3 " +
   "lg:[&>:has(#client-currency)]:col-start-6 lg:[&>:has(:is(#client-paymentTerms,#client-divisionNames))]:col-span-2";
 
+/** Dad #1349: the tenant's ID (stored on their leases, #1341), in the free column under Tenant code. Edit card only: a new tenant has no lease yet. */
+const TENANT_ID_FIELD: FieldDef = { key: "idNumber", col: "id_number", label: "ID", kind: "text", max: 40 };
+
 /**
  * inline: the client page's Details card, always editable (Dad #1010).
  * No Division ticks on the form (Dad #1105): divisions set earlier (#706) stay stored and still decide who sees the client (#779).
@@ -43,7 +46,9 @@ export function ClientEditDialog({ client: c, onClose, inline, divisionNames }: 
   const showDivision = divisionNames !== undefined && !form.uc;
   const fields = showDivision
     ? form.fields.flatMap((f) => (f.key === "status" ? [f, { key: "divisionNames", col: "division_names", label: "Division", kind: "text" } as FieldDef] : [f]))
-    : form.fields;
+    : form.uc
+      ? form.fields.flatMap((f) => (f.key === "address" ? [f, TENANT_ID_FIELD] : [f]))
+      : form.fields;
   return (
     <EntityFormDialog
       title={inline ? "Details" : `Edit ${c.code} · ${c.name}`}

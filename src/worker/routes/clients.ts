@@ -112,7 +112,7 @@ clients.get("/", async (c) => {
 clients.get("/:id{[0-9]+}", async (c) => {
   const id = Number(c.req.param("id"));
   const db = c.env.DB;
-  const [client, contacts, projects, activity, divs] = await db.batch([
+  const [client, contacts, projects, activity, divs, lease] = await db.batch([
     db.prepare("SELECT * FROM clients WHERE id = ?1").bind(id),
     db.prepare("SELECT id, title, name, role, phone, mobile, email, is_primary AS isPrimary FROM contacts WHERE client_id = ?1 AND status = 'active' ORDER BY is_primary DESC, name LIMIT 100").bind(id),
     db.prepare(
@@ -124,8 +124,10 @@ clients.get("/:id{[0-9]+}", async (c) => {
        WHERE a.entity_type = 'client' AND a.entity_id = ?1 ORDER BY a.at DESC LIMIT 30`,
     ).bind(id),
     db.prepare("SELECT d.id, d.name FROM client_divisions cd JOIN divisions d ON d.id = cd.division_id WHERE cd.client_id = ?1 ORDER BY d.id").bind(id),
+    // Dad #1349: a tenant's ID lives on their leases (#1341); the newest one is shown on the card.
+    db.prepare("SELECT qatari_id AS idNumber FROM uc_leases WHERE client_id = ?1 ORDER BY start_date DESC, id DESC LIMIT 1").bind(id),
   ]);
-  const row = client?.results?.[0];
+  const row = client?.results?.[0] && { ...client.results[0], id_number: (lease?.results?.[0] as { idNumber: string | null } | undefined)?.idNumber ?? null };
   if (!row || (row as { status: string }).status === "deleted") return c.json({ error: "Client not found" }, 404);
   return c.json({ client: row, contacts: contacts?.results ?? [], projects: projects?.results ?? [], activity: activity?.results ?? [], divisions: divs?.results ?? [] });
 });
@@ -196,6 +198,15 @@ clients.put("/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const old = await db.prepare("SELECT * FROM clients WHERE id = ?1 AND status <> 'deleted'").bind(id).first<Record<string, unknown>>();
   if (!old) return c.json({ error: "Client not found" }, 404);
+  // Dad #1349: the tenant card's ID is saved on all the tenant's leases; checked before anything is written.
+  const rawId = (body as { idNumber?: unknown }).idNumber;
+  const idNumber = rawId === undefined ? undefined : String(rawId ?? "").trim().slice(0, 40) || null;
+  let idChange = false;
+  if (idNumber !== undefined) {
+    const leases = (await db.prepare("SELECT qatari_id AS q FROM uc_leases WHERE client_id = ?1").bind(id).all<{ q: string | null }>()).results;
+    if (!leases.length && idNumber) return c.json({ error: "This tenant has no lease yet: add one in Rentals, then the ID." }, 409);
+    idChange = leases.some((l) => (l.q ?? null) !== idNumber);
+  }
   let renamed: number[] = [];
   if (data.code !== old.code) {
     if (await db.prepare("SELECT 1 AS x FROM clients WHERE code = ?1 AND id <> ?2").bind(data.code, id).first()) {
@@ -222,8 +233,14 @@ clients.put("/:id{[0-9]+}", async (c) => {
   }
   const changed = await updateWithAudit(db, { table: "clients", entityType: "client", id, fields: CLIENT_FIELDS, old, data, userId: user.id });
   await saveDivisions(db, id, body, user.id);
+  if (idChange) {
+    await db.batch([
+      db.prepare("UPDATE uc_leases SET qatari_id = ?1, updated_at = ?2, updated_by = ?3 WHERE client_id = ?4").bind(idNumber, Date.now(), user.id, id),
+      auditStatement(db, { userId: user.id, entityType: "client", entityId: id, action: "update", summary: `ID set to ${idNumber ?? "empty"}` }),
+    ]);
+  }
   for (const pid of renamed) syncProjectLater(c, pid);
-  return c.json({ ok: true, changed });
+  return c.json({ ok: true, changed: changed + (idChange ? 1 : 0) });
 });
 
 /** Delete = move to the bin (status "deleted"): hidden from lists and search, kept for history. Super Admin only. */

@@ -86,3 +86,24 @@ describe("client divisions (#706)", () => {
     expect(raw.prepare("SELECT division_id AS d FROM client_divisions WHERE client_id = ?").all(created.body.id as number)).toEqual([{ d: 2 }]);
   });
 });
+
+describe("tenant ID on the tenant card (#1349)", () => {
+  it("shows the newest lease's ID and saves a new one on all the tenant's leases", async () => {
+    const { raw, call } = setup();
+    const body = { code: "10357", name: "Vendome", type: "individual", country: "Qatar", currency: "QAR", status: "active" };
+    // No lease: an ID cannot be saved, an empty one is fine.
+    expect((await call("PUT", "/clients/1", { ...body, idNumber: "28512345678" })).status).toBe(409);
+    expect((await call("PUT", "/clients/1", { ...body, idNumber: "" })).status).toBe(200);
+
+    raw.exec(`
+      INSERT INTO uc_units (id, project_id, code) VALUES (1, 1, '10357-1-1'), (2, 1, '10357-1-2');
+      INSERT INTO uc_leases (id, unit_id, client_id, tenant_name, qatari_id, start_date, monthly_rent) VALUES (1, 1, 1, 'Vendome', 'OLD', '2025-01-01', 100000), (2, 2, 1, 'Vendome', 'NEW', '2026-01-01', 100000);
+    `);
+    expect(((await call("GET", "/clients/1")).body.client as { id_number: string }).id_number).toBe("NEW");
+    expect((await call("PUT", "/clients/1", { ...body, idNumber: " 28512345678 " })).body.changed).toBeGreaterThan(0);
+    expect(raw.prepare("SELECT qatari_id AS q FROM uc_leases ORDER BY id").all()).toEqual([{ q: "28512345678" }, { q: "28512345678" }]);
+    // Saving the card without the field leaves the ID alone.
+    await call("PUT", "/clients/1", body);
+    expect(raw.prepare("SELECT DISTINCT qatari_id AS q FROM uc_leases").all()).toEqual([{ q: "28512345678" }]);
+  });
+});
