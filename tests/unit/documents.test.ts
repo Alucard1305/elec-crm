@@ -246,3 +246,19 @@ describe("payments and banks", () => {
     expect(list.totalQar).toBe(100000);
   });
 });
+
+describe("deleting drafts (Dad #1279)", () => {
+  it("deletes a draft without a number, refuses a numbered document", async () => {
+    const { raw, call } = setup();
+    const draft = (await call("POST", "/docs/estimate", estimate)).body.id!;
+    expect((await call("POST", `/docs/estimate/${draft}/delete`)).status).toBe(200);
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM estimates WHERE id = ?").get(draft)).toEqual({ n: 0 });
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM estimate_lines WHERE estimate_id = ?").get(draft)).toEqual({ n: 0 });
+
+    const approved = (await call("POST", "/docs/estimate", estimate)).body.id!;
+    expect((await call("POST", `/docs/estimate/${approved}/action`, { action: "approve_now" })).body.status).toBe("approved");
+    const refused = await call("POST", `/docs/estimate/${approved}/delete`);
+    expect(refused.status).toBe(409);
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM estimates WHERE id = ?").get(approved)).toEqual({ n: 1 });
+  });
+});
