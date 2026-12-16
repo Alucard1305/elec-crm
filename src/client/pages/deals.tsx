@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Handshake, Plus, ShieldCheck } from "lucide-react";
-import { DEAL_SOURCES, DEAL_SOURCE_LABEL, DEAL_STAGES, DEAL_STAGE_LABEL } from "@shared/deals";
+import { DEAL_SOURCES, DEAL_SOURCE_LABEL, DEAL_STAGES, DEAL_STAGE_LABEL, sortDeals, type DealSortKey } from "@shared/deals";
 import { formatAppDate, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -29,6 +29,8 @@ interface Deal {
 }
 
 type Draft = Omit<Deal, "id"> & { id?: number };
+
+const SORT_COLUMNS: [DealSortKey, string][] = [["receivedDate", "Received"], ["company", "Company"], ["subject", "Subject"], ["source", "Source"], ["stage", "Stage"], ["reminderDate", "Reminder"]];
 const blank = (): Draft => ({ receivedDate: todayInQatar(), company: "", contact: "", client: "", source: "email", subject: "", stage: "new", urgent: false, reminderDate: "", notes: "" });
 const closed = (d: Deal) => d.stage === "won" || d.stage === "lost";
 
@@ -36,11 +38,13 @@ const closed = (d: Deal) => d.stage === "won" || d.stage === "lost";
 export function DealsPage() {
   const { user } = useSession();
   const [editing, setEditing] = useState<Draft | null>(null);
+  // Dad #1297: click a column header to sort by it (again: the other way); no sort = reminders first, as before.
+  const [sort, setSort] = useState<{ key: DealSortKey; desc: boolean } | null>(null);
   const q = useQuery({ queryKey: ["deals"], queryFn: () => api<Deal[]>("/deals"), enabled: user.isSuperAdmin });
 
   if (!user.isSuperAdmin) return <EmptyState icon={<ShieldCheck />} title="Only the Group Super Admin can open Deals." />;
   const today = todayInQatar();
-  const rows = q.data ?? [];
+  const rows = sortDeals(q.data ?? [], sort);
   const due = rows.filter((d) => !closed(d) && d.reminderDate && d.reminderDate <= today).length;
 
   return (
@@ -71,12 +75,14 @@ export function DealsPage() {
             <table className="w-full min-w-[760px] text-sm">
               <thead>
                 <tr className="border-y border-line bg-[#fafaf9] text-xs text-ink-2">
-                  <th className="h-8 px-4 text-start font-semibold">Received</th>
-                  <th className="px-3 text-start font-semibold">Company</th>
-                  <th className="px-3 text-start font-semibold">Subject</th>
-                  <th className="px-3 text-start font-semibold">Source</th>
-                  <th className="px-3 text-start font-semibold">Stage</th>
-                  <th className="px-3 text-start font-semibold">Reminder</th>
+                  {SORT_COLUMNS.map(([key, label], i) => (
+                    <th key={key} className={`${i === 0 ? "h-8 px-4" : "px-3"} text-start font-semibold`} aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : undefined}>
+                      <button type="button" className="inline-flex items-center gap-1 hover:text-ink" onClick={() => setSort((s) => (s?.key === key ? { key, desc: !s.desc } : { key, desc: false }))} data-testid={`deal-sort-${key}`}>
+                        {label}
+                        {sort?.key === key && <span aria-hidden>{sort.desc ? "▼" : "▲"}</span>}
+                      </button>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>

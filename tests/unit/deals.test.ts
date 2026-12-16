@@ -5,6 +5,7 @@ import type { CurrentUser } from "../../src/shared/types";
 import { deals } from "../../src/worker/routes/deals";
 import { attachmentsApi } from "../../src/worker/routes/attachments";
 import { createD1 } from "./sqlite-adapter";
+import { sortDeals } from "../../src/shared/deals";
 
 const owner: CurrentUser = { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] };
 const admin: CurrentUser = { ...owner, id: 2, isSuperAdmin: false, isAdmin: true };
@@ -54,5 +55,21 @@ describe("deals (#797)", () => {
     expect((await call("GET", "/deals")).status).toBe(403);
     expect((await call("PUT", "/deals/1", deal)).status).toBe(403);
     expect((await call("GET", "/attachments?entityType=deal&entityId=1")).status).toBe(404);
+  });
+});
+
+describe("sortDeals (Dad #1297)", () => {
+  const d = (company: string, stage: "new" | "won" | "in_progress", reminderDate: string | null) => ({ company, stage, reminderDate, receivedDate: "2026-12-01", subject: "s", source: "email" });
+  const rows = [d("beta", "won", "2026-12-20"), d("Alpha", "new", null), d("gamma", "in_progress", "2026-12-18")];
+  it("sorts by text without caring about capitals, both ways", () => {
+    expect(sortDeals(rows, { key: "company", desc: false }).map((r) => r.company)).toEqual(["Alpha", "beta", "gamma"]);
+    expect(sortDeals(rows, { key: "company", desc: true }).map((r) => r.company)).toEqual(["gamma", "beta", "Alpha"]);
+  });
+  it("sorts stage in pipeline order and puts empty reminders last", () => {
+    expect(sortDeals(rows, { key: "stage", desc: false }).map((r) => r.stage)).toEqual(["new", "in_progress", "won"]);
+    expect(sortDeals(rows, { key: "reminderDate", desc: true }).map((r) => r.company)).toEqual(["beta", "gamma", "Alpha"]);
+  });
+  it("keeps the server order without a sort", () => {
+    expect(sortDeals(rows, null)).toBe(rows);
   });
 });
