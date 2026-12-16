@@ -473,6 +473,19 @@ export function ExpenseRecordPage() {
   }
   if (e.status === "approved" && e.cheque_status === "pending" && (canEdit || canApprove)) btn("clear", <><Check /> Cheque cleared</>, () => void act("clear"), "brand");
   if (e.status !== "cancelled" && (e.status === "approved" ? canApprove : canEdit)) btn("cancel", <><Ban /> Cancel</>, () => setDialog({ action: "cancel", title: `Cancel ${label}?` }));
+  // Dad #1270: the CE number is typed on the expense itself too, through the same rules as "CE number" on the list.
+  if (e.status !== "cancelled" && canEdit) {
+    btn("ce", <>CE number</>, () => {
+      const ce = prompt("CE number (group of expenses):", String(e.ce_number ?? ""))?.trim();
+      if (!ce) return;
+      setBusy(true);
+      setError(null);
+      api("/expenses/ce", { method: "POST", json: { ids: [e.id], ceNumber: ce } })
+        .then(() => Promise.all([qc.invalidateQueries({ queryKey: ["expense"] }), qc.invalidateQueries({ queryKey: ["expenses"] })]))
+        .catch((err: Error) => setError(err.message))
+        .finally(() => setBusy(false));
+    });
+  }
   if (e.status === "approved" && e.payment_status === "paid" && canEdit) btn("lock", <><Lock /> Lock</>, () => void put("lock", { locked: true }));
   }
 
