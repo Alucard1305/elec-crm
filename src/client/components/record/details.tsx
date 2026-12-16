@@ -21,12 +21,13 @@ export function DetailsSection({ title = t("record.details"), fields }: { title?
 }
 
 /** Record page layout: main column + related lists on the right; stacks on phones. */
-export function RecordLayout({ header, path, main, side }: { header: ReactNode; path?: ReactNode; main: ReactNode; side: ReactNode }) {
+/** `stack`: the side cards go under the main column, so a wide editor gets the whole screen width (Dad #1281). */
+export function RecordLayout({ header, path, main, side, stack }: { header: ReactNode; path?: ReactNode; main: ReactNode; side: ReactNode; stack?: boolean }) {
   return (
     <div className="space-y-3">
       {header}
       {path && <div className="rounded-[var(--radius-card)] bg-card p-3 shadow-[var(--shadow-card)]">{path}</div>}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
+      <div className={`grid grid-cols-1 gap-3 ${stack ? "" : "lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]"}`}>
         <div className="min-w-0 space-y-3">{main}</div>
         <aside className="min-w-0 space-y-3">{side}</aside>
       </div>

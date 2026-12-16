@@ -221,12 +221,12 @@ export function LineGrid({ lines, onChange, prices, currency }: { lines: EditLin
         {prices && currency !== "QAR" && <p className="text-xs text-warning">Product prices are in QAR. Check them for this {currency} document.</p>}
       </div>
       <div className="overflow-x-auto rounded border border-line">
-        <table className="w-full min-w-[56rem] text-sm">
+        <table className="w-full min-w-[72rem] text-sm">
           <thead className="bg-canvas text-xs text-ink-2">
             <tr>
               <th className="w-8 px-1.5 py-1.5 text-start">#</th>
               <th className="w-28 px-1.5 py-1.5 text-start">Code</th>
-              <th className="px-1.5 py-1.5 text-start">Description</th>
+              <th className="min-w-[16rem] px-1.5 py-1.5 text-start">Description</th>
               <th className="w-20 px-1.5 py-1.5 text-start">Unit</th>
               <th className="w-24 px-1.5 py-1.5 text-end">Qty</th>
               {prices && (

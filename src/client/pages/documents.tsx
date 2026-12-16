@@ -1658,6 +1658,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
 
   return (
     <RecordLayout
+      stack={editable && Boolean(cfg.linesTable)}
       header={
         <HighlightsPanel
           icon={DOC_ICONS[type]}
