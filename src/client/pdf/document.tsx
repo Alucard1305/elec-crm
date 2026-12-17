@@ -136,7 +136,7 @@ function columns(prices: boolean, k = 1) {
         { key: "code", label: "Code", w: k > 1 ? 86 : 80 },
         { key: "desc", label: "Description", w: 0 },
         { key: "unit", label: "Unit", w: k > 1 ? 54 : 50, align: "center" as const },
-        { key: "qty", label: "Qty", w: 60, align: "right" as const },
+        { key: "qty", label: "Qty", w: 60, align: k > 1 ? ("center" as const) : ("right" as const) }, // RFQ: centred (Dad #1374)
       ];
 }
 
