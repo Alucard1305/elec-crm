@@ -79,6 +79,8 @@ export const CLIENT_FIELDS: FieldDef[] = [
   { key: "status", col: "status", label: "Status", kind: "select", options: CLIENT_STATUSES, default: "active" },
   // Dad #1364: on the Division line, as wide as Payment terms (the grid in client-edit.tsx).
   { key: "attentionOf", col: "attention_of", label: "Attention of", kind: "text", max: 120, aliases: ["attention", "attn", "att.", "attention of"] },
+  // Dad #1397: Urban Capital tenants only (client-edit.tsx hides it for clients).
+  { key: "rentPeriod", col: "rent_period", label: "Unit rent period", kind: "text", max: 20, suggestions: ["MONTH", "1 WEEK", "2 WEEKS", "OTHERS"], fixed: true, aliases: ["rent period", "unit rent period"] },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks", "comments"] },
 ];
 

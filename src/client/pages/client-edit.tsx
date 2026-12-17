@@ -22,7 +22,7 @@ function useClientForm() {
   const uc = division?.slug === "urban-capital";
   const fields = uc
     ? CLIENT_FIELDS.map((f) => (f.key === "code" ? { ...f, label: "Tenant code" } : f))
-    : CLIENT_FIELDS;
+    : CLIENT_FIELDS.filter((f) => f.key !== "rentPeriod"); // Dad #1397: tenants only
   return { uc, party: uc ? "tenant" : "client", fields, ucId: uc ? String(division!.id) : null };
 }
 

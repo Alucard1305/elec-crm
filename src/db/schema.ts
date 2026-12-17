@@ -309,6 +309,8 @@ export const clients = sqliteTable(
     industry: text("industry"),
     /** Dad #1364 (migration 0040): the person documents go to, beside Division on the card. */
     attentionOf: text("attention_of"),
+    /** Dad #1397 (migration 0041): Urban Capital tenants, how the unit is rented (MONTH, 1 WEEK, 2 WEEKS, OTHERS). */
+    rentPeriod: text("rent_period"),
     notes: text("notes"),
     /** active | inactive | archived */
     status: text("status").notNull().default("active"),
