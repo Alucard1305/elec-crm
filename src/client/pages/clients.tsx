@@ -191,6 +191,7 @@ export function ClientRecordPage() {
             { key: "archived", label: "Archived" },
           ]}
           current={c.status}
+          green="active"
         />
       }
       main={
