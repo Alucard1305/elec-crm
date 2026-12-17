@@ -74,3 +74,21 @@ deals.put("/deals/:id{[0-9]+}", async (c) => {
   await auditStatement(db, { userId: user.id, entityType: "deal", entityId: id, action: "update", summary: `Deal ${parsed.data.company}: ${parsed.data.stage}` }).run();
   return c.json({ ok: true });
 });
+
+/** Dad #1386: DELETE at the end of a deal row. Refused while the deal has files, which the app never deletes (as for AMC contracts). */
+deals.delete("/deals/:id{[0-9]+}", async (c) => {
+  const id = Number(c.req.param("id"));
+  const user = c.get("user");
+  const db = c.env.DB;
+  const d = await db
+    .prepare("SELECT company, subject, (SELECT COUNT(*) FROM attachments f WHERE f.entity_type = 'deal' AND f.entity_id = deals.id AND f.status = 'active') AS files FROM deals WHERE id = ?1")
+    .bind(id)
+    .first<{ company: string; subject: string; files: number }>();
+  if (!d) return c.json({ error: "Deal not found." }, 404);
+  if (d.files) return c.json({ error: `This deal cannot be deleted: it has ${d.files} file${d.files === 1 ? "" : "s"}. Delete the files first.` }, 409);
+  await db.batch([
+    db.prepare("DELETE FROM deals WHERE id = ?1").bind(id),
+    auditStatement(db, { userId: user.id, entityType: "deal", entityId: id, action: "delete", summary: `Deleted deal ${d.company}: ${d.subject}` }),
+  ]);
+  return c.json({ ok: true });
+});

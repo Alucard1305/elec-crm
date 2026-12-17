@@ -13,6 +13,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
 import { ErrorBox } from "@/components/record/entity-form";
 import { AttachmentsCard } from "@/components/record/attachments";
+import { RowDeleteCell } from "@/components/list/row-delete";
 
 interface Deal {
   id: number;
@@ -84,6 +85,7 @@ export function DealsPage() {
                       </button>
                     </th>
                   ))}
+                  <th aria-label="Delete" />
                 </tr>
               </thead>
               <tbody>
@@ -108,6 +110,10 @@ export function DealsPage() {
                       <td className={`px-3 whitespace-nowrap ${isDue ? "font-semibold text-danger" : ""}`}>
                         {isDue && <BellRing className="me-1 inline size-3.5" />}
                         {d.reminderDate ? formatAppDate(d.reminderDate) : "—"}
+                      </td>
+                      {/* Dad #1386: DELETE at the end of the row (Deals is Super Admin only). */}
+                      <td className="px-3 text-end">
+                        <RowDeleteCell path={`/deals/${d.id}`} queryKey="deals" title={`Delete the request from ${d.company}?`} note="It disappears from Deals. This cannot be undone." testId={`deal-delete-${d.id}`} />
                       </td>
                     </tr>
                   );

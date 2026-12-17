@@ -56,6 +56,20 @@ describe("deals (#797)", () => {
     expect((await call("PUT", "/deals/1", deal)).status).toBe(403);
     expect((await call("GET", "/attachments?entityType=deal&entityId=1")).status).toBe(404);
   });
+
+  it("Super Admin deletes a deal without files; one with files is refused (Dad #1386)", async () => {
+    const { call, as, raw } = setup();
+    await call("POST", "/deals", deal);
+    await call("POST", "/deals", { ...deal, company: "With files" });
+    raw.exec("INSERT INTO attachments (id, entity_type, entity_id, r2_key, file_name) VALUES (1, 'deal', 2, 'deal/2/x.pdf', 'x.pdf')");
+    expect((await call("DELETE", "/deals/2")).status).toBe(409);
+    expect((await call("DELETE", "/deals/999")).status).toBe(404);
+    as(admin);
+    expect((await call("DELETE", "/deals/1")).status).toBe(403);
+    as(owner);
+    expect((await call("DELETE", "/deals/1")).status).toBe(200);
+    expect(((await call("GET", "/deals")).body as { company: string }[]).map((d) => d.company)).toEqual(["With files"]);
+  });
 });
 
 describe("sortDeals (Dad #1297)", () => {
