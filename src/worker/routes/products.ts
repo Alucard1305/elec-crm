@@ -47,12 +47,12 @@ const listQuery = pageQuery.extend({
 });
 
 function searchWhere(w: Where, q: string) {
-  // Every word must match the code, description or brand: "riello 40" finds "RIELLO GULLIVER RS 40".
+  // Every word must match the code, description, brand or supplier (Dad #1370): "riello 40" finds "RIELLO GULLIVER RS 40".
   const words = q.split(/\s+/).filter(Boolean).slice(0, 5);
   for (const word of words) {
     w.add((n) => {
       const pat = n(likePattern(word, "contains"));
-      return `(p.code LIKE ${pat} ESCAPE '\\' OR p.supplier_product_code LIKE ${pat} ESCAPE '\\' OR p.description LIKE ${pat} ESCAPE '\\' OR p.brand LIKE ${pat} ESCAPE '\\')`;
+      return `(p.code LIKE ${pat} ESCAPE '\\' OR p.supplier_product_code LIKE ${pat} ESCAPE '\\' OR p.description LIKE ${pat} ESCAPE '\\' OR p.brand LIKE ${pat} ESCAPE '\\' OR s.name LIKE ${pat} ESCAPE '\\')`;
     });
   }
 }
