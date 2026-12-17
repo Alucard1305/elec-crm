@@ -120,15 +120,16 @@ const sized = (k: number, n: number) => (k > 1 ? 10.5 : n);
 
 /** Column widths (points) of the lines table; description takes the rest. */
 function columns(prices: boolean, k = 1) {
+  // At 10.5 pt (estimates, Dad #1356) code and amounts get wider so 12,999,999.00 stays on one line.
   return prices
     ? [
         { key: "ref", label: "Ref", w: 24, align: "center" as const },
-        { key: "code", label: "Code", w: 62 },
+        { key: "code", label: "Code", w: k > 1 ? 72 : 62 },
         { key: "desc", label: "Description", w: 0 },
         { key: "unit", label: "Unit", w: 34, align: "center" as const },
         { key: "qty", label: "Qty", w: 36, align: "right" as const },
-        { key: "price", label: "Unit", w: 66, align: "right" as const },
-        { key: "total", label: "Total", w: 74, align: "right" as const },
+        { key: "price", label: "Unit", w: k > 1 ? 78 : 66, align: "right" as const },
+        { key: "total", label: "Total", w: k > 1 ? 86 : 74, align: "right" as const },
       ]
     : [
         { key: "ref", label: "Ref", w: k > 1 ? 28 : 24, align: "center" as const },
@@ -159,8 +160,8 @@ function Header({ d }: { d: PdfData }) {
             <Text style={{ width: k > 1 ? 56 : 50, paddingVertical: 2, fontSize: sized(k, 8.5) }}>REV. {d.revision}</Text>
           </View>
           {d.infoRows.map(([label, v], i) => (
-            // The box's own border closes the last row: no double line under it (#600).
-            <View key={label} style={[s.infoRow, i === d.infoRows.length - 1 ? { borderBottomWidth: 0 } : {}]}>
+            // The box's own border closes the last row: no double line under it (#600). Estimates: Object has room for two more lines (Dad #1356).
+            <View key={label} style={[s.infoRow, i === d.infoRows.length - 1 ? { borderBottomWidth: 0 } : {}, d.kind === "estimate" && label === "Object" ? { minHeight: 39 } : {}]}>
               <Text style={[s.infoLabel, f(8.5), k > 1 ? { width: 64 } : {}]}>{label}</Text>
               <Text style={[s.infoValue, f(8.5)]}>{v}</Text>
             </View>
@@ -175,8 +176,8 @@ function Header({ d }: { d: PdfData }) {
           {d.client.address ? <Text>{d.client.address}</Text> : null}
           {d.client.poBox ? <Text style={{ marginTop: 2 }}>PO Box {d.client.poBox}</Text> : null}
           <Text style={{ fontFamily: "Helvetica-Bold", marginTop: 2 }}>{[d.client.city, d.client.country].filter(Boolean).join(" - ").toUpperCase()}</Text>
-          {/* Not on invoices (Dad #762), RFQs (#1248) or supplier POs, which show the code in the info block (#1250). */}
-          {d.project && !["invoice", "rfq", "supplier_po"].includes(d.kind) ? <Text style={{ fontSize: 8.5, marginTop: 6 }}>PROJECT {d.project}</Text> : null}
+          {/* Not on invoices (Dad #762), RFQs (#1248), supplier POs (#1250) or estimates (#1356), which show the code in the info block. */}
+          {d.project && !["invoice", "rfq", "supplier_po", "estimate"].includes(d.kind) ? <Text style={{ fontSize: 8.5, marginTop: 6 }}>PROJECT {d.project}</Text> : null}
           {/* Attention and client code sit at the bottom of the box, code bottom right (#694). */}
           <View style={[s.row, { marginTop: "auto", paddingTop: 6, justifyContent: "space-between" }]}>
             <Text style={{ fontSize: 8.5 }}>{d.attention ? `ATT. ${d.attention}` : ""}</Text>
@@ -229,7 +230,8 @@ function ContinuationHeader({ d }: { d: PdfData }) {
 }
 
 function LinesTable({ d }: { d: PdfData }) {
-  const k = textScale(d);
+  // The estimate table is at 10.5 pt like the RFQ's (Dad #1356); the rest of the estimate keeps its sizes.
+  const k = d.kind === "estimate" ? 2 : textScale(d);
   const cols = columns(d.prices, k);
   const cell = (c: (typeof cols)[number]) => [s.td, { fontSize: sized(k, 9) }, c.w ? { width: c.w } : { flex: 1 }, c.align === "right" ? s.num : c.align === "center" ? { textAlign: "center" as const } : {}];
   return (
