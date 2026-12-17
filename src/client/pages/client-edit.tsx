@@ -241,8 +241,13 @@ export function ClientDeleteCard({ client: c, projectCount, base = "/clients", l
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : "Deleting failed. Try again."),
   });
-  const button = (
-    <Button variant="danger" size={inRow ? "sm" : undefined} onClick={() => setOpen(true)} data-testid="client-delete">
+  // Dad #1395: in a list row just the red word, like the Suppliers and Projects lists (#1201).
+  const button = inRow ? (
+    <Button variant="link" size="sm" className="font-semibold text-danger" onClick={() => setOpen(true)} data-testid="client-delete">
+      DELETE
+    </Button>
+  ) : (
+    <Button variant="danger" onClick={() => setOpen(true)} data-testid="client-delete">
       <Trash2 /> DELETE
     </Button>
   );
