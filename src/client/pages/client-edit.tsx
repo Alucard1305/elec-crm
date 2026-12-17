@@ -8,7 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
-import { control } from "@/components/ui/form";
+import { control, Input } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
 import { EntityFormDialog, ErrorBox } from "@/components/record/entity-form";
 import { t } from "@/lib/i18n";
@@ -135,6 +135,8 @@ export function NewClientDialog({ onClose }: { onClose: () => void }) {
       idPrefix="client"
       submitLabel={`Create ${form.party}`}
       hints={{ code: "" }}
+      // Dad #1382: a new client's name in capitals as it is typed (tenants keep their own spelling).
+      custom={form.uc ? undefined : { name: (v, set) => <Input id="client-name" data-testid="client-name" value={v} onChange={(e) => set(e.target.value.toUpperCase())} /> }}
       onSubmit={async (json) => {
         const r = await api<{ id: number }>("/clients", { method: "POST", json: form.ucId ? { ...json, divisionIds: form.ucId } : json });
         await qc.invalidateQueries({ queryKey: ["clients"] });
