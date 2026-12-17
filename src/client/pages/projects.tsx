@@ -307,12 +307,15 @@ export function ProjectFormDialog({
     divisionId: preset?.divisionId ?? division?.id ?? null,
   };
   const label = project ? `${project.client_code} · ${project.client_name}` : preset?.clientLabel;
+  // Dad #1399: Urban Capital landlords call the dates Start lease and End lease (as in their list, #1335).
+  const uc = (project?.division_slug ?? division?.slug) === "urban-capital";
+  const fields = uc ? PROJECT_FIELDS.map((f) => (f.key === "startDate" ? { ...f, label: "Start lease" } : f.key === "endDate" ? { ...f, label: "End lease" } : f)) : PROJECT_FIELDS;
   const [full, setFull] = useState(project ? projectName({ code: String(project.code), description: String(project.description ?? "") }) : ""); // Dad #1199, #1240, #1259: code and name typed freely in one box
   return (
     <EntityFormDialog
       title={inline ? t("record.details") : project ? `Edit project ${project.code}` : "New project"}
       inline={inline}
-      fields={PROJECT_FIELDS}
+      fields={fields}
       initial={initial}
       idPrefix="project"
       // Three fields per row on wide screens, so the whole project fits without scrolling (Dad #973).
@@ -508,8 +511,8 @@ export function ProjectRecordPage() {
                   ]
                 : []),
               { label: "Client contact", value: contact ? [contact, p.contact_mobile ?? p.contact_phone, p.contact_email].filter(Boolean).join(" · ") : null },
-              { label: "Start date", value: formatAppDate(p.start_date as string | null) || null },
-              { label: "End date", value: formatAppDate(p.end_date as string | null) || null },
+              { label: p.division_slug === "urban-capital" ? "Start lease" : "Start date", value: formatAppDate(p.start_date as string | null) || null },
+              { label: p.division_slug === "urban-capital" ? "End lease" : "End date", value: formatAppDate(p.end_date as string | null) || null },
               { label: "Notes", value: p.notes, wide: true },
               ]}
             />
