@@ -24,7 +24,8 @@ const SELECT_ROW = `p.id, p.code, p.description, p.brand, p.category, p.unit, p.
 const SORTABLE: Record<string, string> = {
   code: "p.code",
   description: "p.description",
-  brand: "p.brand",
+  // The Supplier column shows the supplier, or the brand when there is none: sort by that (Dad #1376).
+  brand: "COALESCE(s.name, p.brand) COLLATE NOCASE",
   category: "p.category",
   sellingPrice: "p.selling_price",
   costPrice: "p.cost_price",
