@@ -39,6 +39,8 @@ const columns = (party: string): ListColumn<ClientListRow>[] => [
   { accessorKey: "projectCount", header: "Projects", numeric: true, total: (rows) => rows.reduce((s, r) => s + r.projectCount, 0) },
   { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
   { accessorKey: "updatedAt", header: "Last modified", cell: ({ getValue }) => formatAppDate(getValue<number>()), exportValue: (r) => formatAppDate(r.updatedAt) },
+  // Dad #1388: SUPER at the end of the row when only Super Admins see the client (the "Super Admin only" tick, #821).
+  { accessorKey: "superAdminOnly", header: "", cell: ({ getValue }) => (getValue<number>() ? <span className="text-xs font-semibold text-danger" title="Only Super Admins see this client">SUPER</span> : null), exportValue: (r) => (r.superAdminOnly ? "SUPER" : "") },
 ];
 
 // Dad #1341: Urban Capital tenants in the columns of Dad's monthly Excel (property, room, tenant, ID, monthly payment, mail).

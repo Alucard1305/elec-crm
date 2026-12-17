@@ -65,6 +65,8 @@ export interface ClientListRow {
   /** Divisions of the client's projects, e.g. "EQ Technical, Elec Qatar"; null when it has none. */
   divisions: string | null;
   updatedAt: number;
+  /** 1 when only Super Admins see the client (Dad #821, shown as SUPER in the list, #1388). */
+  superAdminOnly: number;
   /** Urban Capital (Dad #1341): from the tenant's current tenancies; null for other clients. */
   propertyCode: string | null;
   propertyName: string | null;

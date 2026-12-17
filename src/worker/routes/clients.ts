@@ -90,7 +90,7 @@ clients.get("/", async (c) => {
   const offset = (page - 1) * pageSize;
   const [rows, count] = await c.env.DB.batch([
     c.env.DB.prepare(
-      `SELECT c.id, c.code, c.name, c.type, c.country, c.city, c.phone, c.email, c.currency, c.status, c.updated_at AS updatedAt,
+      `SELECT c.id, c.code, c.name, c.type, c.country, c.city, c.phone, c.email, c.currency, c.status, c.updated_at AS updatedAt, c.super_admin_only AS superAdminOnly,
               (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id) AS projectCount,
               ${current("DISTINCT pl.code")} AS propertyCode, ${current("DISTINCT pl.description")} AS propertyName,
               ${current("SUBSTR(u.code, LENGTH(pl.code) + 2)")} AS room, ${current("DISTINCT l.qatari_id")} AS idNumber,
