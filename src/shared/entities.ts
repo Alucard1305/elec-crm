@@ -77,6 +77,8 @@ export const CLIENT_FIELDS: FieldDef[] = [
   { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, suggestions: PAYMENT_TERMS, aliases: ["terms", "payment", "pagamento"] },
   { key: "creditLimit", col: "credit_limit", label: "Credit limit", kind: "money", aliases: ["credit", "fido"] },
   { key: "status", col: "status", label: "Status", kind: "select", options: CLIENT_STATUSES, default: "active" },
+  // Dad #1364: on the Division line, as wide as Payment terms (the grid in client-edit.tsx).
+  { key: "attentionOf", col: "attention_of", label: "Attention of", kind: "text", max: 120, aliases: ["attention", "attn", "att.", "attention of"] },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks", "comments"] },
 ];
 

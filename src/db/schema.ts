@@ -307,6 +307,8 @@ export const clients = sqliteTable(
     paymentTerms: text("payment_terms"),
     creditLimit: integer("credit_limit"),
     industry: text("industry"),
+    /** Dad #1364 (migration 0040): the person documents go to, beside Division on the card. */
+    attentionOf: text("attention_of"),
     notes: text("notes"),
     /** active | inactive | archived */
     status: text("status").notNull().default("active"),

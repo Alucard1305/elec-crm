@@ -29,9 +29,10 @@ function useClientForm() {
 // Dad #1224, #1230: six narrow columns so the whole form fits the first screen. Name takes two thirds,
 // everything else half of the old width; Client code and Type sit beside the Name. Payment terms keeps room for its List button.
 // Dad #1327: Address ends where Name ends (Currency keeps its column). Dad #1339: Division as wide as CR + Tax number above it.
+// Dad #1364: Attention of beside Division, as wide as Payment terms.
 const CLIENT_GRID =
   "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#client-name)]:col-span-4 lg:[&>:has(#client-address)]:col-span-3 " +
-  "lg:[&>:has(#client-currency)]:col-start-6 lg:[&>:has(:is(#client-paymentTerms,#client-divisionIds))]:col-span-2";
+  "lg:[&>:has(#client-currency)]:col-start-6 lg:[&>:has(:is(#client-paymentTerms,#client-divisionIds,#client-attentionOf))]:col-span-2";
 
 /** Dad #1349: the tenant's ID (stored on their leases, #1341), in the free column under Tenant code. Edit card only: a new tenant has no lease yet. */
 const TENANT_ID_FIELD: FieldDef = { key: "idNumber", col: "id_number", label: "ID", kind: "text", max: 40 };
