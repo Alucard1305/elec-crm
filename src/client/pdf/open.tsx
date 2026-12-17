@@ -26,6 +26,8 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
   if (type === "estimate") {
     if (d.valid_until) info.push(["Validity", formatDocDate(String(d.valid_until))]);
     info.push(["Delivery", str(d.delivery_terms) ?? ""]); // always shown, even empty (#613, #647)
+    info.push(["Project", str(d.project_code) ?? ""]); // Dad #1356: here instead of the recipient box, the code only as on RFQs and POs
+    info.push(["Payment", str(d.payment_terms) ?? ""]); // Dad #1362: always shown, even empty
   }
   if (type === "client_po") {
     info.push(["Client PO", `${d.client_po_number}${d.client_po_date ? ` of ${formatDocDate(String(d.client_po_date))}` : ""}`]);
@@ -56,7 +58,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
     );
     if (d.project_code) info.push(["Project", String(d.project_code)]); // Dad #1250: the code only, e.g. 129-25
 
-  } else if (cfg.prices && d.payment_terms)
+  } else if (cfg.prices && d.payment_terms && type !== "estimate")
     info.push(["Payment", String(d.payment_terms)]);
 
   const totals: PdfData["totals"] = [];
