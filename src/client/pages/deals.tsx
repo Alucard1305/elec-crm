@@ -57,9 +57,32 @@ export function DealsPage() {
           title="Deals"
           count={rows.filter((d) => !closed(d)).length}
           actions={
-            <Button onClick={() => setEditing(blank())} data-testid="deal-new">
-              <Plus className="size-4" /> New request
-            </Button>
+            <>
+              {/* Dad #1378: a Sort menu at the top, the same sort as clicking a column header. */}
+              <Select
+                aria-label="Sort"
+                className="w-auto"
+                value={sort ? `${sort.key}:${sort.desc ? "desc" : "asc"}` : ""}
+                onChange={(e) => {
+                  const [key, dir] = e.target.value.split(":");
+                  setSort(key ? { key: key as DealSortKey, desc: dir === "desc" } : null);
+                }}
+                data-testid="deal-sort"
+              >
+                <option value="">Sort: reminders first</option>
+                {SORT_COLUMNS.flatMap(([key, label]) => [
+                  <option key={`${key}:asc`} value={`${key}:asc`}>
+                    Sort: {label} {key === "receivedDate" || key === "reminderDate" ? "oldest first" : "A-Z"}
+                  </option>,
+                  <option key={`${key}:desc`} value={`${key}:desc`}>
+                    Sort: {label} {key === "receivedDate" || key === "reminderDate" ? "newest first" : "Z-A"}
+                  </option>,
+                ])}
+              </Select>
+              <Button onClick={() => setEditing(blank())} data-testid="deal-new">
+                <Plus className="size-4" /> New request
+              </Button>
+            </>
           }
         />
         <p className="px-4 pb-3 text-muted">
