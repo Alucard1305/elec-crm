@@ -18,12 +18,12 @@ export const MODULES: ModuleDef[] = [
   { key: "clients", label: "Clients", path: "/clients", phase: 1, perDivision: false },
   { key: "projects", label: "Projects", path: "/projects", phase: 1, perDivision: true },
   { key: "estimates", label: "Estimates", path: "/estimates", phase: 2, perDivision: true },
+  { key: "products", label: "Products", path: "/products", phase: 1, perDivision: false }, // right after Estimates (Dad #1368)
   { key: "client_pos", label: "Client POs", path: "/client-pos", phase: 2, perDivision: true },
   { key: "invoices", label: "Invoices", path: "/invoices", phase: 2, perDivision: true },
   { key: "delivery_notes", label: "Delivery Notes", path: "/delivery-notes", phase: 2, perDivision: true },
   { key: "payments", label: "Payments", path: "/payments", phase: 2, perDivision: true },
   { key: "banks", label: "Banks", path: "/banks", phase: 2, perDivision: true },
-  { key: "products", label: "Products", path: "/products", phase: 1, perDivision: false },
   { key: "suppliers", label: "Suppliers", path: "/suppliers", phase: 1, perDivision: false },
   { key: "rfqs", label: "RFQs", path: "/rfqs", phase: 3, perDivision: true },
   { key: "supplier_pos", label: "Supplier POs", path: "/supplier-pos", phase: 3, perDivision: true },
