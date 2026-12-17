@@ -423,21 +423,22 @@ function PageBreakRule() {
 }
 
 function Footer({ d }: { d: PdfData }) {
-  return <DivisionFooter div={d.division} plain={d.kind === "rfq" || d.kind === "supplier_po"} />;
+  return <DivisionFooter div={d.division} plain={d.kind === "rfq" || d.kind === "supplier_po"} bandless={d.kind === "estimate"} />;
 }
 
 /** Activity line, legal name band and certification logo, on every page (also used by letters). */
 /** plain (Dad #1246, #1252, RFQs and supplier POs): no colour band, no certification logo, name on one line and the address on one line. */
-export function DivisionFooter({ div, plain = false }: { div: PdfDivision; plain?: boolean }) {
+/** bandless (Dad #1354, estimates): no colour band, no certification logo, the address on two lines; the page number goes to the right edge. */
+export function DivisionFooter({ div, plain = false, bandless = false }: { div: PdfDivision; plain?: boolean; bandless?: boolean }) {
   const place = [[div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "), div.poBox && `PO Box ${div.poBox}`];
   const reach = [div.phone && `T. ${div.phone}`, div.email, div.crNumber && `CR ${div.crNumber}`];
   const join = (parts: unknown[]) => parts.filter(Boolean).join(" - ");
   if (div.slug === "carlen") return <CarlenFooter div={div} />;
   // EQ Technical: name and address 2 pt bigger on every document, so the address takes two lines (Dad #1063, #1067).
   const big = div.slug === "eq-technical" ? 2 : 0;
-  const lines = big && !plain ? [join(place), join(reach)] : [join([...place, ...reach])];
-  const band = plain ? "#ffffff" : div.accentColor;
-  const cert = plain ? null : div.certUrl;
+  const lines = (big && !plain) || bandless ? [join(place), join(reach)] : [join([...place, ...reach])];
+  const band = plain || bandless ? "#ffffff" : div.accentColor;
+  const cert = plain || bandless ? null : div.certUrl;
   return (
     <View style={s.footer} fixed>
       {/* The activity line above the band was removed (#613); the page number sits there instead. */}
