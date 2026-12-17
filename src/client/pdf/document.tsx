@@ -434,7 +434,7 @@ function Footer({ d }: { d: PdfData }) {
 
 /** Activity line, legal name band and certification logo, on every page (also used by letters). */
 /** plain (Dad #1246, #1252, RFQs and supplier POs): no colour band, no certification logo, name on one line and the address on one line. */
-/** bandless (Dad #1354, estimates): no colour band, no certification logo, the address on two lines; the page number goes to the right edge. */
+/** bandless (Dad #1354, estimates): no colour band, no certification logo, the address on two lines; the page number moves into the footer, bottom right, off the table's bottom rule. */
 export function DivisionFooter({ div, plain = false, bandless = false }: { div: PdfDivision; plain?: boolean; bandless?: boolean }) {
   const place = [[div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "), div.poBox && `PO Box ${div.poBox}`];
   const reach = [div.phone && `T. ${div.phone}`, div.email, div.crNumber && `CR ${div.crNumber}`];
@@ -448,19 +448,22 @@ export function DivisionFooter({ div, plain = false, bandless = false }: { div: 
   return (
     <View style={s.footer} fixed>
       {/* The activity line above the band was removed (#613); the page number sits there instead. */}
-      <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 3, paddingRight: cert ? 68 : 0 }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "")} />
+      {bandless ? null : <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 3, paddingRight: cert ? 68 : 0 }} render={pageLabel} />}
       <View style={[s.row, { alignItems: "center" }]}>
         <View style={{ flex: 1, backgroundColor: band, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
           <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5 + big, color: readable(band) }}>{div.legalName.toUpperCase()}</Text>
           {lines.map((l) => (
             <Text key={l} style={{ textAlign: "center", fontSize: 7 + big, color: readable(band) }}>{l}</Text>
           ))}
+          {bandless ? <Text style={{ position: "absolute", right: 6, bottom: 4, fontSize: 7.5, color: "#555" }} render={pageLabel} /> : null}
         </View>
         {cert ? <Image src={cert} style={{ width: 62, marginLeft: 6 }} /> : null}
       </View>
     </View>
   );
 }
+
+const pageLabel = ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) => (totalPages > 1 ? `Page ${pageNumber} / ${totalPages}` : "");
 
 /** Carlen Pools (Dad #895, sample #897): activity line, then the address between two rules in Carlen blue, no band. */
 function CarlenFooter({ div }: { div: PdfDivision }) {
