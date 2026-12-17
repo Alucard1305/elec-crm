@@ -30,9 +30,19 @@ function useClientForm() {
 // everything else half of the old width; Client code and Type sit beside the Name. Payment terms keeps room for its List button.
 // Dad #1327: Address ends where Name ends (Currency keeps its column). Dad #1339: Division as wide as CR + Tax number above it.
 // Dad #1364: Attention of beside Division, as wide as Payment terms.
+// Dad #1384: City, Phone, Email and Market segment half as long again (12 columns, 3 each); PO Box and Website move to the Division line.
 const CLIENT_GRID =
-  "lg:grid-cols-6 lg:[&>*]:col-span-1 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#client-name)]:col-span-4 lg:[&>:has(#client-address)]:col-span-3 " +
-  "lg:[&>:has(#client-currency)]:col-start-6 lg:[&>:has(:is(#client-paymentTerms,#client-divisionIds,#client-attentionOf))]:col-span-2";
+  "lg:grid-cols-12 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-12 lg:[&>:has(#client-name)]:col-span-8 lg:[&>:has(#client-address)]:col-span-6 " +
+  "lg:[&>:has(#client-currency)]:col-start-11 lg:[&>:has(:is(#client-paymentTerms,#client-divisionIds,#client-attentionOf))]:col-span-4 " +
+  "lg:[&>:has(:is(#client-city,#client-phone,#client-email,#client-industry))]:col-span-3";
+
+/** Dad #1384: PO Box and Website after Division and Attention of, Notes last. */
+const DIVISION_LINE = ["poBox", "website"];
+const rowOrder = (fs: FieldDef[]) => [
+  ...fs.filter((f) => !DIVISION_LINE.includes(f.key) && f.key !== "notes"),
+  ...fs.filter((f) => DIVISION_LINE.includes(f.key)),
+  ...fs.filter((f) => f.key === "notes"),
+];
 
 /** Dad #1349: the tenant's ID (stored on their leases, #1341), in the free column under Tenant code. Edit card only: a new tenant has no lease yet. */
 const TENANT_ID_FIELD: FieldDef = { key: "idNumber", col: "id_number", label: "ID", kind: "text", max: 40 };
@@ -93,7 +103,7 @@ export function ClientEditDialog({ client: c, onClose, inline, divisionIds, proj
       title={inline ? "Details" : `Edit ${c.code} · ${c.name}`}
       inline={inline}
       gridClassName={CLIENT_GRID}
-      fields={fields}
+      fields={rowOrder(fields)}
       initial={showDivision ? { ...c, division_ids: divisionIds.join(",") } : c}
       custom={showDivision ? { divisionIds: (v, set) => <DivisionPicker value={v} set={set} locked={projectDivisionIds} /> } : undefined}
       idPrefix="client"
@@ -119,7 +129,7 @@ export function NewClientDialog({ onClose }: { onClose: () => void }) {
   return (
     <EntityFormDialog
       title={`New ${form.party}`}
-      fields={form.fields}
+      fields={rowOrder(form.fields)}
       initial={{ code: next.data?.code ?? "" }}
       gridClassName={CLIENT_GRID}
       idPrefix="client"
