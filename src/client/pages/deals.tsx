@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Handshake, Plus, ShieldCheck } from "lucide-react";
 import { DEAL_SOURCES, DEAL_SOURCE_LABEL, DEAL_STAGES, DEAL_STAGE_LABEL, sortDeals, type DealSortKey } from "@shared/deals";
 import { formatAppDate, todayInQatar } from "@shared/format";
-import { api, ApiError } from "@/lib/api";
+import type { ClientListRow, Paged } from "@shared/types";
+import { api, ApiError, qs } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -157,6 +158,14 @@ function DealModal({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  // Dad #1380: Company suggests client names while typing; any other name can still be typed.
+  const typed = d.company.trim();
+  const matches = useQuery({
+    queryKey: ["deal-company", typed],
+    queryFn: () => api<Paged<ClientListRow>>(`/clients${qs({ q: typed, pageSize: 8 })}`),
+    enabled: typed.length >= 2,
+    placeholderData: (prev) => prev,
+  });
 
   const save = async () => {
     setError(null);
@@ -194,7 +203,12 @@ function DealModal({ draft, onClose }: { draft: Draft; onClose: () => void }) {
     >
       <FormGrid>
         <Field label="Company" htmlFor="deal-company" required>
-          <Input id="deal-company" value={d.company} onChange={(e) => set("company", e.target.value)} />
+          <Input id="deal-company" list="deal-company-clients" autoComplete="off" value={d.company} onChange={(e) => set("company", e.target.value)} />
+          <datalist id="deal-company-clients">
+            {(typed.length >= 2 ? matches.data?.rows ?? [] : []).map((c) => (
+              <option key={c.id} value={c.name} />
+            ))}
+          </datalist>
         </Field>
         <Field label="Contact (name, email, phone)" htmlFor="deal-contact">
           <Input id="deal-contact" value={d.contact ?? ""} onChange={(e) => set("contact", e.target.value)} />
