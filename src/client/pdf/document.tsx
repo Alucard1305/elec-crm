@@ -189,6 +189,11 @@ function Header({ d }: { d: PdfData }) {
   );
 }
 
+/** The logo sits a little above the page margin (28), raised for pages 2+ (Dad #1358); it is fixed, so page 1 moves with them. */
+const LOGO_TOP = 22;
+/** Height of the pages 2+ title box (10 pt text, 6 pt padding, borders). */
+const CONT_BOX = 26;
+
 /** Urban Capital's logo is 20% bigger (Dad #862). */
 const logoHeight = (div: PdfDivision) => (div.slug === "urban-capital" ? 70 : 58);
 
@@ -196,7 +201,7 @@ const logoHeight = (div: PdfDivision) => (div.slug === "urban-capital" ? 70 : 58
 function PageLogo({ div }: { div: PdfDivision }) {
   const h = logoHeight(div);
   return (
-    <View fixed style={{ position: "absolute", top: 28, right: 30, width: 230, alignItems: "flex-end" }}>
+    <View fixed style={{ position: "absolute", top: LOGO_TOP, right: 30, width: 230, alignItems: "flex-end" }}>
       {div.logoUrl ? <Image src={div.logoUrl} style={{ height: h, width: 230, objectFit: "contain", objectPosition: "right" }} /> : <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold" }}>{div.name}</Text>}
     </View>
   );
@@ -214,8 +219,9 @@ function ContinuationHeader({ d }: { d: PdfData }) {
       render={(p) => {
         const { pageNumber, totalPages } = p as typeof p & { totalPages: number };
         return pageNumber > 1 ? (
-          <View style={[s.row, { height: 64, alignItems: "flex-start", paddingTop: 18, marginBottom: 4 }]}>
-            <View style={s.titleBox}>
+          // Box bottom level with the logo bottom (Dad #1358).
+          <View style={[s.row, { height: 64, alignItems: "flex-start", paddingTop: LOGO_TOP + logoHeight(d.division) - 28 - CONT_BOX, marginBottom: 4 }]}>
+            <View style={[s.titleBox, { height: CONT_BOX }]}>
               <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold" }}>
                 {d.title.toUpperCase()} - PAGE {pageNumber}/{totalPages}
               </Text>
