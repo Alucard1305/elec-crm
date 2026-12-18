@@ -445,7 +445,8 @@ function Footer({ d }: { d: PdfData }) {
 
 /** Activity line, legal name band and certification logo, on every page (also used by letters). */
 /** plain (Dad #1246, #1252, RFQs and supplier POs): no colour band, no certification logo, name on one line and the address on one line. */
-/** bandless (Dad #1354, estimates): no colour band, no certification logo, the address on two lines; the page number moves into the footer, bottom right, off the table's bottom rule. */
+/** bandless (Dad #1354, estimates): no colour band, no certification logo; the page number moves into the footer, right, off the table's bottom rule.
+ *  Estimates (Dad #1455): the footer on two lines, the name, then the address and contacts on one line; page number at 10.5 pt (Dad #1457). */
 export function DivisionFooter({ div, plain = false, bandless = false }: { div: PdfDivision; plain?: boolean; bandless?: boolean }) {
   const place = [[div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "), div.poBox && `PO Box ${div.poBox}`];
   const reach = [div.phone && `T. ${div.phone}`, div.email, div.crNumber && `CR ${div.crNumber}`];
@@ -453,7 +454,8 @@ export function DivisionFooter({ div, plain = false, bandless = false }: { div: 
   if (div.slug === "carlen") return <CarlenFooter div={div} />;
   // EQ Technical: name and address 2 pt bigger on every document, so the address takes two lines (Dad #1063, #1067).
   const big = div.slug === "eq-technical" ? 2 : 0;
-  const lines = (big && !plain) || bandless ? [join(place), join(reach)] : [join([...place, ...reach])];
+  const lines = big && !plain && !bandless ? [join(place), join(reach)] : [join([...place, ...reach])];
+  const lineSize = bandless ? 7 + big / 2 : 7 + big; // one line must fit the page width
   const band = plain || bandless ? "#ffffff" : div.accentColor;
   const cert = plain || bandless ? null : div.certUrl;
   return (
@@ -464,9 +466,9 @@ export function DivisionFooter({ div, plain = false, bandless = false }: { div: 
         <View style={{ flex: 1, backgroundColor: band, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
           <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5 + big, color: readable(band) }}>{div.legalName.toUpperCase()}</Text>
           {lines.map((l) => (
-            <Text key={l} style={{ textAlign: "center", fontSize: 7 + big, color: readable(band) }}>{l}</Text>
+            <Text key={l} style={{ textAlign: "center", fontSize: lineSize, color: readable(band) }}>{l}</Text>
           ))}
-          {bandless ? <Text style={{ position: "absolute", right: 6, bottom: 4, fontSize: 7.5, color: "#555" }} render={pageLabel} /> : null}
+          {bandless ? <Text style={{ position: "absolute", right: 6, top: 4, fontSize: 10.5, color: "#555" }} render={pageLabel} /> : null}
         </View>
         {cert ? <Image src={cert} style={{ width: 62, marginLeft: 6 }} /> : null}
       </View>
