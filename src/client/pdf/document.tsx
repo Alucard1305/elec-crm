@@ -293,8 +293,10 @@ function LinesTable({ d }: { d: PdfData }) {
 function Bottom({ d }: { d: PdfData }) {
   const div = d.division;
   // Each line starts with "- "; the e-signature line goes under "VAT IS NOT…" (#729, #743), short form (#764).
+  // Estimates: "VAT IS NOT…" moves under the NOTES (Dad #1453).
+  const vatUnderNotes = d.kind === "estimate";
   const statements = [
-    ...d.notes,
+    ...(vatUnderNotes ? [] : d.notes),
     ...(d.bottomNote ? [`Note: ${d.bottomNote}`] : []), // right under "VAT IS NOT…" (#613)
     ...(d.approved ? ["This document is electronically signed."] : []),
   ].map((n) => `- ${n}`);
@@ -352,6 +354,15 @@ function Bottom({ d }: { d: PdfData }) {
             <View style={{ marginTop: 14 }}>
               <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>NOTES:</Text>
               <Text>{d.remarks}</Text>
+            </View>
+          )}
+          {d.notes.length > 0 && (
+            <View style={{ marginTop: 8 }}>
+              {d.notes.map((n, i) => (
+                <Text key={i} style={[s.statement, { fontSize: sized(k, 8.5) }]}>
+                  {`- ${n}`.toUpperCase()}
+                </Text>
+              ))}
             </View>
           )}
           <View style={[s.row, { marginTop: 8, alignItems: "flex-end" }]}>

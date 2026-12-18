@@ -111,7 +111,7 @@ export function buildPdfData(type: SalesDocType, p: DocPayload, division: Divisi
     notes,
     remarks: str(d.notes),
     bottomNote:
-      type === "delivery_note" || type === "estimate" || type === "supplier_po"
+      type === "delivery_note" || type === "supplier_po" // not on estimates (Dad #1453)
         ? "RETURN SIGNED AND STAMPED COPY, FOR ACCEPTANCE"
         : null,
     banks:
