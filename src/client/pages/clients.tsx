@@ -68,6 +68,8 @@ const tenantColumns: ListColumn<ClientListRow>[] = [
     total: (rows) => formatMoney(rows.reduce((s, r) => s + (r.monthlyRent ?? 0), 0)),
   },
   { accessorKey: "email", header: "Mail address", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
+  // Dad #1463: Status (Active / Inactive, set on the tenant card) replaces the DELETE at the end of the row.
+  { accessorKey: "status", header: "Status", cell: ({ getValue }) => <StatusPill status={getValue<string>()} /> },
 ];
 
 // Dad #931: a DELETE button at the end of each row (Super Admins, like the record page's Delete).
