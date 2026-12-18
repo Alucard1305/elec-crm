@@ -44,10 +44,19 @@ export function DealsPage() {
   const [editing, setEditing] = useState<Draft | null>(null);
   // Dad #1297: click a column header to sort by it (again: the other way); no sort = reminders first, as before.
   const [sort, setSort] = useState<{ key: DealSortKey; desc: boolean } | null>(null);
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: ["deals"], queryFn: () => api<Deal[]>("/deals"), enabled: user.isSuperAdmin });
 
   if (!user.isSuperAdmin) return <EmptyState icon={<ShieldCheck />} title="Only the Group Super Admin can open Deals." />;
   const today = todayInQatar();
+  const setReminder = async (d: Deal, reminderDate: string) => {
+    try {
+      await api(`/deals/${d.id}`, { method: "PUT", json: { ...d, reminderDate } });
+    } catch (e) {
+      alert(e instanceof ApiError ? e.message : "Saving the reminder failed.");
+    }
+    await qc.invalidateQueries({ queryKey: ["deals"] });
+  };
   const rows = sortDeals(q.data ?? [], sort);
   const due = rows.filter((d) => !closed(d) && d.reminderDate && d.reminderDate <= today).length;
 
@@ -133,9 +142,14 @@ export function DealsPage() {
                       <td className="px-3">
                         <StatusPill status={d.stage} />
                       </td>
-                      <td className={`px-3 whitespace-nowrap ${isDue ? "font-semibold text-danger" : ""}`}>
-                        {isDue && <BellRing className="me-1 inline size-3.5" />}
-                        {d.reminderDate ? formatAppDate(d.reminderDate) : "—"}
+                      {/* Dad #1505: the reminder is set straight from the list with the calendar; the row click stays for the card. */}
+                      <td className={`px-3 whitespace-nowrap ${isDue ? "font-semibold text-danger" : ""}`} onClick={(e) => e.stopPropagation()}>
+                        <span className="inline-flex items-center gap-1">
+                          {isDue && <BellRing className="inline size-3.5" />}
+                          <span className="w-32">
+                            <Input type="date" aria-label={`Reminder for ${d.company}`} className={isDue ? "font-semibold text-danger" : ""} value={d.reminderDate ?? ""} onChange={(e) => void setReminder(d, e.target.value)} data-testid={`deal-reminder-${d.id}`} />
+                          </span>
+                        </span>
                       </td>
                       {/* Dad #1386: DELETE at the end of the row (Deals is Super Admin only). */}
                       <td className="px-3 text-end">
