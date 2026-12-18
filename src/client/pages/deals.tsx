@@ -147,7 +147,7 @@ export function DealsPage() {
                         <span className="inline-flex items-center gap-1">
                           {isDue && <BellRing className="inline size-3.5" />}
                           <span className="w-32">
-                            <Input type="date" aria-label={`Reminder for ${d.company}`} className={isDue ? "font-semibold text-danger" : ""} value={d.reminderDate ?? ""} onChange={(e) => void setReminder(d, e.target.value)} data-testid={`deal-reminder-${d.id}`} />
+                            <Input type="date" aria-label={`Reminder for ${d.company}`} className={isDue ? "[&>div]:font-semibold [&>div]:text-danger" : ""} value={d.reminderDate ?? ""} onChange={(e) => void setReminder(d, e.target.value)} data-testid={`deal-reminder-${d.id}`} />
                           </span>
                         </span>
                       </td>
