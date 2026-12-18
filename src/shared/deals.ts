@@ -5,7 +5,7 @@ export const DEAL_SOURCE_LABEL: Record<(typeof DEAL_SOURCES)[number], string> = 
 export const DEAL_STAGE_LABEL: Record<(typeof DEAL_STAGES)[number], string> = { new: "New", in_progress: "In progress", offer_sent: "Offer sent", won: "Won", lost: "Lost" };
 
 /** Dad #1297: list columns that sort. */
-export type DealSortKey = "receivedDate" | "company" | "subject" | "project" | "source" | "stage" | "reminderDate";
+export type DealSortKey = "receivedDate" | "company" | "subject" | "project" | "margin" | "source" | "stage" | "reminderDate";
 type Sortable = { stage: (typeof DEAL_STAGES)[number] } & Record<Exclude<DealSortKey, "stage">, string | null>;
 
 /** Stage sorts in pipeline order; empty values (no reminder) go last either way. */

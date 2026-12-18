@@ -73,7 +73,7 @@ describe("deals (#797)", () => {
 });
 
 describe("sortDeals (Dad #1297)", () => {
-  const d = (company: string, stage: "new" | "won" | "in_progress", reminderDate: string | null) => ({ company, stage, reminderDate, receivedDate: "2026-12-01", subject: "s", project: null, source: "email" });
+  const d = (company: string, stage: "new" | "won" | "in_progress", reminderDate: string | null) => ({ company, stage, reminderDate, receivedDate: "2026-12-01", subject: "s", project: null, margin: null, source: "email" });
   const rows = [d("beta", "won", "2026-12-20"), d("Alpha", "new", null), d("gamma", "in_progress", "2026-12-18")];
   it("sorts by text without caring about capitals, both ways", () => {
     expect(sortDeals(rows, { key: "company", desc: false }).map((r) => r.company)).toEqual(["Alpha", "beta", "gamma"]);

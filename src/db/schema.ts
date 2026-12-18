@@ -270,6 +270,8 @@ export const deals = sqliteTable(
     client: text("client"),
     /** Dad #1325 (migration 0038): free text. */
     project: text("project"),
+    /** Dad #1470 (migration 0042): free text. */
+    margin: text("margin"),
     source: text("source").notNull().default("email"),
     subject: text("subject").notNull(),
     stage: text("stage").notNull().default("new"),

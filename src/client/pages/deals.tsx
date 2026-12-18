@@ -23,6 +23,7 @@ interface Deal {
   contact: string | null;
   client: string | null;
   project: string | null;
+  margin: string | null;
   source: (typeof DEAL_SOURCES)[number];
   subject: string;
   stage: (typeof DEAL_STAGES)[number];
@@ -33,8 +34,8 @@ interface Deal {
 
 type Draft = Omit<Deal, "id"> & { id?: number };
 
-const SORT_COLUMNS: [DealSortKey, string][] = [["receivedDate", "Received"], ["company", "Company"], ["subject", "Subject"], ["project", "Project"], ["source", "Source"], ["stage", "Stage"], ["reminderDate", "Reminder"]];
-const blank = (): Draft => ({ receivedDate: todayInQatar(), company: "", contact: "", client: "", project: "", source: "email", subject: "", stage: "new", urgent: false, reminderDate: "", notes: "" });
+const SORT_COLUMNS: [DealSortKey, string][] = [["receivedDate", "Received"], ["company", "Company"], ["subject", "Subject"], ["project", "Project"], ["margin", "Margin"], ["source", "Source"], ["stage", "Stage"], ["reminderDate", "Reminder"]];
+const blank = (): Draft => ({ receivedDate: todayInQatar(), company: "", contact: "", client: "", project: "", margin: "", source: "email", subject: "", stage: "new", urgent: false, reminderDate: "", notes: "" });
 const closed = (d: Deal) => d.stage === "won" || d.stage === "lost";
 
 /** Deals (#791/#797): Super Admin only list of incoming requests, urgency reminders, notes and negotiation files. */
@@ -116,7 +117,7 @@ export function DealsPage() {
                 {rows.map((d) => {
                   const isDue = !closed(d) && !!d.reminderDate && d.reminderDate <= today;
                   return (
-                    <tr key={d.id} className={`cursor-pointer border-b border-line-soft hover:bg-hover ${closed(d) ? "text-muted" : ""}`} onClick={() => setEditing({ ...d, contact: d.contact ?? "", client: d.client ?? "", project: d.project ?? "", reminderDate: d.reminderDate ?? "", notes: d.notes ?? "" })} data-testid={`deal-${d.id}`}>
+                    <tr key={d.id} className={`cursor-pointer border-b border-line-soft hover:bg-hover ${closed(d) ? "text-muted" : ""}`} onClick={() => setEditing({ ...d, contact: d.contact ?? "", client: d.client ?? "", project: d.project ?? "", margin: d.margin ?? "", reminderDate: d.reminderDate ?? "", notes: d.notes ?? "" })} data-testid={`deal-${d.id}`}>
                       <td className="h-11 px-4 whitespace-nowrap">{formatAppDate(d.receivedDate)}</td>
                       <td className="px-3">
                         <span className="font-medium">{d.company}</span>
@@ -127,6 +128,7 @@ export function DealsPage() {
                         {d.subject}
                       </td>
                       <td className="px-3">{d.project ?? ""}</td>
+                      <td className="px-3 whitespace-nowrap">{d.margin ?? ""}</td>
                       <td className="px-3 whitespace-nowrap">{DEAL_SOURCE_LABEL[d.source].split(" ")[0]}</td>
                       <td className="px-3">
                         <StatusPill status={d.stage} />
@@ -226,6 +228,10 @@ function DealModal({ draft, onClose }: { draft: Draft; onClose: () => void }) {
         {/* Dad #1325: free Project field after Subject. */}
         <Field label="Project" htmlFor="deal-project">
           <Input id="deal-project" value={d.project ?? ""} onChange={(e) => set("project", e.target.value)} />
+        </Field>
+        {/* Dad #1470: free Margin field, also a list column. */}
+        <Field label="Margin" htmlFor="deal-margin">
+          <Input id="deal-margin" value={d.margin ?? ""} onChange={(e) => set("margin", e.target.value)} />
         </Field>
         <Field label="Source" htmlFor="deal-source">
           <Select id="deal-source" value={d.source} onChange={(e) => set("source", e.target.value as Draft["source"])}>
