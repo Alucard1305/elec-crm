@@ -70,7 +70,7 @@ const tenantColumns: ListColumn<ClientListRow>[] = [
   { accessorKey: "email", header: "Mail address", cell: ({ getValue }) => getValue<string | null>() ?? "—" },
 ];
 
-// Dad #931: a DELETE button at the end of each tenant row (Super Admins, like the record page's Delete).
+// Dad #931: a DELETE button at the end of each row (Super Admins, like the record page's Delete).
 const deleteColumn = (noun: string): ListColumn<ClientListRow> => ({
   id: "delete",
   header: "",
@@ -94,7 +94,8 @@ export function ClientsListPage() {
       queryKey="clients"
       columns={[
         ...(uc ? tenantColumns : columns(party)),
-        ...(uc && user?.isSuperAdmin ? [deleteColumn(party.toLowerCase())] : []),
+        // Dad #1461: red DELETE at the end of each client row; Dad #1463: not on tenants, they get a Status column instead.
+        ...(!uc && user?.isSuperAdmin ? [deleteColumn(party.toLowerCase())] : []),
       ]}
       initialSort={[{ id: uc ? "propertyCode" : "code", desc: false }]}
       views={[
