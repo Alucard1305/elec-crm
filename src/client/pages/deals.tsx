@@ -168,6 +168,14 @@ function DealModal({ draft, onClose }: { draft: Draft; onClose: () => void }) {
     enabled: typed.length >= 2,
     placeholderData: (prev) => prev,
   });
+  // Dad #1502: Project suggests CRM projects by a word of their name (or code) while typing; free text still allowed.
+  const typedProject = (d.project ?? "").trim();
+  const projects = useQuery({
+    queryKey: ["deal-project", typedProject],
+    queryFn: () => api<Paged<{ id: number; code: string; description: string; clientName: string }>>(`/projects${qs({ q: typedProject, pageSize: 8 })}`),
+    enabled: typedProject.length >= 2,
+    placeholderData: (prev) => prev,
+  });
 
   const save = async () => {
     setError(null);
@@ -227,7 +235,12 @@ function DealModal({ draft, onClose }: { draft: Draft; onClose: () => void }) {
         </Field>
         {/* Dad #1325: free Project field after Subject. */}
         <Field label="Project" htmlFor="deal-project">
-          <Input id="deal-project" value={d.project ?? ""} onChange={(e) => set("project", e.target.value)} />
+          <Input id="deal-project" list="deal-project-list" autoComplete="off" value={d.project ?? ""} onChange={(e) => set("project", e.target.value)} />
+          <datalist id="deal-project-list">
+            {(typedProject.length >= 2 ? projects.data?.rows ?? [] : []).map((p) => (
+              <option key={p.id} value={`${p.code} - ${p.description}`} label={p.clientName} />
+            ))}
+          </datalist>
         </Field>
         {/* Dad #1470: free Margin field, also a list column. */}
         <Field label="Margin" htmlFor="deal-margin">
