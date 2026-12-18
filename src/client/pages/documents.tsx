@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Mail,
   Copy,
+  FileSpreadsheet,
   FileDown,
   FilePen,
   FileQuestion,
@@ -51,6 +52,7 @@ import {
 } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
+import { CostSheetModal } from "./estimate-cost-sheet";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { MoneyCell, moneyTotals } from "@/components/list/money-cell";
 import { StatusPill, statusLabel } from "@/components/ui/status-pill";
@@ -1461,6 +1463,8 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
   const [emailing, setEmailing] = useState(false);
   const [replying, setReplying] = useState(false);
   const [receiving, setReceiving] = useState(false);
+  const [costSheet, setCostSheet] = useState(false);
+  const { user: me } = useSession();
   const q = useQuery({
     queryKey: ["doc", type, id],
     queryFn: () => api<DocDetail>(`/docs/${type}/${id}`),
@@ -1641,6 +1645,15 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
   }
   if (type !== "delivery_note" && data.canEdit) {
     btn("copy", <><Copy /> Copy</>, () => navigate(`${cfg.path}/new?copyOf=${d.id}`));
+  }
+  // Dad #1372, #1465: Cost sheet button on a second line, under Copy; Super Admin only.
+  if (type === "estimate" && me?.isSuperAdmin) {
+    actions.push(<div key="cost-break" className="hidden basis-full sm:block" />);
+    actions.push(
+      <Button key="cost-sheet" className="sm:ms-auto" onClick={() => setCostSheet(true)} data-testid="doc-cost-sheet">
+        <FileSpreadsheet /> Cost sheet
+      </Button>,
+    );
   }
 
   const lines = data.lines;
@@ -1972,6 +1985,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
               onDone={() => void refresh()}
             />
           )}
+          {costSheet && <CostSheetModal estimateId={d.id} title={`${cfg.label} ${label}`} onClose={() => setCostSheet(false)} />}
           {receiving && (
             <ReceiveGoodsDialog
               docId={d.id}

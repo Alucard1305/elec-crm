@@ -320,6 +320,7 @@ export async function deleteDraft(db: D1Database, type: SalesDocType, id: number
     db.prepare("DELETE FROM doc_links WHERE doc_type = ?1 AND doc_id = ?2").bind(type, id),
     db.prepare("DELETE FROM approval_actions WHERE doc_type = ?1 AND doc_id = ?2").bind(type, id),
     db.prepare("DELETE FROM notifications WHERE doc_type = ?1 AND doc_id = ?2").bind(type, id),
+    ...(type === "estimate" ? [db.prepare("DELETE FROM estimate_cost_sheets WHERE estimate_id = ?1").bind(id)] : []), // Dad #1465
     db.prepare(`DELETE FROM ${cfg.table} WHERE id = ?1`).bind(id),
     auditStatement(db, { userId: user.id, divisionId: doc.division_id, entityType: type, entityId: id, action: "delete", summary: `Deleted ${cfg.label.toLowerCase()} ${docLabel(doc)}` }),
   ];

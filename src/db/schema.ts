@@ -512,6 +512,14 @@ export const projectCalendar = sqliteTable(
   (t) => [primaryKey({ columns: [t.projectId, t.year, t.month] })],
 );
 
+/** Dad #1372, #1465: cost sheet of an estimate, rows as a JSON list; Super Admin only, never feeds the prices (migration 0043). */
+export const estimateCostSheets = sqliteTable("estimate_cost_sheets", {
+  estimateId: integer("estimate_id").primaryKey().references(() => estimates.id),
+  lines: text("lines").notNull().default("[]"),
+  updatedBy: integer("updated_by").references(() => users.id),
+  updatedAt: integer("updated_at").notNull().default(now),
+});
+
 export const amcContracts = sqliteTable(
   "amc_contracts",
   {

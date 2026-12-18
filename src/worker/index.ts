@@ -25,6 +25,7 @@ import { profit } from "./routes/profit";
 import { people } from "./routes/people";
 import { letters } from "./routes/letters";
 import { deals } from "./routes/deals";
+import { estimateCosts } from "./routes/estimate-costs";
 import { rentals } from "./routes/rentals";
 import { DocError } from "./lib/documents";
 import { admin } from "./routes/admin";
@@ -78,6 +79,7 @@ app.route("/", profit);
 app.route("/", people);
 app.route("/", letters);
 app.route("/", deals);
+app.route("/", estimateCosts);
 app.route("/", rentals);
 app.route("/admin", admin);
 
