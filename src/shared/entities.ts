@@ -135,7 +135,10 @@ export const PRODUCT_FIELDS: FieldDef[] = [
   { key: "unit", col: "unit", label: "Unit", kind: "select", options: UNITS.map((u) => ({ value: u, label: u })), default: "PCS", aliases: ["uom", "unit of measure", "um", "unità"] },
   { key: "costPrice", col: "cost_price", label: "Cost price", kind: "money", default: 0, emptyZero: true, aliases: ["cost", "purchase price", "buy price", "costo", "prezzo acquisto"] },
   { key: "costCurrency", col: "cost_currency", label: "Cost currency", kind: "select", options: currencyOptions, default: "QAR", aliases: ["cost currency", "purchase currency"] },
-  { key: "sellingPrice", col: "selling_price", label: "Selling price (QAR)", kind: "money", default: 0, emptyZero: true, aliases: ["price", "sale price", "selling price", "unit price", "list price", "prezzo", "prezzo vendita"] },
+  // Dad #1593: free rate per product; Cost QAR = cost price x Rate QAR.
+  { key: "rateQar", col: "rate_qar_milli", label: "Rate QAR", kind: "qty", aliases: ["rate qar", "exchange rate", "rate", "cambio"] },
+  // Dad #1595: "Sell QAR".
+  { key: "sellingPrice", col: "selling_price", label: "Sell QAR", kind: "money", default: 0, emptyZero: true, aliases: ["price", "sale price", "selling price", "unit price", "list price", "prezzo", "prezzo vendita"] },
   { key: "stockQty", col: "stock_qty_milli", label: "Stock quantity", kind: "qty", default: 0, aliases: ["stock", "qty", "quantity", "on hand", "giacenza", "quantità"] },
   { key: "reorderLevel", col: "reorder_level_milli", label: "Reorder level", kind: "qty", default: 0, aliases: ["reorder", "min stock", "minimum"] },
   { key: "defaultSupplierId", col: "default_supplier_id", label: "Main supplier", kind: "ref", ref: "supplier", aliases: ["supplier", "supplier code", "vendor", "fornitore"] },

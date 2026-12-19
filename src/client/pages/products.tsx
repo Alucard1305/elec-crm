@@ -42,6 +42,8 @@ export interface ProductRow {
   notes: string | null;
   supplierProductCode: string | null;
   addedBy: number | null;
+  /** Dad #1593: this product's rate to QAR, x1000 (null = the Admin rate of the currency). */
+  rateQar: number | null;
 }
 
 /** Margin on the selling price, in %, or null when it cannot be computed. */
@@ -86,7 +88,11 @@ const columns: ListColumn<ProductRow>[] = [
     cell: ({ row }) => `${row.original.costCurrency === "QAR" ? "" : row.original.costCurrency + " "}${formatMoney(row.original.costPrice)}`,
     exportValue: (r) => `${r.costCurrency} ${formatMoney(r.costPrice)}`,
   },
-  { accessorKey: "sellingPrice", header: "Price (QAR)", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => formatMoney(r.sellingPrice) },
+  // Dad #1593, #1597: the product's Rate QAR and the cost in QAR.
+  { accessorKey: "rateQar", header: "Rate QAR", numeric: true, cell: ({ row }) => (row.original.rateQar ? formatQty(row.original.rateQar) : ""), exportValue: (r) => (r.rateQar ? formatQty(r.rateQar) : "") },
+  { accessorKey: "costQar", header: "Cost QAR", numeric: true, cell: ({ row }) => (row.original.costQar === null ? "" : formatMoney(Math.round(row.original.costQar))), exportValue: (r) => (r.costQar === null ? "" : formatMoney(Math.round(r.costQar))) },
+  // Dad #1595: "Sell QAR".
+  { accessorKey: "sellingPrice", header: "Sell QAR", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => formatMoney(r.sellingPrice) },
   { id: "margin", accessorFn: (r) => marginPct(r), header: "Margin", numeric: true, cell: ({ row }) => <MarginText p={row.original} />, exportValue: (r) => marginPct(r)?.toFixed(1) ?? "" },
 ];
 
@@ -98,19 +104,22 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
   const admin = user.isSuperAdmin || user.isAdmin;
   // Dad #1586: User added, beside Active, set by Admins; a plain user's new products are theirs automatically.
   const users = useQuery({ queryKey: ["product-users"], queryFn: () => api<RefOption[]>("/products/users"), enabled: admin });
+  // Dad #1593: Cost QAR under Rate QAR (the saved values; it updates on Save).
+  const costQar = product?.costQar ?? null;
+  const costQarHint = !product ? "Cost QAR = cost price × rate" : costQar === null ? "Cost QAR: enter the rate" : `Cost QAR: ${formatMoney(Math.round(costQar))}`;
   return (
     <EntityFormDialog
       title={inline ? "Details" : product ? `Edit ${product.code}` : "New product"}
       inline={inline}
       // Short fields three per row (Dad #1019); Unit, prices, currency, stock and reorder at half width (Dad #1303).
-      gridClassName="lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#product-unit)]:col-span-1 lg:[&>:has(#product-costPrice)]:col-span-1 lg:[&>:has(#product-costCurrency)]:col-span-1 lg:[&>:has(#product-sellingPrice)]:col-span-1 lg:[&>:has(#product-stockQty)]:col-span-1 lg:[&>:has(#product-reorderLevel)]:col-span-1"
+      gridClassName="lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#product-unit)]:col-span-1 lg:[&>:has(#product-costPrice)]:col-span-1 lg:[&>:has(#product-costCurrency)]:col-span-1 lg:[&>:has(#product-rateQar)]:col-span-1 lg:[&>:has(#product-sellingPrice)]:col-span-1 lg:[&>:has(#product-stockQty)]:col-span-1 lg:[&>:has(#product-reorderLevel)]:col-span-1"
       fields={PRODUCT_FIELDS}
       initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive) } : null}
       idPrefix="product"
       submitLabel={product ? undefined : "Create product"}
       refOptions={{ defaultSupplierId: suppliers.data ?? [], addedBy: users.data ?? [] }}
       hide={(key) => key === "addedBy" && !admin}
-      hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock." }}
+      hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock.", rateQar: costQarHint }}
       onSubmit={async (json) => {
         if (product) {
           await api(`/products/${product.id}`, { method: "PUT", json });
@@ -146,6 +155,9 @@ export function ProductsListPage() {
           { key: "stock", label: "In stock", params: { inStock: "1" } },
           { key: "low", label: "Low stock (reorder)", params: { lowStock: "1" } },
           { key: "noprice", label: "Without selling price", params: { noPrice: "1" } },
+          // Dad #1597: purchase prices in EUR or USD, with their Rate QAR.
+          { key: "eur", label: "Purchase prices in EUR", params: { currency: "EUR" } },
+          { key: "usd", label: "Purchase prices in USD", params: { currency: "USD" } },
           { key: "inactive", label: "Inactive products", params: { inactive: "1" } },
         ]}
         extraParams={{ supplierId }}
@@ -198,8 +210,9 @@ export function ProductRecordPage() {
           objectLabel={p.brand ? `Product · ${p.brand}` : "Product"}
           title={`${p.code} · ${p.description}`}
           fields={[
-            { label: "Selling price", value: `QAR ${formatMoney(p.sellingPrice)}` },
+            { label: "Sell QAR", value: formatMoney(p.sellingPrice) },
             { label: "Cost", value: cost },
+            { label: "Cost QAR", value: p.costQar === null ? "—" : formatMoney(Math.round(p.costQar)) },
             { label: "Margin", value: <MarginText p={p} /> },
             { label: "In stock", value: <StockText p={p} /> },
             { label: "Supplier", value: p.supplierId ? <Link to={`/suppliers/${p.supplierId}`} className="text-info hover:underline">{p.supplierName}</Link> : null },
@@ -224,7 +237,8 @@ export function ProductRecordPage() {
               { label: "Status", value: <StatusPill status={p.isActive ? "active" : "inactive"} /> },
               { label: "Cost price", value: cost },
               { label: "Cost in QAR", value: p.costQar === null ? <span className="text-muted">Set the {p.costCurrency} exchange rate in Admin</span> : `QAR ${formatMoney(Math.round(p.costQar))}` },
-              { label: "Selling price", value: `QAR ${formatMoney(p.sellingPrice)}` },
+              { label: "Rate QAR", value: p.rateQar ? formatQty(p.rateQar) : null },
+              { label: "Sell QAR", value: formatMoney(p.sellingPrice) },
               { label: "Margin", value: <MarginText p={p} /> },
               { label: "Stock", value: <StockText p={p} /> },
               { label: "Reorder level", value: p.reorderLevel ? `${formatQty(p.reorderLevel)} ${p.unit}` : null },

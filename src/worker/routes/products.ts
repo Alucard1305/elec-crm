@@ -16,12 +16,13 @@ const NO_EDIT = "You can view products but not change them.";
 
 /** Cost converted to QAR minor units with the latest exchange rate (null when no rate is set). */
 export const COST_QAR_SQL = `CASE WHEN p.cost_currency = 'QAR' THEN p.cost_price
+  WHEN p.rate_qar_milli > 0 THEN CAST(ROUND(p.cost_price * p.rate_qar_milli / 1000.0) AS INTEGER) -- the product's own Rate QAR (Dad #1593)
   ELSE (SELECT p.cost_price * fx.rate_micros / 1000000 FROM exchange_rates fx WHERE fx.currency = p.cost_currency ORDER BY fx.effective_date DESC LIMIT 1) END`;
 
 const SELECT_ROW = `p.id, p.code, p.description, p.brand, p.category, p.unit, p.cost_price AS costPrice, p.cost_currency AS costCurrency,
   (${COST_QAR_SQL}) AS costQar, p.selling_price AS sellingPrice, p.stock_qty_milli AS stockQty, p.reorder_level_milli AS reorderLevel,
   p.is_active AS isActive, p.super_admin_only AS superAdminOnly, p.notes, p.supplier_product_code AS supplierProductCode, p.updated_at AS updatedAt, s.name AS supplierName, p.default_supplier_id AS supplierId,
-  p.added_by AS addedBy`;
+  p.added_by AS addedBy, p.rate_qar_milli AS rateQar`;
 
 const SORTABLE: Record<string, string> = {
   code: "p.code",
@@ -31,6 +32,8 @@ const SORTABLE: Record<string, string> = {
   category: "p.category",
   sellingPrice: "p.selling_price",
   costPrice: "p.cost_price",
+  rateQar: "p.rate_qar_milli",
+  costQar: "costQar",
   supplier: "s.name",
   margin: "CASE WHEN p.selling_price > 0 THEN (p.selling_price - costQar) * 1.0 / p.selling_price END",
   stockQty: "p.stock_qty_milli",
@@ -47,6 +50,7 @@ const listQuery = pageQuery.extend({
   inactive: z.literal("1").optional(),
   noPrice: z.literal("1").optional(),
   supplierId: z.coerce.number().int().optional(),
+  currency: z.enum(["EUR", "USD"]).optional(),
 });
 
 function searchWhere(w: Where, q: string) {
@@ -73,6 +77,7 @@ products.get("/", async (c) => {
   if (p.lowStock) w.raw("p.reorder_level_milli > 0 AND p.stock_qty_milli <= p.reorder_level_milli");
   if (p.noPrice) w.raw("p.selling_price = 0");
   if (p.supplierId) w.add((n) => `p.default_supplier_id = ${n(p.supplierId)}`);
+  if (p.currency) w.add((n) => `p.cost_currency = ${n(p.currency)}`); // Dad #1597: purchase prices in EUR / USD
   const order = (p.sort && SORTABLE[p.sort]) || "p.code";
   return c.json(
     await pagedList(c.env.DB, {

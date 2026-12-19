@@ -420,6 +420,8 @@ export const products = sqliteTable(
     supplierProductCode: text("supplier_product_code"),
     /** Dad #1571, #1586 (migration 0044): who added it; a plain user sees only unowned products and their own. */
     addedBy: integer("added_by").references(() => users.id),
+    /** Dad #1593 (migration 0045): this product's rate to QAR, x1000; Cost QAR = cost price x rate. */
+    rateQarMilli: integer("rate_qar_milli"),
     ...audit(),
   },
   (t) => [
