@@ -217,6 +217,7 @@ export function ProductsListPage() {
           // Dad #1651: their Cost column says the currency.
           { key: "eur", label: "Purchase prices in EUR", params: { currency: "EUR" }, headers: { costPrice: "Cost EUR" } },
           { key: "usd", label: "Purchase prices in USD", params: { currency: "USD" }, headers: { costPrice: "Cost USD" } },
+          { key: "aed", label: "Purchase prices in AED", params: { currency: "AED" }, headers: { costPrice: "Cost AED" } }, // Dad #1659
           { key: "inactive", label: "Inactive products", params: { inactive: "1" } },
         ]}
         extraParams={{ supplierId }}

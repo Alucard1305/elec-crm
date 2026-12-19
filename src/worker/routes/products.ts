@@ -50,7 +50,7 @@ const listQuery = pageQuery.extend({
   inactive: z.literal("1").optional(),
   noPrice: z.literal("1").optional(),
   supplierId: z.coerce.number().int().optional(),
-  currency: z.enum(["EUR", "USD"]).optional(),
+  currency: z.enum(["EUR", "USD", "AED"]).optional(),
 });
 
 function searchWhere(w: Where, q: string) {
@@ -77,7 +77,7 @@ products.get("/", async (c) => {
   if (p.lowStock) w.raw("p.reorder_level_milli > 0 AND p.stock_qty_milli <= p.reorder_level_milli");
   if (p.noPrice) w.raw("p.selling_price = 0");
   if (p.supplierId) w.add((n) => `p.default_supplier_id = ${n(p.supplierId)}`);
-  if (p.currency) w.add((n) => `p.cost_currency = ${n(p.currency)}`); // Dad #1597: purchase prices in EUR / USD
+  if (p.currency) w.add((n) => `p.cost_currency = ${n(p.currency)}`); // Dad #1597, #1659: purchase prices in EUR / USD / AED
   const order = (p.sort && SORTABLE[p.sort]) || "p.code";
   return c.json(
     await pagedList(c.env.DB, {
