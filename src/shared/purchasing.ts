@@ -31,8 +31,7 @@ export const EXPENSE_CATEGORIES = [
 ].map((c) => ({ value: c, label: c }));
 
 /** Expense form (SPEC §6: project required, cash / transfer / cheque from a bank or cash account). */
-/** Dad #1140: the month an expense belongs to, and the activities. */
-export const EXPENSE_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** Dad #1140: the activities. */
 // Dad #1156: a fixed list for now, A-Z, with TECH.
 export const EXPENSE_ACTIVITIES = ["AC", "EL", "MEP", "PL", "TECH"] as const;
 export const EXPENSE_PAYMENT = [
@@ -45,7 +44,8 @@ export const EXPENSE_FIELDS: FieldDef[] = [
   { key: "expenseDate", col: "expense_date", label: "Date", kind: "date", required: true },
   { key: "category", col: "category", label: "Category", kind: "select", options: EXPENSE_CATEGORIES, required: true, default: "Materials" },
   // Dad #1140: Month and Activity under Date.
-  { key: "expenseMonth", col: "expense_month", label: "Month", kind: "select", options: [{ value: "", label: "—" }, ...EXPENSE_MONTHS.map((m) => ({ value: m, label: m }))] },
+  // Dad #1140, #1673: the month (and year) the expense belongs to, typed freely, e.g. 12 December 2026.
+  { key: "expenseMonth", col: "expense_month", label: "Calendar month", kind: "month", aliases: ["month", "calendar month"] },
   { key: "activity", col: "activity", label: "Activity", kind: "text", max: 30, suggestions: EXPENSE_ACTIVITIES, fixed: true },
   // Dad #1045: Supplier · Type of expense · Location, then Description · Amount · Requested by.
   { key: "supplierId", col: "supplier_id", label: "Supplier (paid to)", kind: "ref", ref: "supplier" },

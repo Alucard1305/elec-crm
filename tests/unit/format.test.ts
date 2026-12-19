@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, parseMoney, tidyMoney, formatQty, formatDocDate, formatAppDate, formatPercent, todayInQatar, daysBetween, formatNumber } from "@shared/format";
+import { formatMoney, parseMoney, tidyMoney, formatQty, formatDocDate, formatAppDate, formatPercent, todayInQatar, daysBetween, formatNumber, parseCalendarMonth, formatCalendarMonth } from "@shared/format";
 
 describe("money formatting (SPEC §4: 1,900.00)", () => {
   it("formats minor units with comma thousands and dot decimals", () => {
@@ -66,5 +66,15 @@ describe("parseQty", () => {
     expect(parseQty("0.125")).toBe(125);
     expect(parseQty("1.2345")).toBeNull();
     expect(parseQty("abc")).toBeNull();
+  });
+});
+
+describe("calendar month (Dad #1671, #1673)", () => {
+  it("reads the usual ways of writing a month and shows 08 August 2020", () => {
+    for (const t of ["08 August 2020", "8 aug 2020", "August 2020", "08/2020", "8-2020", "08 2020", "2020-08", " aug. 2020 "]) expect(parseCalendarMonth(t)).toBe("2020-08");
+    for (const t of ["", "2020", "13 2020", "09 August 2020", "Au 2020", "August", "08 August 20", "foo 2020"]) expect(parseCalendarMonth(t)).toBeNull();
+    expect(formatCalendarMonth("2026-12")).toBe("12 December 2026");
+    expect(formatCalendarMonth("December")).toBe("December");
+    expect(formatCalendarMonth(null)).toBe("");
   });
 });

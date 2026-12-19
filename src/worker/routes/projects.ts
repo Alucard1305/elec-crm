@@ -266,7 +266,8 @@ projects.get("/calendar", async (c) => {
   if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can open the project calendar." }, 403); // Dad #1115
   const w = new Where();
   w.raw("d.slug <> 'urban-capital'");
-  w.raw("p.status = 'open'"); // Dad #1110: open projects only
+  // Dad #1110: open projects; Dad #1671: a project with a Calendar month shows in that year only, whatever its status.
+  w.raw(`((p.calendar_month IS NULL AND p.status = 'open') OR substr(p.calendar_month, 1, 4) = '${year}')`);
   w.raw(notPrivate(user, "c"));
   if (!user.isSuperAdmin && user.permissions.projects) {
     const hidden = Object.entries(user.permissions.projects).filter(([, l]) => l === "none").map(([d]) => Number(d));
@@ -276,7 +277,7 @@ projects.get("/calendar", async (c) => {
   const [rows, cells] = await db.batch([
     db.prepare(
       `SELECT p.id, p.code, p.description, p.division_id AS divisionId, p.calendar_division AS calendarDivision, d.name AS divisionName, c.name AS clientName,
-              p.amount, p.start_date AS startDate
+              p.amount, p.start_date AS startDate, p.calendar_month AS calendarMonth, p.tracker_division AS trackerDivision, d.slug AS divisionSlug
        FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id ${w.sql}
        ORDER BY c.code, p.seq, p.id`,
     ).bind(...w.params),
@@ -287,15 +288,21 @@ projects.get("/calendar", async (c) => {
     months.set(r.projectId, { ...months.get(r.projectId), [r.month]: r.text });
   }
   return c.json({
-    rows: ((rows?.results ?? []) as Record<string, unknown>[]).map(({ amount, startDate, ...r }) => {
+    rows: ((rows?.results ?? []) as Record<string, unknown>[]).map(({ amount, startDate, calendarMonth, trackerDivision, divisionSlug, ...r }) => {
       const m: Record<number, string> = { ...months.get(Number(r.id)) };
-      // Dad #1175: the contract Amount shows by itself in the Start date month, unless that cell was typed.
-      const start = typeof startDate === "string" && startDate.startsWith(`${year}-`) ? Number(startDate.slice(5, 7)) : 0;
+      // Dad #1175: the contract Amount shows by itself in the Start date month (#1671: the Calendar month when set), unless that cell was typed.
+      const when = typeof calendarMonth === "string" ? calendarMonth : startDate;
+      const start = typeof when === "string" && when.startsWith(`${year}-`) ? Number(when.slice(5, 7)) : 0;
       if (start && amount != null && m[start] === undefined) m[start] = (Number(amount) / 100).toFixed(2);
-      return { ...r, months: m, canEdit: canEditModule(user, "projects", Number(r.divisionId)) };
+      // Dad #1665: an empty Division cell shows the project's own division (EQ Technical, or an Elec Qatar project's Tracker division).
+      const calendarDivision = r.calendarDivision ?? CALENDAR_DIVISION[String(trackerDivision)] ?? (divisionSlug === "eq-technical" ? "Technical" : null);
+      return { ...r, calendarDivision, months: m, canEdit: canEditModule(user, "projects", Number(r.divisionId)) };
     }),
   });
 });
+
+/** Dad #1665: Tracker division -> the calendar's Division menu (MEP, Cooling, Technical, Metal). */
+const CALENDAR_DIVISION: Record<string, string> = { "MEP DIVISION": "MEP", "COOLING DIVISION": "Cooling", "TECHNICAL DIVISION": "Technical", "METAL DIVISION": "Metal" };
 
 const calendarCell = z.object({
   year: z.number().int().min(2000).max(2100),

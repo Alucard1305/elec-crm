@@ -4,8 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Coins, Lock, LockOpen, Plus, Send, Undo2, X } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PAYMENT_METHODS } from "@shared/documents";
-import { EXPENSE_FIELDS, EXPENSE_MONTHS, EXPENSE_PAYMENT } from "@shared/purchasing";
-import { formatAppDate, formatAppDateTime, formatMoney, todayInQatar } from "@shared/format";
+import { EXPENSE_FIELDS, EXPENSE_PAYMENT } from "@shared/purchasing";
+import { formatAppDate, formatAppDateTime, formatCalendarMonth, formatMoney, todayInQatar } from "@shared/format";
 import { api, ApiError } from "@/lib/api";
 import { permissionFor, useSession } from "@/lib/session";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
@@ -241,7 +241,7 @@ function ExpenseEditor({ id, initial, inline }: { id?: number; initial: Record<s
   const [values, setValues] = useState(() => {
     const v = toFormValues(EXPENSE_FIELDS, initial);
     // Dad #1140: a new expense starts in this month.
-    if (!id && !v.expenseMonth) v.expenseMonth = EXPENSE_MONTHS[Number(todayInQatar().slice(5, 7)) - 1]!;
+    if (!id && !v.expenseMonth) v.expenseMonth = formatCalendarMonth(todayInQatar().slice(0, 7));
     return v;
   });
   const [divisionId, setDivisionId] = useState<number | null>(((initial.division_id ?? initial.divisionId) as number | undefined) ?? null);
@@ -536,7 +536,7 @@ export function ExpenseRecordPage() {
             fields={[
               { label: "CE number", value: (e.ce_number as string | null) ?? "Not grouped yet" },
               { label: "Category", value: String(e.category) },
-              { label: "Month", value: e.expense_month ? String(e.expense_month) : null },
+              { label: "Calendar month", value: e.expense_month ? formatCalendarMonth(String(e.expense_month)) : null },
               { label: "Activity", value: e.activity ? String(e.activity) : null },
               { label: "Division", value: String(e.division_name) },
               {

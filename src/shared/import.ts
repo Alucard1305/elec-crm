@@ -4,6 +4,7 @@
  */
 import { CURRENCIES, CLIENT_FIELDS, CONTACT_FIELDS, PRODUCT_FIELDS, PROJECT_FIELDS, SUPPLIER_FIELDS, type FieldDef } from "./entities";
 import { ATTENDANCE_FIELDS, EMPLOYEE_FIELDS } from "./people";
+import { parseCalendarMonth } from "./format";
 
 export type ImportTarget = "clients" | "contacts" | "suppliers" | "products" | "projects" | "invoices" | "payments" | "employees" | "attendance";
 
@@ -221,6 +222,10 @@ export function convertCell(f: FieldDef, raw: unknown): CellResult {
     case "date": {
       const d = parseLooseDate(raw);
       return d ? { ok: true, value: d } : { ok: false, error: `${f.label}: "${text}" is not a date (use dd/mm/yyyy)` };
+    }
+    case "month": {
+      const m = raw instanceof Date ? text.slice(0, 7) : parseCalendarMonth(text);
+      return m ? { ok: true, value: m } : { ok: false, error: `${f.label}: "${text}" is not a month (use 08 August 2020)` };
     }
     case "select": {
       const t = normalizeHeader(text);

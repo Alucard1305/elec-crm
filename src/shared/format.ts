@@ -94,6 +94,35 @@ function dateParts(input: string | number | Date): { y: number; m: number; d: nu
   return { y: get("year"), m: get("month"), d: get("day") };
 }
 
+export const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/**
+ * Dad #1671, #1673: a free "calendar month" box. "08 August 2020", "8 aug 2020", "August 2020", "08/2020", "08 2020"
+ * or "2020-08" -> "2020-08" (what is saved); null when it is not a month and a year.
+ */
+export function parseCalendarMonth(input: string): string | null {
+  const t = input.trim().toLowerCase().replace(/[\s/.,-]+/g, " ");
+  let m: RegExpMatchArray | null;
+  let month = 0;
+  let year = 0;
+  if ((m = t.match(/^(\d{4}) (\d{1,2})$/))) [year, month] = [Number(m[1]), Number(m[2])];
+  else if ((m = t.match(/^(\d{1,2}) (\d{4})$/))) [month, year] = [Number(m[1]), Number(m[2])];
+  else if ((m = t.match(/^(?:(\d{1,2}) )?([a-z]+) (\d{4})$/))) {
+    const name = FULL_MONTHS.findIndex((n) => m![2]!.length >= 3 && n.toLowerCase().startsWith(m![2]!)) + 1;
+    // "08 August 2020": the number, when there is one, must be the same month.
+    if (!name || (m[1] && Number(m[1]) !== name)) return null;
+    [month, year] = [name, Number(m[3])];
+  } else return null;
+  if (month < 1 || month > 12 || year < 1990 || year > 2100) return null;
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+/** "2020-08" -> "08 August 2020"; anything else is shown as it is. */
+export function formatCalendarMonth(value: string | null | undefined): string {
+  const m = value?.match(/^(\d{4})-(\d{2})$/);
+  return m ? `${m[2]} ${FULL_MONTHS[Number(m[2]) - 1]} ${m[1]}` : (value ?? "");
+}
+
 /** Documents: "18-11-2026", always the full year (Dad #733). */
 export function formatDocDate(input: string | number | Date | null | undefined): string {
   if (input === null || input === undefined || input === "") return "";

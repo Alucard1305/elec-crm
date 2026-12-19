@@ -30,6 +30,9 @@ export function schemaFor(fields: FieldDef[]) {
       case "date":
         s = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `${label}: use a valid date`);
         break;
+      case "month":
+        s = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, `${label}: use a month and year, e.g. 08 August 2020`);
+        break;
       case "email":
         s = z.string().trim().toLowerCase().email(`${label}: enter a valid email`);
         break;

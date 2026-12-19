@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { FieldDef } from "@shared/entities";
-import { formatMoney, formatQty, parseMoney, parseQty, tidyMoney } from "@shared/format";
+import { formatCalendarMonth, formatMoney, formatQty, parseCalendarMonth, parseMoney, parseQty, tidyMoney } from "@shared/format";
 import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Field, FormGrid, Input, Select, Textarea } from "@/components/ui/form";
@@ -23,6 +23,7 @@ export function toFormValues(fields: FieldDef[], row: Stored | null): FormValues
     else if (v === null || v === undefined || (f.emptyZero && Number(v) === 0)) out[f.key] = "";
     else if (f.kind === "money") out[f.key] = formatMoney(Number(v));
     else if (f.kind === "qty") out[f.key] = formatQty(Number(v));
+    else if (f.kind === "month") out[f.key] = formatCalendarMonth(String(v));
     else out[f.key] = String(v);
   }
   return out;
@@ -44,6 +45,10 @@ export function fromFormValues(fields: FieldDef[], values: FormValues): Record<s
       const n = parseQty(v);
       if (n === null) throw new Error(`${f.label} must be a number, e.g. 12.5`);
       out[f.key] = n;
+    } else if (f.kind === "month") {
+      const m = parseCalendarMonth(v);
+      if (m === null) throw new Error(`${f.label} must be a month and year, e.g. 08 August 2020`);
+      out[f.key] = m;
     } else if (f.kind === "ref") out[f.key] = Number(v);
     else out[f.key] = v;
   }

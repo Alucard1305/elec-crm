@@ -9,7 +9,8 @@
  *  - qty: integer thousandths (milli) ; forms show 1,234.5
  *  - ref: integer id of another record (client, division, supplier, contact)
  */
-export type FieldKind = "text" | "textarea" | "email" | "phone" | "code" | "date" | "select" | "money" | "qty" | "ref" | "boolean";
+/** "month": a year and month, saved "2020-08", shown and typed "08 August 2020" (Dad #1671). */
+export type FieldKind = "text" | "textarea" | "email" | "phone" | "code" | "date" | "month" | "select" | "money" | "qty" | "ref" | "boolean";
 
 export interface FieldDef {
   key: string;
@@ -181,6 +182,8 @@ export const PROJECT_FIELDS: FieldDef[] = [
   { key: "status", col: "status", label: "Status", kind: "select", options: PROJECT_STATUSES, default: "open", aliases: ["stato"] },
   { key: "siteLocation", col: "site_location", label: "Site / location", kind: "text", max: 200, aliases: ["site", "location", "cantiere"] },
   { key: "endDate", col: "end_date", label: "End date", kind: "date", aliases: ["end", "finish", "data fine"] },
+  // Dad #1671: the month the order came in; the calendar shows the project in that year, its Amount in that month.
+  { key: "calendarMonth", col: "calendar_month", label: "Calendar month", kind: "month", hint: "Month the order came in, e.g. 08 August 2020.", aliases: ["calendar month", "order month"] },
   {
     key: "trackerDivision", col: "tracker_division", label: "Tracker division", kind: "select",
     options: [{ value: "", label: "—" }, ...TRACKER_DIVISIONS.map((d) => ({ value: d, label: d }))],

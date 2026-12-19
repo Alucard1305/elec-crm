@@ -43,6 +43,40 @@ describe("project calendar (#1090, #1097, #1110)", () => {
     expect((await get(2028))[1]!.months).toEqual({});
   });
 
+  it("places a project by its Calendar month and fills an empty Division from the project's division (#1665, #1671)", async () => {
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name, is_super_admin) VALUES (1, 'owner@example.com', 'Owner', 1);
+      INSERT INTO divisions (id, slug, name, legal_name) VALUES (1, 'elec-qatar', 'Elec Qatar', 'EQ'), (2, 'eq-technical', 'EQ Technical', 'EQT');
+      INSERT INTO clients (id, code, name) VALUES (1, '856', 'Four Seasons');
+      INSERT INTO projects (id, division_id, client_id, seq, code, description, status, amount, start_date, calendar_month, tracker_division, calendar_division) VALUES
+        (1, 1, 1, 1, '856-1', 'Filters', 'completed', 1162000, '2020-08-04', '2020-08', 'COOLING DIVISION', NULL),
+        (2, 2, 1, 2, '856-2', 'Pump', 'open', 50000, '2026-02-01', NULL, NULL, NULL),
+        (3, 2, 1, 3, '856-3', 'Valve', 'open', 30000, '2026-05-01', '2026-07', NULL, 'EQ TECH'),
+        (4, 1, 1, 4, '856-4', 'Panel', 'open', NULL, NULL, NULL, NULL, NULL);
+    `);
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { id: 1, email: "owner@example.com", name: "Owner", isSuperAdmin: true, isAdmin: false, defaultDivisionId: null, hasPassword: true, mustChangePassword: false, permissions: {}, approverDivisionIds: [] } as never);
+      await next();
+    });
+    app.route("/projects", projects as never);
+    const env = { DB: d1 } as never;
+    const get = async (year: number) => ((await (await app.request(`/projects/calendar?year=${year}`, {}, env)).json()) as { rows: { id: number; months: Record<string, string>; calendarDivision: string | null }[] }).rows;
+
+    // 2020: the completed project whose order came in August 2020 (Amount in August, Division from its Tracker division), plus the open ones without a Calendar month.
+    const y2020 = await get(2020);
+    expect(y2020.map((r) => r.id)).toEqual([1, 2, 4]);
+    expect(y2020[0]).toMatchObject({ months: { 8: "11620.00" }, calendarDivision: "Cooling" });
+    // 2026: open projects without a Calendar month as before, plus 856-3 placed in July (not its May start); a typed Division wins.
+    const y2026 = await get(2026);
+    expect(y2026.map((r) => r.id)).toEqual([2, 3, 4]);
+    expect(y2026[0]).toMatchObject({ months: { 2: "500.00" }, calendarDivision: "Technical" });
+    expect(y2026[1]).toMatchObject({ months: { 7: "300.00" }, calendarDivision: "EQ TECH" });
+    expect(y2026[2]).toMatchObject({ months: {}, calendarDivision: null });
+    expect((await get(2027)).map((r) => r.id)).toEqual([2, 4]);
+  });
+
   it("is for Super Admins only (#1115)", async () => {
     const { d1 } = createD1();
     const app = new Hono();

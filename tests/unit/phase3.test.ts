@@ -341,8 +341,8 @@ describe("expenses", () => {
 
   it("keeps Month and Activity, changes Payment after approval and locks once paid (#1140)", async () => {
     const { call, raw } = setupPhase3();
-    const id = (await call("POST", "/expenses", { ...exp, expenseMonth: "December", activity: "MEP" })).body.id!;
-    expect(raw.prepare("SELECT expense_month AS m, activity AS a, payment_status AS p FROM expenses WHERE id = ?").get(id)).toEqual({ m: "December", a: "MEP", p: "pending" });
+    const id = (await call("POST", "/expenses", { ...exp, expenseMonth: "2026-12", activity: "MEP" })).body.id!;
+    expect(raw.prepare("SELECT expense_month AS m, activity AS a, payment_status AS p FROM expenses WHERE id = ?").get(id)).toEqual({ m: "2026-12", a: "MEP", p: "pending" });
     // A draft cannot be locked; an approved but pending one neither.
     expect((await call("PUT", `/expenses/${id}/lock`, { locked: true })).status).toBe(409);
     await call("POST", `/expenses/${id}/action`, { action: "approve_now" });
