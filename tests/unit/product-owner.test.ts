@@ -5,14 +5,14 @@ import type { CurrentUser } from "../../src/shared/types";
 import { products } from "../../src/worker/routes/products";
 import { createD1 } from "./sqlite-adapter";
 
-// Dad #1571, #1586: a plain user sees unowned products and their own; Admins see all and set the owner.
+// Dad #1571, #1586, #1647: a plain user sees only their own products; Admins see all and set the owner.
 const base = { email: "x@example.com", name: "X", defaultDivisionId: null, hasPassword: true, mustChangePassword: false, approverDivisionIds: [], permissions: {} };
 const admin: CurrentUser = { ...base, id: 1, isSuperAdmin: false, isAdmin: true };
 const ann: CurrentUser = { ...base, id: 2, isSuperAdmin: false, isAdmin: false };
 const bob: CurrentUser = { ...base, id: 3, isSuperAdmin: false, isAdmin: false };
 
 describe("products per user (#1571)", () => {
-  it("shows a plain user only unowned products and their own", async () => {
+  it("shows a plain user only their own products", async () => {
     const { d1, raw } = createD1();
     raw.exec(`
       INSERT INTO users (id, email, name) VALUES (1, 'a@example.com', 'Admin'), (2, 'ann@example.com', 'Ann'), (3, 'bob@example.com', 'Bob');
@@ -34,7 +34,7 @@ describe("products per user (#1571)", () => {
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: number };
     expect((raw.prepare("SELECT added_by FROM products WHERE id = ?").get(id) as { added_by: number }).added_by).toBe(2);
-    expect(await codes()).toEqual(["ANN1", "OLD"]);
+    expect(await codes()).toEqual(["ANN1"]); // Dad #1647: the unowned OLD is not hers
 
     // Dad #1645: a plain user cannot switch Active off, on create or on edit.
     const active = () => (raw.prepare("SELECT is_active FROM products WHERE id = ?").get(id) as { is_active: number }).is_active;
@@ -43,9 +43,9 @@ describe("products per user (#1571)", () => {
     expect(put.status).toBe(200);
     expect(active()).toBe(1);
 
-    // Bob sees only the unowned one, and Ann's answers 404 (also in the line-item search).
+    // Bob owns nothing, so sees nothing; Ann's answers 404 (also in the line-item search).
     user = bob;
-    expect(await codes()).toEqual(["OLD"]);
+    expect(await codes()).toEqual([]);
     expect((await call(`/products/${id}`)).status).toBe(404);
     expect(((await (await call("/products/search?q=item")).json()) as { results: unknown[] }).results).toEqual([]);
     expect((await call("/products/users")).status).toBe(403);

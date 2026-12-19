@@ -204,7 +204,7 @@ products.post("/", async (c) => {
   const parsed = productSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const data = parsed.data as Row;
-  // Dad #1571: what a plain user adds is theirs; an Admin chooses (empty = everyone sees it).
+  // Dad #1571, #1647: what a plain user adds is theirs; an Admin chooses (empty = only Admins see it).
   if (!isAdmin(user)) Object.assign(data, { addedBy: user.id, isActive: true }); // Dad #1645: only Admins set Active
   const db = c.env.DB;
   const dupe = await db.prepare("SELECT description FROM products WHERE code = ?1 COLLATE NOCASE").bind(data.code).first<{ description: string }>();

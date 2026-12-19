@@ -76,9 +76,9 @@ export function notPrivate(user: CurrentUser, ...aliases: string[]): string {
   return user.isSuperAdmin ? "1=1" : aliases.map((a) => `COALESCE(${a}.super_admin_only, 0) = 0`).join(" AND ");
 }
 
-/** Dad #1571: products a user may see: not Super Admin only (#879), and for a plain user only unowned products and their own. */
+/** Dad #1571, #1647: products a user may see: not Super Admin only (#879), and for a plain user only their own (unowned ones are for Admins). */
 export function productVisible(user: CurrentUser, alias: string): string {
-  const own = user.isSuperAdmin || user.isAdmin ? "1=1" : `(${alias}.added_by IS NULL OR ${alias}.added_by = ${Number(user.id)})`;
+  const own = user.isSuperAdmin || user.isAdmin ? "1=1" : `${alias}.added_by = ${Number(user.id)}`;
   return `${notPrivate(user, alias)} AND ${own}`;
 }
 
