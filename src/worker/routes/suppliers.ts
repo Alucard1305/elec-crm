@@ -81,8 +81,9 @@ suppliers.get("/:id{[0-9]+}/contact-options", async (c) => {
 });
 
 suppliers.get("/next-code", async (c) => {
+  // Dad #1683: one running number from 0001, four digits.
   const r = await c.env.DB.prepare("SELECT MAX(CAST(code AS INTEGER)) AS m FROM suppliers WHERE code GLOB '[0-9]*'").first<{ m: number | null }>();
-  return c.json({ code: String((r?.m ?? 1000) + 1) });
+  return c.json({ code: String((r?.m ?? 0) + 1).padStart(4, "0") });
 });
 
 const isAdmin = (u: CurrentUser) => u.isSuperAdmin || u.isAdmin;

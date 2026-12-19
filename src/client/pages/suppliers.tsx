@@ -78,6 +78,9 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
   const { user } = useSession();
   const admin = user.isSuperAdmin || user.isAdmin;
   const users = useQuery({ queryKey: ["product-users"], queryFn: () => api<RefOption[]>("/products/users"), enabled: admin });
+  // Dad #1683 (replaces #1311): a new supplier gets the next running number, which can still be changed.
+  const next = useQuery({ queryKey: ["suppliers-next-code"], queryFn: () => api<{ code: string }>("/suppliers/next-code"), enabled: !supplier, staleTime: 0 });
+  if (!supplier && next.isLoading) return null;
   return (
     <EntityFormDialog
       title={inline ? "Details" : supplier ? `Edit ${supplier.code} · ${supplier.name}` : "New supplier"}
@@ -89,8 +92,7 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
         "lg:[&>:has(:is(#supplier-code,#supplier-country,#supplier-status,#supplier-currency,#supplier-city,#supplier-poBox))]:col-span-1"
       }
       fields={SUPPLIER_FIELDS}
-      // Dad #1311: the code is typed, not filled in.
-      initial={supplier ?? null}
+      initial={supplier ?? { code: next.data?.code ?? "" }}
       idPrefix="supplier"
       submitLabel={supplier ? undefined : "Create supplier"}
       refOptions={{ addedBy: users.data ?? [] }}
