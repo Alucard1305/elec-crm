@@ -48,6 +48,7 @@ export function DataTable<T extends { id: number }>({
   mobileTitle,
   mobileSubtitle,
   bulkActions,
+  searchClassName = "sm:w-64",
 }: {
   title: string;
   icon: ReactNode;
@@ -63,6 +64,8 @@ export function DataTable<T extends { id: number }>({
   mobileSubtitle?: (row: T) => ReactNode;
   /** Extra buttons shown when rows are ticked (Dad #951). Every list can tick rows to omit them (Dad #986). */
   bulkActions?: (selected: T[], clear: () => void) => ReactNode;
+  /** Width of the search box from sm up (Dad #1591: Products stretches it to the Supplier column). */
+  searchClassName?: string;
 }) {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
@@ -180,7 +183,7 @@ export function DataTable<T extends { id: number }>({
             Show all
           </Button>
         )}
-        <div className="relative ms-auto min-w-0 flex-1 basis-40 sm:w-64 sm:flex-none">
+        <div className={`relative ms-auto min-w-0 flex-1 basis-40 sm:flex-none ${searchClassName}`}>
           <Search className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
             type="search"

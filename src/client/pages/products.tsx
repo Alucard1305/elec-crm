@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownUp, Package, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PRODUCT_FIELDS } from "@shared/entities";
+import { nameKey } from "@shared/import";
 import { formatAppDate, formatMoney, formatQty } from "@shared/format";
 import { api } from "@/lib/api";
 import { usePermission, useSession } from "@/lib/session";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { DataTable, type ListColumn } from "@/components/list/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/form";
 import { Spinner, ErrorState } from "@/components/ui/states";
 import { HighlightsPanel } from "@/components/record/highlights";
 import { RecordLayout, DetailsSection } from "@/components/record/details";
@@ -77,7 +79,7 @@ const columns: ListColumn<ProductRow>[] = [
       </Link>
     ),
   },
-  { accessorKey: "description", header: "Description" },
+  { accessorKey: "description", header: "Description", cell: ({ row }) => <DescriptionCell p={row.original} /> },
   // Dad #887: "Supplier" (the linked supplier, else the brand text); sorting stays on the brand text.
   { accessorKey: "brand", header: "Supplier", cell: ({ row }) => row.original.supplierName ?? row.original.brand ?? "", exportValue: (r) => r.supplierName ?? r.brand ?? "" },
   { accessorKey: "stockQty", header: "Stock", numeric: true, cell: ({ row }) => <StockText p={row.original} />, exportValue: (r) => formatQty(r.stockQty) },
@@ -96,12 +98,46 @@ const columns: ListColumn<ProductRow>[] = [
   { id: "margin", accessorFn: (r) => marginPct(r), header: "Margin", numeric: true, cell: ({ row }) => <MarginText p={row.original} />, exportValue: (r) => marginPct(r)?.toFixed(1) ?? "" },
 ];
 
+/** Dad #1589: editors change the description right in the list; it saves when the box is left. */
+function DescriptionCell({ p }: { p: ProductRow }) {
+  const canEdit = usePermission("products") === "edit";
+  const qc = useQueryClient();
+  const [value, setValue] = useState(p.description);
+  const [error, setError] = useState<string | null>(null);
+  if (!canEdit) return <>{p.description}</>;
+  const save = async () => {
+    if (value.trim() === p.description) return;
+    try {
+      await api(`/products/${p.id}/description`, { method: "PUT", json: { value } });
+      setError(null);
+      await qc.invalidateQueries({ queryKey: ["products"] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Not saved");
+    }
+  };
+  return (
+    <textarea
+      value={value}
+      rows={Math.min(4, Math.max(1, Math.ceil(value.length / 80)))}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => void save()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      aria-label={`Description of ${p.code}`}
+      title={error ?? undefined}
+      data-testid={`product-description-${p.id}`}
+      className={cn("w-full min-w-64 resize-y rounded border bg-transparent px-1 py-0.5 text-sm hover:border-line focus:border-info focus:bg-white focus:outline-none", error ? "border-danger" : "border-transparent")}
+    />
+  );
+}
+
 function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const suppliers = useQuery({ queryKey: ["supplier-options"], queryFn: () => api<RefOption[]>("/suppliers/options") });
   const { user } = useSession();
   const admin = user.isSuperAdmin || user.isAdmin;
+  const supplierNames = [...new Set((suppliers.data ?? []).map(supplierName))];
   // Dad #1586: User added, beside Active, set by Admins; a plain user's new products are theirs automatically.
   const users = useQuery({ queryKey: ["product-users"], queryFn: () => api<RefOption[]>("/products/users"), enabled: admin });
   // Dad #1593: Cost QAR under Rate QAR (the saved values; it updates on Save).
@@ -118,6 +154,25 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
       idPrefix="product"
       submitLabel={product ? undefined : "Create product"}
       refOptions={{ defaultSupplierId: suppliers.data ?? [], addedBy: users.data ?? [] }}
+      // Dad #1599: Supplier / brand suggests names from Suppliers (typing part of a name is enough); a name that matches a supplier links it as Main supplier.
+      custom={{
+        brand: (value, set) => (
+          <>
+            <Input id="product-brand" list="product-brand-suppliers" value={value} onChange={(e) => set(e.target.value)} autoComplete="off" />
+            <datalist id="product-brand-suppliers">
+              {supplierNames.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </>
+        ),
+      }}
+      onValuesChange={(v, key) => {
+        if (key !== "brand") return;
+        const k = nameKey(String(v.brand ?? ""));
+        const hit = k ? suppliers.data?.find((o) => nameKey(supplierName(o)) === k) : undefined;
+        return hit ? { ...v, defaultSupplierId: String(hit.value) } : v;
+      }}
       hide={(key) => key === "addedBy" && !admin}
       hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock.", rateQar: costQarHint }}
       onSubmit={async (json) => {
@@ -134,6 +189,9 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
     />
   );
 }
+
+/** Supplier options are labelled "NAME (CODE)". */
+const supplierName = (o: RefOption) => o.label.replace(/ \([^)]*\)$/, "");
 
 export function ProductsListPage() {
   const canEdit = usePermission("products") === "edit";
@@ -161,6 +219,7 @@ export function ProductsListPage() {
           { key: "inactive", label: "Inactive products", params: { inactive: "1" } },
         ]}
         extraParams={{ supplierId }}
+        searchClassName="sm:w-[34rem]"
         rowHref={(r) => `/products/${r.id}`}
         actions={
           canEdit && (

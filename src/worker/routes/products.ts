@@ -159,6 +159,26 @@ products.put("/:id{[0-9]+}/private", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Dad #1589: the description edited straight in the products list. */
+products.put("/:id{[0-9]+}/description", async (c) => {
+  const user = c.get("user");
+  if (!canEditModule(user, "products")) return c.json({ error: NO_EDIT }, 403);
+  const body = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
+  const value = typeof body?.value === "string" ? body.value.trim() : "";
+  if (!value) return c.json({ error: "Enter the description" }, 400);
+  if (value.length > 500) return c.json({ error: "Description is too long" }, 400);
+  const id = Number(c.req.param("id"));
+  const db = c.env.DB;
+  const old = await db.prepare("SELECT code, description FROM products WHERE id = ?1").bind(id).first<{ code: string; description: string }>();
+  if (!old) return c.json({ error: "Product not found" }, 404);
+  if (old.description === value) return c.json({ ok: true, changed: false });
+  await db.batch([
+    db.prepare("UPDATE products SET description = ?1, updated_at = ?2, updated_by = ?3 WHERE id = ?4").bind(value, Date.now(), user.id, id),
+    auditStatement(db, { userId: user.id, entityType: "product", entityId: id, action: "update", summary: `Description of ${old.code}: ${old.description} → ${value}` }),
+  ]);
+  return c.json({ ok: true, changed: true });
+});
+
 products.get("/:id{[0-9]+}", async (c) => {
   const id = Number(c.req.param("id"));
   const db = c.env.DB;
