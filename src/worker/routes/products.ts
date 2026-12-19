@@ -143,6 +143,20 @@ products.use("/:id{[0-9]+}", async (c, next) => {
   if (await hidden(c)) return c.json({ error: "Product not found" }, 404);
   await next();
 });
+/** Dad #1678: Admins type the day's Rate QAR straight into the Products list. Value in thousandths, null clears it. */
+products.put("/:id{[0-9]+}/rate-qar", async (c) => {
+  const user = c.get("user");
+  if (!isAdmin(user)) return c.json({ error: "Only an Admin can change the Rate QAR." }, 403);
+  const body = z.object({ value: z.number().int().positive().max(1_000_000_000).nullable() }).safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "Rate QAR must be a number above 0" }, 400);
+  const id = Number(c.req.param("id"));
+  const db = c.env.DB;
+  const old = await db.prepare("SELECT * FROM products WHERE id = ?1").bind(id).first<Record<string, unknown>>();
+  if (!old) return c.json({ error: "Product not found" }, 404);
+  const rateField = PRODUCT_FIELDS.filter((f) => f.key === "rateQar");
+  const changed = await updateWithAudit(db, { table: "products", entityType: "product", id, fields: rateField, old, data: { rateQar: body.data.value }, userId: user.id });
+  return c.json({ ok: true, changed });
+});
 products.put("/:id{[0-9]+}/private", async (c) => {
   const user = c.get("user");
   if (!user.isSuperAdmin) return c.json({ error: "Only a Super Admin can change this." }, 403);

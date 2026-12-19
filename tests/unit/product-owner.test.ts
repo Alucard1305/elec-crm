@@ -111,3 +111,34 @@ describe("suppliers per user (#1657)", () => {
     expect(await codes()).toEqual(["OLD"]);
   });
 });
+
+describe("Rate QAR from the list (#1678)", () => {
+  it("lets only Admins set the Rate QAR, and Cost QAR follows it", async () => {
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name) VALUES (1, 'a@example.com', 'Admin'), (2, 'ann@example.com', 'Ann');
+      INSERT INTO products (id, code, description, cost_price, cost_currency, added_by) VALUES (1, 'P1', 'Item', 10000, 'USD', 2);
+    `);
+    let user = ann;
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      c.set("user", user);
+      await next();
+    });
+    app.route("/products", products);
+    const put = (value: unknown) => app.request("/products/1/rate-qar", { method: "PUT", body: JSON.stringify({ value }), headers: { "content-type": "application/json" } }, { DB: d1 } as never);
+    const rate = () => (raw.prepare("SELECT rate_qar_milli AS r FROM products WHERE id = 1").get() as { r: number | null }).r;
+
+    expect((await put(3640)).status).toBe(403); // Ann owns it but is not an Admin
+    expect(rate()).toBeNull();
+
+    user = admin;
+    expect((await put(0)).status).toBe(400);
+    expect((await put(3640)).status).toBe(200);
+    expect(rate()).toBe(3640);
+    const list = (await (await app.request("/products", {}, { DB: d1 } as never)).json()) as { rows: { costQar: number }[] };
+    expect(list.rows[0]!.costQar).toBe(36400); // 100.00 USD × 3.64
+    expect((await put(null)).status).toBe(200);
+    expect(rate()).toBeNull();
+  });
+});

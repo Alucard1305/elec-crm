@@ -69,6 +69,45 @@ export function StockText({ p }: { p: Pick<ProductRow, "stockQty" | "reorderLeve
   );
 }
 
+/** Dad #1678: Admins type the day's Rate QAR in the list; it saves when they leave the box or press Enter. */
+function RateQarCell({ p }: { p: Pick<ProductRow, "id" | "code" | "rateQar"> }) {
+  const { user } = useSession();
+  const qc = useQueryClient();
+  const shown = p.rateQar ? formatQty(p.rateQar) : "";
+  const [text, setText] = useState(shown);
+  const [saving, setSaving] = useState(false);
+  if (!user.isSuperAdmin && !user.isAdmin) return <>{shown}</>;
+  const save = async () => {
+    if (text.trim() === shown) return;
+    const value = text.trim() ? parseQty(text) : null;
+    if (value !== null && value <= 0) return void (alert("Rate QAR must be a number above 0."), setText(shown));
+    if (text.trim() && value === null) return void (alert(`"${text}" is not a number.`), setText(shown));
+    setSaving(true);
+    try {
+      await api(`/products/${p.id}/rate-qar`, { method: "PUT", json: { value } });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["products"] }), qc.invalidateQueries({ queryKey: ["product", String(p.id)] })]);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "The Rate QAR could not be saved.");
+      setText(shown);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <input
+      aria-label={`Rate QAR of ${p.code}`}
+      inputMode="decimal"
+      className="h-6 w-20 rounded border border-line bg-white px-1 text-right text-sm disabled:opacity-50"
+      value={text}
+      disabled={saving}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+
 const columns: ListColumn<ProductRow>[] = [
   {
     accessorKey: "code",
@@ -91,7 +130,7 @@ const columns: ListColumn<ProductRow>[] = [
     exportValue: (r) => `${r.costCurrency} ${formatMoney(r.costPrice)}`,
   },
   // Dad #1593, #1597: the product's Rate QAR and the cost in QAR.
-  { accessorKey: "rateQar", header: "Rate QAR", numeric: true, cell: ({ row }) => (row.original.rateQar ? formatQty(row.original.rateQar) : ""), exportValue: (r) => (r.rateQar ? formatQty(r.rateQar) : "") },
+  { accessorKey: "rateQar", header: "Rate QAR", numeric: true, cell: ({ row }) => <RateQarCell key={`${row.original.id}-${row.original.rateQar}`} p={row.original} />, exportValue: (r) => (r.rateQar ? formatQty(r.rateQar) : "") },
   { accessorKey: "costQar", header: "Cost QAR", numeric: true, cell: ({ row }) => (row.original.costQar === null ? "" : formatMoney(Math.round(row.original.costQar))), exportValue: (r) => (r.costQar === null ? "" : formatMoney(Math.round(r.costQar))) },
   // Dad #1595: "Sell QAR".
   { accessorKey: "sellingPrice", header: "Sell QAR", numeric: true, cell: ({ getValue }) => formatMoney(getValue<number>()), exportValue: (r) => formatMoney(r.sellingPrice) },
