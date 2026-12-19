@@ -307,8 +307,8 @@ export const DOC_HEADER_FIELDS: Record<SalesDocType, FieldDef[]> = {
   ],
   client_po: [
     ...COMMON_FIELDS,
-    { key: "clientPoNumber", col: "client_po_number", label: "Client's PO number", kind: "text", required: true, max: 80 },
-    { key: "clientPoDate", col: "client_po_date", label: "Client's PO date", kind: "date" },
+    { key: "clientPoNumber", col: "client_po_number", label: "PO number", kind: "text", required: true, max: 80 },
+    { key: "clientPoDate", col: "client_po_date", label: "PO issue date", kind: "date" },
     { key: "total", col: "total", label: "PO amount", kind: "money", required: true },
     { key: "estimateId", col: "estimate_id", label: "Linked estimate", kind: "ref" },
     // A client PO is the client's document we store, not one we print: no Object, terms or printed notes (Dad #1061).

@@ -528,7 +528,7 @@ export function ProjectRecordPage() {
       side={
         <>
           <DocRelatedList type="estimate" filter={{ projectId: p.id }} newHref={`/estimates/new?projectId=${p.id}`} />
-          <DocRelatedList type="client_po" filter={{ projectId: p.id }} />
+          <DocRelatedList type="client_po" filter={{ projectId: p.id }} newHref={`/client-pos/new?projectId=${p.id}`} />
           <DocRelatedList type="invoice" filter={{ projectId: p.id }} newHref={`/invoices/new?projectId=${p.id}`} />
           <DocRelatedList type="delivery_note" filter={{ projectId: p.id }} />
           <PaymentsRelated projectId={p.id} />

@@ -178,7 +178,7 @@ function columnsFor(type: SalesDocType): ListColumn<DocListRow>[] {
   if (type === "client_po")
     cols.splice(1, 0, {
       accessorKey: "clientPoNumber",
-      header: "Client's PO no.",
+      header: "PO number",
     });
   if (type === "invoice")
     cols.push({
@@ -1749,7 +1749,7 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
                     ...(d.lost_reason ? [{ label: "Lost because", value: d.lost_reason as string, wide: true }] : []),
                   ]
                 : []),
-              ...(type === "client_po" ? [{ label: "Client's PO number", value: d.client_po_number as string }, { label: "Client's PO date", value: formatAppDate(d.client_po_date as string) || null }] : []),
+              ...(type === "client_po" ? [{ label: "PO number", value: d.client_po_number as string }, { label: "PO issue date", value: formatAppDate(d.client_po_date as string) || null }] : []),
               ...(type === "invoice"
                 ? [
                     { label: "Invoice type", value: invoiceTypeLabel(String(d.type)) },
