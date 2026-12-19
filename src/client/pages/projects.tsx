@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, CalendarDays, FolderKanban, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
 import { PROJECT_FIELDS, PROJECT_STATUSES, PROJECT_TYPES, TRACKER_DIVISIONS, splitProjectName } from "@shared/entities";
-import { formatAppDate, formatMoney, todayInQatar } from "@shared/format";
+import { formatAppDate, formatCalendarMonth, formatMoney, todayInQatar } from "@shared/format";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession, usePermission, permissionFor } from "@/lib/session";
@@ -38,6 +38,7 @@ export interface ProjectListRow {
   currency: string;
   startDate: string | null;
   endDate: string | null;
+  calendarMonth: string | null;
   updatedAt: number;
   clientId: number;
   clientCode: string;
@@ -94,7 +95,10 @@ const columnsFor = (word: string): ListColumn<ProjectListRow>[] => [
     exportValue: (r) => (r.amount === null ? "" : `${r.currency} ${formatMoney(r.amount)}`),
     total: (rows) => moneyTotals(rows, (r) => r.amount, (r) => r.currency),
   },
-  { accessorKey: "startDate", header: word === "Landlord" ? "Start lease" : "Start", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" },
+  // Dad #1681: Elec Qatar lists the Calendar month instead of the start date; Urban Capital keeps Start lease.
+  word === "Landlord"
+    ? { accessorKey: "startDate", header: "Start lease", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatAppDate(getValue<string>())}</span>, exportValue: (r) => r.startDate ?? "" }
+    : { accessorKey: "calendarMonth", header: "Calendar month", cell: ({ getValue }) => <span className="whitespace-nowrap">{formatCalendarMonth(getValue<string>())}</span>, exportValue: (r) => formatCalendarMonth(r.calendarMonth) },
   // Dad #1335: Urban Capital shows when each lease ends, in red from 30 days before.
   ...(word === "Landlord"
     ? [{ accessorKey: "endDate", header: "End lease", cell: ({ row }) => <LeaseEndCell row={row.original} />, exportValue: (r) => r.endDate ?? "" } satisfies ListColumn<ProjectListRow>]

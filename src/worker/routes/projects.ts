@@ -26,6 +26,7 @@ const SORTABLE: Record<string, string> = {
   type: "p.type",
   status: "p.status",
   startDate: "p.start_date",
+  calendarMonth: "p.calendar_month",
   endDate: "p.end_date",
   amount: "p.amount",
   updatedAt: "p.updated_at",
@@ -72,7 +73,7 @@ projects.get("/", async (c) => {
   const dir = p.sort ? (p.dir === "desc" ? "DESC" : "ASC") : "DESC";
   return c.json(
     await pagedList(c.env.DB, {
-      select: `p.id, p.code, p.description, p.type, p.status, p.amount, p.currency, p.start_date AS startDate, p.end_date AS endDate, p.updated_at AS updatedAt,
+      select: `p.id, p.code, p.description, p.type, p.status, p.amount, p.currency, p.start_date AS startDate, p.end_date AS endDate, p.calendar_month AS calendarMonth, p.updated_at AS updatedAt,
                c.id AS clientId, c.code AS clientCode, c.name AS clientName, p.division_id AS divisionId, d.name AS divisionName, d.slug AS divisionSlug, p.tracker_division AS trackerDivision`,
       from: `FROM projects p JOIN clients c ON c.id = p.client_id JOIN divisions d ON d.id = p.division_id ${w.sql}`,
       params: w.params,
