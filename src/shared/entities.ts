@@ -115,6 +115,8 @@ export const SUPPLIER_FIELDS: FieldDef[] = [
   { key: "website", col: "website", label: "Website", kind: "text", max: 200, aliases: ["web", "url"] },
   { key: "paymentTerms", col: "payment_terms", label: "Payment terms", kind: "text", max: 120, suggestions: PAYMENT_TERMS, aliases: ["terms"] },
   { key: "notes", col: "notes", label: "Notes", kind: "textarea", max: 4000, wide: true, aliases: ["note", "remarks"] },
+  // Dad #1657: as on products (#1586), the user whose supplier this is; plain users see only theirs. Admins change it.
+  { key: "addedBy", col: "added_by", label: "User added", kind: "ref", ref: "user" },
 ];
 
 export const SUPPLIER_CONTACT_FIELDS: FieldDef[] = CONTACT_FIELDS.filter((f) => f.key !== "mobile");

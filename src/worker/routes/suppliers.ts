@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
 import { SUPPLIER_CONTACT_FIELDS, SUPPLIER_FIELDS } from "../../shared/entities";
-import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, notPrivate, privateRecords, productVisible, schemaFor, updateWithAudit } from "../lib/entity";
+import type { CurrentUser } from "../../shared/types";
+import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, privateRecords, productVisible, schemaFor, supplierVisible, updateWithAudit } from "../lib/entity";
 
 /** Suppliers (shared by all divisions) and their contacts. */
 export const suppliers = new Hono<AppEnv>();
@@ -39,7 +40,7 @@ suppliers.get("/", async (c) => {
   const parsed = listQuery.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: "Invalid query" }, 400);
   const p = parsed.data;
-  const w = new Where().raw("s.status <> 'deleted'").raw(notPrivate(c.get("user"), "s"));
+  const w = new Where().raw("s.status <> 'deleted'").raw(supplierVisible(c.get("user"), "s"));
   if (p.q) w.add((n) => `(s.code LIKE ${n(likePattern(p.q!, "prefix"))} ESCAPE '\\' OR s.name LIKE ${n(likePattern(p.q!, "contains"))} ESCAPE '\\')`);
   if (p.status) w.add((n) => `s.status = ${n(p.status)}`);
   if (p.abroad) w.raw("UPPER(s.country) <> 'QATAR'"); // the country menu (Dad #1309) saves capitals
@@ -60,7 +61,7 @@ suppliers.get("/", async (c) => {
 
 /** Small list for pickers (product form, import matching). */
 suppliers.get("/options", async (c) => {
-  const { results } = await c.env.DB.prepare(`SELECT id, code, name FROM suppliers s WHERE status = 'active' AND ${notPrivate(c.get("user"), "s")} ORDER BY name LIMIT 2000`).all<{ id: number; code: string; name: string }>();
+  const { results } = await c.env.DB.prepare(`SELECT id, code, name FROM suppliers s WHERE status = 'active' AND ${supplierVisible(c.get("user"), "s")} ORDER BY name LIMIT 2000`).all<{ id: number; code: string; name: string }>();
   return c.json(results.map((r) => ({ value: r.id, label: `${r.name} (${r.code})`, code: r.code })));
 });
 
@@ -84,11 +85,13 @@ suppliers.get("/next-code", async (c) => {
   return c.json({ code: String((r?.m ?? 1000) + 1) });
 });
 
+const isAdmin = (u: CurrentUser) => u.isSuperAdmin || u.isAdmin;
+
 suppliers.get("/:id{[0-9]+}", async (c) => {
   const id = Number(c.req.param("id"));
   const db = c.env.DB;
   const [s, contacts, products, activity] = await db.batch([
-    db.prepare("SELECT * FROM suppliers WHERE id = ?1 AND status <> 'deleted'").bind(id),
+    db.prepare(`SELECT * FROM suppliers s WHERE id = ?1 AND status <> 'deleted' AND ${supplierVisible(c.get("user"), "s")}`).bind(id),
     db.prepare("SELECT id, title, name, role, phone, email, is_primary AS isPrimary FROM supplier_contacts WHERE supplier_id = ?1 AND status = 'active' ORDER BY is_primary DESC, name").bind(id),
     db.prepare(
       `SELECT id, code, description, brand, unit, cost_price AS costPrice, cost_currency AS costCurrency, stock_qty_milli AS stockQty
@@ -110,6 +113,8 @@ suppliers.post("/", async (c) => {
   const parsed = supplierSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const data = parsed.data as Row;
+  // Dad #1657: what a plain user adds is theirs; an Admin chooses (empty = only Admins see it).
+  if (!isAdmin(user)) data.addedBy = user.id;
   const db = c.env.DB;
   const dupe = await db.prepare("SELECT name FROM suppliers WHERE code = ?1").bind(data.code).first<{ name: string }>();
   if (dupe) return c.json({ error: `Supplier code ${data.code} is already used by “${dupe.name}”.` }, 409);
@@ -127,8 +132,9 @@ suppliers.put("/:id{[0-9]+}", async (c) => {
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const data = parsed.data as Row;
   const db = c.env.DB;
-  const old = await db.prepare("SELECT * FROM suppliers WHERE id = ?1 AND status <> 'deleted'").bind(id).first<Record<string, unknown>>();
+  const old = await db.prepare(`SELECT * FROM suppliers s WHERE id = ?1 AND status <> 'deleted' AND ${supplierVisible(user, "s")}`).bind(id).first<Record<string, unknown>>();
   if (!old) return c.json({ error: "Supplier not found" }, 404);
+  if (!isAdmin(user)) data.addedBy = (old.added_by as number | null) ?? null; // only Admins move a supplier to another user
   if (data.code !== old.code && (await db.prepare("SELECT 1 AS x FROM suppliers WHERE code = ?1 AND id <> ?2").bind(data.code, id).first())) {
     return c.json({ error: `Supplier code ${data.code} is already used.` }, 409);
   }

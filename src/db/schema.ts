@@ -374,6 +374,8 @@ export const suppliers = sqliteTable(
     notes: text("notes"),
     status: text("status").notNull().default("active"),
     superAdminOnly: integer("super_admin_only", { mode: "boolean" }).notNull().default(false),
+    /** Dad #1657 (migration 0047): the user whose supplier this is; plain users see only theirs (and its products). */
+    addedBy: integer("added_by").references(() => users.id),
     ...audit(),
   },
   (t) => [uniqueIndex("suppliers_code_uq").on(t.code), index("suppliers_name_idx").on(t.name)],

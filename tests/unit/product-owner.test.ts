@@ -56,3 +56,58 @@ describe("products per user (#1571)", () => {
     expect(((await (await call("/products/users")).json()) as { label: string }[]).map((u) => u.label)).toEqual(["Admin", "Ann", "Bob"]);
   });
 });
+
+describe("suppliers per user (#1657)", () => {
+  it("shows a plain user only their own suppliers, and those suppliers' products", async () => {
+    const { suppliers } = await import("../../src/worker/routes/suppliers");
+    const { d1, raw } = createD1();
+    raw.exec(`
+      INSERT INTO users (id, email, name) VALUES (1, 'a@example.com', 'Admin'), (2, 'ann@example.com', 'Ann'), (3, 'bob@example.com', 'Bob');
+      INSERT INTO suppliers (id, code, name, country) VALUES (1, '100', 'OLD SUPPLIER', 'QATAR');
+      INSERT INTO products (id, code, description, default_supplier_id) VALUES (1, 'OLD', 'Existing product', 1);
+    `);
+    let user = ann;
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      c.set("user", user);
+      await next();
+    });
+    app.route("/suppliers", suppliers);
+    app.route("/products", products);
+    const call = (path: string, init: RequestInit = {}) => app.request(path, init, { DB: d1 } as never);
+    const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+    const names = async () => ((await (await call("/suppliers")).json()) as { rows: { name: string }[] }).rows.map((r) => r.name);
+    const options = async () => ((await (await call("/suppliers/options")).json()) as { label: string }[]).map((o) => o.label);
+    const codes = async () => ((await (await call("/products")).json()) as { rows: { code: string }[] }).rows.map((r) => r.code);
+
+    // Ann adds a supplier, even claiming Bob: it is hers. The unowned OLD SUPPLIER is for Admins.
+    const created = await call("/suppliers", json("POST", { code: "200", name: "SAILUOKE", country: "CHINA", addedBy: 3 }));
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+    expect((raw.prepare("SELECT added_by AS a FROM suppliers WHERE id = ?").get(id) as { a: number }).a).toBe(2);
+    expect(await names()).toEqual(["SAILUOKE"]);
+    expect(await options()).toEqual(["SAILUOKE (200)"]);
+    expect((await call("/suppliers/1")).status).toBe(404);
+    expect((await call("/suppliers/1", json("PUT", { code: "100", name: "X", country: "QATAR" }))).status).toBe(404);
+
+    // A product of her supplier, added by an Admin, is hers to see; her edit keeps her as owner.
+    raw.exec(`INSERT INTO products (id, code, description, default_supplier_id) VALUES (2, 'SAIL1', 'Valve', ${id})`);
+    expect(await codes()).toEqual(["SAIL1"]);
+    expect((await call(`/suppliers/${id}`, json("PUT", { code: "200", name: "SAILUOKE FLUID", country: "CHINA", addedBy: 3 }))).status).toBe(200);
+    expect((raw.prepare("SELECT added_by AS a FROM suppliers WHERE id = ?").get(id) as { a: number }).a).toBe(2);
+
+    // Bob sees none of it.
+    user = bob;
+    expect(await names()).toEqual([]);
+    expect(await codes()).toEqual([]);
+    expect((await call(`/suppliers/${id}`)).status).toBe(404);
+
+    // The Admin sees everything and can hand OLD SUPPLIER to Bob, who then sees it and its product.
+    user = admin;
+    expect(await names()).toEqual(["OLD SUPPLIER", "SAILUOKE FLUID"]);
+    expect((await call("/suppliers/1", json("PUT", { code: "100", name: "OLD SUPPLIER", country: "QATAR", addedBy: 3 }))).status).toBe(200);
+    user = bob;
+    expect(await names()).toEqual(["OLD SUPPLIER"]);
+    expect(await codes()).toEqual(["OLD"]);
+  });
+});

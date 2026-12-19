@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { likePattern } from "../lib/http";
-import { notPrivate, productVisible } from "../lib/entity";
+import { notPrivate, productVisible, supplierVisible } from "../lib/entity";
 import type { SearchResult } from "../../shared/types";
 
 /**
@@ -30,7 +30,7 @@ search.get("/", async (c) => {
        ORDER BY CASE WHEN code LIKE ?1 ESCAPE '\\' THEN 0 ELSE 1 END, code LIMIT 5`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "contains")),
     db.prepare(
-      `SELECT id, code, name, city FROM suppliers s WHERE status <> 'deleted' AND ${notPrivate(user, "s")} AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY name LIMIT 4`,
+      `SELECT id, code, name, city FROM suppliers s WHERE status <> 'deleted' AND ${supplierVisible(user, "s")} AND (code LIKE ?1 ESCAPE '\\' OR name LIKE ?2 ESCAPE '\\') ORDER BY name LIMIT 4`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "prefix")),
   ]);
   const results: SearchResult[] = [

@@ -17,7 +17,7 @@ import { RecordLayout, DetailsSection } from "@/components/record/details";
 import { RelatedList } from "@/components/record/related-list";
 import { DocRelatedList } from "./documents";
 import { ActivityTimeline } from "@/components/record/activity-timeline";
-import { EntityFormDialog } from "@/components/record/entity-form";
+import { EntityFormDialog, type RefOption } from "@/components/record/entity-form";
 import { AttachmentsCard } from "@/components/record/attachments";
 import { ClientDeleteCard, ContactDialog, PrivateCard, type ClientRow, type ContactRow } from "./client-edit";
 
@@ -74,6 +74,10 @@ const deleteColumn: ListColumn<SupplierListRow> = {
 function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRow; onClose: () => void; inline?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  // Dad #1657: User added, set by Admins (as on products); a plain user's new suppliers are theirs automatically.
+  const { user } = useSession();
+  const admin = user.isSuperAdmin || user.isAdmin;
+  const users = useQuery({ queryKey: ["product-users"], queryFn: () => api<RefOption[]>("/products/users"), enabled: admin });
   return (
     <EntityFormDialog
       title={inline ? "Details" : supplier ? `Edit ${supplier.code} · ${supplier.name}` : "New supplier"}
@@ -89,6 +93,8 @@ function SupplierFormDialog({ supplier, onClose, inline }: { supplier?: ClientRo
       initial={supplier ?? null}
       idPrefix="supplier"
       submitLabel={supplier ? undefined : "Create supplier"}
+      refOptions={{ addedBy: users.data ?? [] }}
+      hide={(key) => key === "addedBy" && !admin}
       // No note under Supplier code (Dad #1145).
       onSubmit={async (json) => {
         if (supplier) {
