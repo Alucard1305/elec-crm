@@ -205,7 +205,7 @@ products.post("/", async (c) => {
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const data = parsed.data as Row;
   // Dad #1571: what a plain user adds is theirs; an Admin chooses (empty = everyone sees it).
-  if (!isAdmin(user)) data.addedBy = user.id;
+  if (!isAdmin(user)) Object.assign(data, { addedBy: user.id, isActive: true }); // Dad #1645: only Admins set Active
   const db = c.env.DB;
   const dupe = await db.prepare("SELECT description FROM products WHERE code = ?1 COLLATE NOCASE").bind(data.code).first<{ description: string }>();
   if (dupe) return c.json({ error: `Product code ${data.code} already exists (${dupe.description}).` }, 409);
@@ -232,7 +232,8 @@ products.put("/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const old = await db.prepare("SELECT * FROM products WHERE id = ?1").bind(id).first<Record<string, unknown>>();
   if (!old) return c.json({ error: "Product not found" }, 404);
-  if (!isAdmin(user)) data.addedBy = (old.added_by as number | null) ?? null; // only Admins move a product to another user
+  // Only Admins move a product to another user or change Active (Dad #1645).
+  if (!isAdmin(user)) Object.assign(data, { addedBy: (old.added_by as number | null) ?? null, isActive: Boolean(old.is_active) });
   if (String(data.code).toLowerCase() !== String(old.code).toLowerCase() && (await db.prepare("SELECT 1 AS x FROM products WHERE code = ?1 COLLATE NOCASE AND id <> ?2").bind(data.code, id).first())) {
     return c.json({ error: `Product code ${data.code} already exists.` }, 409);
   }

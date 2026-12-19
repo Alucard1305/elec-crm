@@ -36,6 +36,13 @@ describe("products per user (#1571)", () => {
     expect((raw.prepare("SELECT added_by FROM products WHERE id = ?").get(id) as { added_by: number }).added_by).toBe(2);
     expect(await codes()).toEqual(["ANN1", "OLD"]);
 
+    // Dad #1645: a plain user cannot switch Active off, on create or on edit.
+    const active = () => (raw.prepare("SELECT is_active FROM products WHERE id = ?").get(id) as { is_active: number }).is_active;
+    expect(active()).toBe(1);
+    const put = await call(`/products/${id}`, { method: "PUT", body: JSON.stringify({ code: "ANN1", description: "Ann's item", isActive: false }), headers: { "content-type": "application/json" } });
+    expect(put.status).toBe(200);
+    expect(active()).toBe(1);
+
     // Bob sees only the unowned one, and Ann's answers 404 (also in the line-item search).
     user = bob;
     expect(await codes()).toEqual(["OLD"]);

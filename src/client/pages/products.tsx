@@ -173,7 +173,7 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
         const hit = k ? suppliers.data?.find((o) => nameKey(supplierName(o)) === k) : undefined;
         return hit ? { ...v, defaultSupplierId: String(hit.value) } : v;
       }}
-      hide={(key) => key === "addedBy" && !admin}
+      hide={(key) => (key === "addedBy" || key === "isActive") && !admin} // Dad #1645: Active is for Admins too
       hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock.", rateQar: costQarHint }}
       onSubmit={async (json) => {
         if (product) {
