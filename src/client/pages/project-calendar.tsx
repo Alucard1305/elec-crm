@@ -157,7 +157,8 @@ export function ProjectCalendarPage() {
                 <Button size="icon" onClick={() => scroll(0, 300)} aria-label="Scroll down" data-testid="cal-down"><ArrowDown /></Button>
               </div>
               <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="w-28" aria-label="Year" data-testid="cal-year">
-                {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
+                {/* Dad #1671: any year back to 2000, so a project's Calendar month (e.g. 2015) can be looked up. */}
+                {Array.from({ length: thisYear + 3 - 2000 }, (_, i) => thisYear + 2 - i).map((y) => (
                   <option key={y} value={y}>
                     {y}
                   </option>
