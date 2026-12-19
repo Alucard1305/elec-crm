@@ -185,8 +185,8 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
     <EntityFormDialog
       title={inline ? "Details" : product ? `Edit ${product.code}` : "New product"}
       inline={inline}
-      // Short fields three per row (Dad #1019); Unit, prices, currency, stock and reorder at half width (Dad #1303).
-      gridClassName="lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#product-unit)]:col-span-1 lg:[&>:has(#product-costPrice)]:col-span-1 lg:[&>:has(#product-costCurrency)]:col-span-1 lg:[&>:has(#product-rateQar)]:col-span-1 lg:[&>:has(#product-costQarView)]:col-span-1 lg:[&>:has(#product-sellingPrice)]:col-span-1 lg:[&>:has(#product-stockQty)]:col-span-1 lg:[&>:has(#product-reorderLevel)]:col-span-1"
+      // Short fields three per row (Dad #1019). Dad #1690: boxes at 70% height; one row Unit, Currency, Cost currency, Rate QAR, Cost QAR (cost and Cost QAR wider), the next Sell QAR, Stock quantity, Reorder level.
+      gridClassName="[&_input:not([type=checkbox])]:h-[22px] [&_select]:h-[22px] [&>:has(#product-category)_button]:h-[22px] lg:grid-cols-12 lg:gap-x-3 lg:[&>*]:col-span-4 lg:[&>[data-wide]]:col-span-12 lg:[&>:has(#product-unit)]:col-span-2 lg:[&>:has(#product-unit)]:col-start-1 lg:[&>:has(#product-costCurrency)]:col-span-2 lg:[&>:has(#product-costPrice)]:col-span-3 lg:[&>:has(#product-rateQar)]:col-span-2 lg:[&>:has(#product-costQarView)]:col-span-3 lg:[&>:has(#product-sellingPrice)]:col-span-2 lg:[&>:has(#product-sellingPrice)]:col-start-1 lg:[&>:has(#product-stockQty)]:col-span-3 lg:[&>:has(#product-reorderLevel)]:col-span-2 lg:[&>:has(#product-defaultSupplierId)]:col-start-1"
       fields={FORM_FIELDS}
       initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive), costQarView: saved === null ? "" : formatMoney(Math.round(saved)) } : null}
       idPrefix="product"
@@ -214,7 +214,7 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
         return hit ? { ...v, defaultSupplierId: String(hit.value) } : v;
       }}
       hide={(key) => (key === "addedBy" || key === "isActive") && !admin} // Dad #1645: Active is for Admins too
-      hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock.", rateQar: "Cost QAR = cost price × rate" }}
+      hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock.", rateQar: "Cost QAR = cost currency × rate" }}
       onSubmit={async ({ costQarView: _, ...json }) => {
         if (product) {
           await api(`/products/${product.id}`, { method: "PUT", json });
@@ -230,8 +230,14 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
   );
 }
 
-/** Dad #1655: the product form with a read-only Cost QAR box after Rate QAR (not sent to the server). */
-const FORM_FIELDS: FieldDef[] = PRODUCT_FIELDS.flatMap((f) => (f.key === "rateQar" ? [f, { key: "costQarView", col: "", label: "Cost QAR", kind: "text" as const }] : [f]));
+/** Dad #1655: the product form with a read-only Cost QAR box after Rate QAR (not sent to the server).
+ *  Dad #1690: Currency before the cost, which the form calls "Cost currency" (labels only here: import matches the shared ones). */
+const FORM_FIELDS: FieldDef[] = PRODUCT_FIELDS.flatMap((f): FieldDef[] => {
+  if (f.key === "costPrice") return [];
+  if (f.key === "costCurrency") return [{ ...f, label: "Currency" }, { ...PRODUCT_FIELDS.find((p) => p.key === "costPrice")!, label: "Cost currency" }];
+  if (f.key === "rateQar") return [f, { key: "costQarView", col: "", label: "Cost QAR", kind: "text" }];
+  return [f];
+});
 
 /** Cost QAR from the typed cost and rate; a QAR cost needs no rate. Blank when it cannot be worked out. */
 function liveCostQar(v: Record<string, string | boolean>): string {
@@ -346,7 +352,7 @@ export function ProductRecordPage() {
               { label: "Category", value: p.category },
               { label: "Unit", value: p.unit },
               { label: "Status", value: <StatusPill status={p.isActive ? "active" : "inactive"} /> },
-              { label: "Cost price", value: cost },
+              { label: "Cost currency", value: cost },
               { label: "Cost in QAR", value: p.costQar === null ? <span className="text-muted">Set the {p.costCurrency} exchange rate in Admin</span> : `QAR ${formatMoney(Math.round(p.costQar))}` },
               { label: "Rate QAR", value: p.rateQar ? formatQty(p.rateQar) : null },
               { label: "Sell QAR", value: formatMoney(p.sellingPrice) },
