@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
-  Trash2,
   Check,
   ClipboardList,
   Mail,
@@ -1639,9 +1638,14 @@ export function DocRecordPage({ type }: { type: SalesDocType }) {
   }
   if (latest && d.status !== "cancelled" && (data.canEdit || data.canApprove) && (!approved || data.canApprove)) {
     // Dad #1279: a draft that never had a number is deleted for good; numbered documents are cancelled (kept, number used). Both in red.
-    if (EDITABLE_STATUSES.includes(d.status) && !d.number && !Number(d.revision) && data.canEdit)
-      btn("delete", <span className="inline-flex items-center gap-1 text-danger"><Trash2 /> Delete</span>, () => setDialog({ action: "delete", title: `Delete ${label}? This cannot be undone.`, label: "Delete", destructive: true }));
-    else btn("cancel", <span className="inline-flex items-center gap-1 text-danger"><Ban /> Cancel</span>, () => setDialog({ action: "cancel", title: `Cancel ${label}?`, label: "Cancel document", destructive: true }));
+    if (EDITABLE_STATUSES.includes(d.status) && !d.number && !Number(d.revision) && data.canEdit) {
+      // Dad #1557: just the red word DELETE, like the lists' row delete.
+      actions.push(
+        <Button key="delete" variant="link" className="font-semibold text-danger" disabled={busy} data-testid="doc-delete" onClick={() => setDialog({ action: "delete", title: `Delete ${label}? This cannot be undone.`, label: "Delete", destructive: true })}>
+          DELETE
+        </Button>,
+      );
+    } else btn("cancel", <span className="inline-flex items-center gap-1 text-danger"><Ban /> Cancel</span>, () => setDialog({ action: "cancel", title: `Cancel ${label}?`, label: "Cancel document", destructive: true }));
   }
   if (type !== "delivery_note" && data.canEdit) {
     btn("copy", <><Copy /> Copy</>, () => navigate(`${cfg.path}/new?copyOf=${d.id}`));
