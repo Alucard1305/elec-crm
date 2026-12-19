@@ -195,7 +195,7 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
 const FORM_FIELDS: FieldDef[] = PRODUCT_FIELDS.flatMap((f) => (f.key === "rateQar" ? [f, { key: "costQarView", col: "", label: "Cost QAR", kind: "text" as const }] : [f]));
 
 /** Cost QAR from the typed cost and rate; a QAR cost needs no rate. Blank when it cannot be worked out. */
-export function liveCostQar(v: Record<string, string | boolean>): string {
+function liveCostQar(v: Record<string, string | boolean>): string {
   const cost = parseMoney(String(v.costPrice ?? ""));
   const rate = v.costCurrency === "QAR" ? 1000 : parseQty(String(v.rateQar ?? ""));
   return cost === null || !rate ? "" : formatMoney(Math.round((cost * rate) / 1000));
