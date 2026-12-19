@@ -79,7 +79,7 @@ const columns: ListColumn<ProductRow>[] = [
       </Link>
     ),
   },
-  { accessorKey: "description", header: "Description", cell: ({ row }) => <DescriptionCell p={row.original} /> },
+  { accessorKey: "description", header: "Description", cell: ({ row }) => <DescriptionCell key={row.original.id} p={row.original} /> }, // key: rows are reused by position, so a new view or page must not keep another product's text,
   // Dad #887: "Supplier" (the linked supplier, else the brand text); sorting stays on the brand text.
   { accessorKey: "brand", header: "Supplier", cell: ({ row }) => row.original.supplierName ?? row.original.brand ?? "", exportValue: (r) => r.supplierName ?? r.brand ?? "" },
   { accessorKey: "stockQty", header: "Stock", numeric: true, cell: ({ row }) => <StockText p={row.original} />, exportValue: (r) => formatQty(r.stockQty) },
