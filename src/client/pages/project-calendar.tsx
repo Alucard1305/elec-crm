@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, CalendarDays } 
 import { formatMoney, parseMoney, tidyMoney, todayInQatar } from "@shared/format";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Select } from "@/components/ui/form";
+import { Input, Select } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/session";
 import { EmptyState, ErrorState, Spinner } from "@/components/ui/states";
@@ -58,6 +58,44 @@ function Cell({ row, year, month, value, onError }: { row: CalendarRow; year: nu
   );
 }
 
+/** Dad #1582: the Division cell is a menu of the 4 divisions (as in the Workforce Tracker); an older typed value stays as an option. */
+const CAL_DIVISIONS = ["MEP", "Cooling", "Technical", "Metal"];
+
+function DivisionCell({ row, year, onError }: { row: CalendarRow; year: number; onError: (m: string | null) => void }) {
+  const [value, setValue] = useState(row.calendarDivision ?? "");
+  const qc = useQueryClient();
+  const options = value && !CAL_DIVISIONS.includes(value) ? [...CAL_DIVISIONS, value] : CAL_DIVISIONS;
+  const save = async (text: string) => {
+    const before = value;
+    setValue(text);
+    try {
+      await api(`/projects/${row.id}/calendar`, { method: "PUT", json: { year, month: 0, text } });
+      onError(null);
+      void qc.invalidateQueries({ queryKey: ["project-calendar"] });
+    } catch (e) {
+      setValue(before);
+      onError(`${row.code}: ${(e as Error).message}`);
+    }
+  };
+  return (
+    <select
+      value={value}
+      disabled={!row.canEdit}
+      onChange={(e) => void save(e.target.value)}
+      aria-label={`${row.code} Division`}
+      className="h-6 w-full min-w-[5rem] border-0 bg-transparent px-1 text-center text-[7pt] focus:bg-white focus:outline-none focus:ring-1 focus:ring-info"
+      data-testid={`cal-${row.id}-0`}
+    >
+      <option value="">—</option>
+      {options.map((d) => (
+        <option key={d} value={d}>
+          {d}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** Sum of one month's cells in minor units; text that is not an amount ("PO pending") is left out. */
 function monthTotal(rows: CalendarRow[], month: number): number {
   return rows.reduce((sum, r) => sum + (parseMoney(r.months[month] ?? "") ?? 0), 0);
@@ -76,18 +114,20 @@ export function ProjectCalendarPage() {
   const [divisionId, setDivisionId] = useState(division?.id ?? 0);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [find, setFind] = useState(""); // Dad #1580: find a project by number or name
   const grid = useRef<HTMLDivElement>(null);
   const q = useQuery({
     queryKey: ["project-calendar", year],
     queryFn: () => api<{ rows: CalendarRow[] }>(`/projects/calendar?year=${year}`),
   });
   const rows = useMemo(() => {
-    const list = (q.data?.rows ?? []).filter((r) => !divisionId || r.divisionId === divisionId);
+    const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = (q.data?.rows ?? []).filter((r) => (!divisionId || r.divisionId === divisionId) && words.every((w) => `${r.code} - ${r.description}`.toLowerCase().includes(w)));
     if (!sort) return list;
     const text = (r: CalendarRow) => (sort.key === "project" ? `${r.code} - ${r.description}` : (r.calendarDivision ?? ""));
     const sorted = [...list].sort((a, b) => text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: "base" }));
     return sort.desc ? sorted.reverse() : sorted;
-  }, [q.data, divisionId, sort]);
+  }, [q.data, divisionId, sort, find]);
   const totals = MONTHS.map((_, i) => monthTotal(rows, i + 1));
   const scroll = (left: number, top: number) => grid.current?.scrollBy({ left, top, behavior: "smooth" });
   const sortBy = (key: SortKey) => setSort((s) => (s?.key === key ? { key, desc: !s.desc } : { key, desc: false }));
@@ -107,6 +147,7 @@ export function ProjectCalendarPage() {
           title="Project calendar"
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <Input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find project number or name" aria-label="Find project" className="w-56" data-testid="cal-find" />
               <div className="flex gap-1">
                 <Button size="icon" onClick={() => scroll(-400, 0)} aria-label="Scroll left" data-testid="cal-left"><ArrowLeft /></Button>
                 <Button size="icon" onClick={() => scroll(400, 0)} aria-label="Scroll right" data-testid="cal-right"><ArrowRight /></Button>
@@ -146,7 +187,7 @@ export function ProjectCalendarPage() {
       ) : q.isError ? (
         <ErrorState message={q.error.message} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<CalendarDays />} title="No open projects" body="Open projects show here." />
+        <EmptyState icon={<CalendarDays />} title={find ? "No project found" : "No open projects"} body={find ? "Try another number or word." : "Open projects show here."} />
       ) : (
         <Card>
           {/* Its own scroll box, so the month header stays at the top and the arrows have something to move. */}
@@ -160,7 +201,7 @@ export function ProjectCalendarPage() {
                       {m}
                     </th>
                   ))}
-                  {sortHead("division", "Division", "border-b border-line bg-canvas px-1 py-1.5 text-start")}
+                  {sortHead("division", "Division", "border-b border-line bg-canvas px-1 py-1.5 text-center")}
                 </tr>
               </thead>
               <tbody>
@@ -177,7 +218,7 @@ export function ProjectCalendarPage() {
                       </td>
                     ))}
                     <td className="p-0">
-                      <Cell row={r} year={year} month={0} value={r.calendarDivision ?? ""} onError={setError} />
+                      <DivisionCell row={r} year={year} onError={setError} />
                     </td>
                   </tr>
                 ))}
