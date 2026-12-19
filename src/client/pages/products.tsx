@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownUp, Package, Plus } from "lucide-react";
 import type { ActivityItem } from "@shared/types";
-import { PRODUCT_FIELDS } from "@shared/entities";
+import { PRODUCT_FIELDS, type FieldDef } from "@shared/entities";
 import { nameKey } from "@shared/import";
-import { formatAppDate, formatMoney, formatQty } from "@shared/format";
+import { formatAppDate, formatMoney, formatQty, parseMoney, parseQty } from "@shared/format";
 import { api } from "@/lib/api";
 import { usePermission, useSession } from "@/lib/session";
 import { PrivateCard } from "./client-edit";
@@ -140,17 +140,16 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
   const supplierNames = [...new Set((suppliers.data ?? []).map(supplierName))];
   // Dad #1586: User added, beside Active, set by Admins; a plain user's new products are theirs automatically.
   const users = useQuery({ queryKey: ["product-users"], queryFn: () => api<RefOption[]>("/products/users"), enabled: admin });
-  // Dad #1593: Cost QAR under Rate QAR (the saved values; it updates on Save).
-  const costQar = product?.costQar ?? null;
-  const costQarHint = !product ? "Cost QAR = cost price × rate" : costQar === null ? "Cost QAR: enter the rate" : `Cost QAR: ${formatMoney(Math.round(costQar))}`;
+  // Dad #1655: a Cost QAR box beside Rate QAR, worked out as you type (the saved value until cost or rate change).
+  const saved = product?.costQar ?? null;
   return (
     <EntityFormDialog
       title={inline ? "Details" : product ? `Edit ${product.code}` : "New product"}
       inline={inline}
       // Short fields three per row (Dad #1019); Unit, prices, currency, stock and reorder at half width (Dad #1303).
-      gridClassName="lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#product-unit)]:col-span-1 lg:[&>:has(#product-costPrice)]:col-span-1 lg:[&>:has(#product-costCurrency)]:col-span-1 lg:[&>:has(#product-rateQar)]:col-span-1 lg:[&>:has(#product-sellingPrice)]:col-span-1 lg:[&>:has(#product-stockQty)]:col-span-1 lg:[&>:has(#product-reorderLevel)]:col-span-1"
-      fields={PRODUCT_FIELDS}
-      initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive) } : null}
+      gridClassName="lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>[data-wide]]:col-span-6 lg:[&>:has(#product-unit)]:col-span-1 lg:[&>:has(#product-costPrice)]:col-span-1 lg:[&>:has(#product-costCurrency)]:col-span-1 lg:[&>:has(#product-rateQar)]:col-span-1 lg:[&>:has(#product-costQarView)]:col-span-1 lg:[&>:has(#product-sellingPrice)]:col-span-1 lg:[&>:has(#product-stockQty)]:col-span-1 lg:[&>:has(#product-reorderLevel)]:col-span-1"
+      fields={FORM_FIELDS}
+      initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive), costQarView: saved === null ? "" : formatMoney(Math.round(saved)) } : null}
       idPrefix="product"
       submitLabel={product ? undefined : "Create product"}
       refOptions={{ defaultSupplierId: suppliers.data ?? [], addedBy: users.data ?? [] }}
@@ -166,16 +165,18 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
             </datalist>
           </>
         ),
+        costQarView: (value) => <Input id="product-costQarView" value={value} readOnly tabIndex={-1} className="bg-canvas text-right" />,
       }}
       onValuesChange={(v, key) => {
+        if (key === "costPrice" || key === "rateQar" || key === "costCurrency") return { ...v, costQarView: liveCostQar(v) };
         if (key !== "brand") return;
         const k = nameKey(String(v.brand ?? ""));
         const hit = k ? suppliers.data?.find((o) => nameKey(supplierName(o)) === k) : undefined;
         return hit ? { ...v, defaultSupplierId: String(hit.value) } : v;
       }}
       hide={(key) => (key === "addedBy" || key === "isActive") && !admin} // Dad #1645: Active is for Admins too
-      hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock.", rateQar: costQarHint }}
-      onSubmit={async (json) => {
+      hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock.", rateQar: "Cost QAR = cost price × rate" }}
+      onSubmit={async ({ costQarView: _, ...json }) => {
         if (product) {
           await api(`/products/${product.id}`, { method: "PUT", json });
           await qc.invalidateQueries({ queryKey: ["product", String(product.id)] });
@@ -188,6 +189,16 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
       onClose={onClose}
     />
   );
+}
+
+/** Dad #1655: the product form with a read-only Cost QAR box after Rate QAR (not sent to the server). */
+const FORM_FIELDS: FieldDef[] = PRODUCT_FIELDS.flatMap((f) => (f.key === "rateQar" ? [f, { key: "costQarView", col: "", label: "Cost QAR", kind: "text" as const }] : [f]));
+
+/** Cost QAR from the typed cost and rate; a QAR cost needs no rate. Blank when it cannot be worked out. */
+export function liveCostQar(v: Record<string, string | boolean>): string {
+  const cost = parseMoney(String(v.costPrice ?? ""));
+  const rate = v.costCurrency === "QAR" ? 1000 : parseQty(String(v.rateQar ?? ""));
+  return cost === null || !rate ? "" : formatMoney(Math.round((cost * rate) / 1000));
 }
 
 /** Supplier options are labelled "NAME (CODE)". */
