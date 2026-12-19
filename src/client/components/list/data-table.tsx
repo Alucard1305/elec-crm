@@ -19,6 +19,8 @@ export interface SavedView {
   label: string;
   /** Extra query parameters this view sends to the API. */
   params: Record<string, string | number>;
+  /** Column headers this view renames, by column id (Dad #1651: Cost EUR in the EUR view). */
+  headers?: Record<string, string>;
 }
 
 export type ListColumn<T> = ColumnDef<T> & {
@@ -39,7 +41,7 @@ export function DataTable<T extends { id: number }>({
   icon,
   endpoint,
   queryKey,
-  columns,
+  columns: baseColumns,
   views,
   extraParams,
   rowHref,
@@ -74,6 +76,10 @@ export function DataTable<T extends { id: number }>({
   const [visibility, setVisibility] = useState<VisibilityState>({});
   const [viewKey, setViewKey] = useState(views?.[0]?.key ?? "");
   const view = views?.find((v) => v.key === viewKey);
+  const columns = useMemo(
+    () => (view?.headers ? baseColumns.map((c) => ({ ...c, header: view.headers![c.id ?? (c as { accessorKey?: string }).accessorKey ?? ""] ?? c.header })) as ListColumn<T>[] : baseColumns),
+    [baseColumns, view],
+  );
   const pageSize = 50;
 
   const params = {

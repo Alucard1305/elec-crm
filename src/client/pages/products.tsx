@@ -214,8 +214,9 @@ export function ProductsListPage() {
           { key: "low", label: "Low stock (reorder)", params: { lowStock: "1" } },
           { key: "noprice", label: "Without selling price", params: { noPrice: "1" } },
           // Dad #1597: purchase prices in EUR or USD, with their Rate QAR.
-          { key: "eur", label: "Purchase prices in EUR", params: { currency: "EUR" } },
-          { key: "usd", label: "Purchase prices in USD", params: { currency: "USD" } },
+          // Dad #1651: their Cost column says the currency.
+          { key: "eur", label: "Purchase prices in EUR", params: { currency: "EUR" }, headers: { costPrice: "Cost EUR" } },
+          { key: "usd", label: "Purchase prices in USD", params: { currency: "USD" }, headers: { costPrice: "Cost USD" } },
           { key: "inactive", label: "Inactive products", params: { inactive: "1" } },
         ]}
         extraParams={{ supplierId }}
