@@ -426,11 +426,11 @@ function BankDetails({ banks }: { banks: PdfData["banks"] }) {
 }
 
 /** Closes the lines table with a bottom rule on every page but the last (#735): the table runs to the page bottom there. */
-function PageBreakRule() {
+function PageBreakRule({ bottom }: { bottom: number }) {
   return (
     <View
       fixed
-      style={{ position: "absolute", left: 30, right: 30, bottom: 66 }}
+      style={{ position: "absolute", left: 30, right: 30, bottom }}
       render={(p) => {
         const { pageNumber, totalPages } = p as typeof p & { totalPages: number };
         return pageNumber < totalPages ? <View style={{ borderTopWidth: 0.75, borderTopColor: LINE }} /> : null;
@@ -510,9 +510,11 @@ export function readable(hex: string): string {
 }
 
 export function DocumentPdf({ d }: { d: PdfData }) {
+  // Estimates (Dad #1553): the page number sits above the footer, so the table stops 14 pt higher to keep clear of it.
+  const bottom = d.kind === "estimate" ? 80 : 66;
   return (
     <Document title={`${d.title} ${d.number ?? "DRAFT"}${d.revision ? ` REV. ${d.revision}` : ""}`} author={d.division.legalName} creator="Elec Qatar CRM">
-      <Page size="A4" style={s.page}>
+      <Page size="A4" style={[s.page, { paddingBottom: bottom }]}>
         {!d.approved && (
           <Text style={s.watermark} fixed>
             DRAFT – NOT VALID
@@ -523,7 +525,7 @@ export function DocumentPdf({ d }: { d: PdfData }) {
         <Header d={d} />
         <LinesTable d={d} />
         <Bottom d={d} />
-        <PageBreakRule />
+        <PageBreakRule bottom={bottom} />
         <Footer d={d} />
       </Page>
     </Document>

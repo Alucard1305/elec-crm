@@ -118,7 +118,7 @@ function DescriptionCell({ p }: { p: ProductRow }) {
   return (
     <textarea
       value={value}
-      rows={Math.min(4, Math.max(1, Math.ceil(value.length / 80)))}
+      rows={Math.min(4, Math.max(1, Math.ceil(value.length / 70)))}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => void save()}
       onClick={(e) => e.stopPropagation()}
@@ -126,7 +126,7 @@ function DescriptionCell({ p }: { p: ProductRow }) {
       aria-label={`Description of ${p.code}`}
       title={error ?? undefined}
       data-testid={`product-description-${p.id}`}
-      className={cn("w-full min-w-64 resize-y rounded border bg-transparent px-1 py-0.5 text-sm hover:border-line focus:border-info focus:bg-white focus:outline-none", error ? "border-danger" : "border-transparent")}
+      className={cn("w-full min-w-[26rem] resize-none rounded border bg-transparent px-1 py-0.5 text-sm hover:border-line focus:border-info focus:bg-white focus:outline-none", error ? "border-danger" : "border-transparent")}
     />
   );
 }
@@ -219,7 +219,7 @@ export function ProductsListPage() {
           { key: "inactive", label: "Inactive products", params: { inactive: "1" } },
         ]}
         extraParams={{ supplierId }}
-        searchClassName="sm:w-[34rem]"
+        searchClassName="sm:w-[44rem]"
         rowHref={(r) => `/products/${r.id}`}
         actions={
           canEdit && (
