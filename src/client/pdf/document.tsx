@@ -445,7 +445,7 @@ function Footer({ d }: { d: PdfData }) {
 
 /** Activity line, legal name band and certification logo, on every page (also used by letters). */
 /** plain (Dad #1246, #1252, RFQs and supplier POs): no colour band, no certification logo, name on one line and the address on one line. */
-/** bandless (Dad #1354, estimates): no colour band, no certification logo; the page number moves into the footer, right, off the table's bottom rule.
+/** bandless (Dad #1354, estimates): no colour band, no certification logo; the page number sits above the footer's top rule, right (Dad #1553).
  *  Estimates (Dad #1455): the footer on two lines, the name, then the address and contacts on one line; page number at 10.5 pt (Dad #1457). */
 export function DivisionFooter({ div, plain = false, bandless = false }: { div: PdfDivision; plain?: boolean; bandless?: boolean }) {
   const place = [[div.address, div.city && `${div.city} Qatar`].filter(Boolean).join(" - "), div.poBox && `PO Box ${div.poBox}`];
@@ -461,14 +461,13 @@ export function DivisionFooter({ div, plain = false, bandless = false }: { div: 
   return (
     <View style={s.footer} fixed>
       {/* The activity line above the band was removed (#613); the page number sits there instead. */}
-      {bandless ? null : <Text style={{ textAlign: "right", fontSize: 7.5, color: "#555", marginBottom: 3, paddingRight: cert ? 68 : 0 }} render={pageLabel} />}
+      <Text style={{ textAlign: "right", fontSize: bandless ? 10.5 : 7.5, color: "#555", marginBottom: 3, paddingRight: cert ? 68 : bandless ? 6 : 0 }} render={pageLabel} />
       <View style={[s.row, { alignItems: "center" }]}>
         <View style={{ flex: 1, backgroundColor: band, paddingVertical: 4, paddingHorizontal: 6, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: LINE }}>
           <Text style={{ textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 7.5 + big, color: readable(band) }}>{div.legalName.toUpperCase()}</Text>
           {lines.map((l) => (
             <Text key={l} style={{ textAlign: "center", fontSize: lineSize, color: readable(band) }}>{l}</Text>
           ))}
-          {bandless ? <Text style={{ position: "absolute", right: 6, top: 4, fontSize: 10.5, color: "#555" }} render={pageLabel} /> : null}
         </View>
         {cert ? <Image src={cert} style={{ width: 62, marginLeft: 6 }} /> : null}
       </View>
