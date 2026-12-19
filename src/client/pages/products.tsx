@@ -41,6 +41,7 @@ export interface ProductRow {
   superAdminOnly?: number;
   notes: string | null;
   supplierProductCode: string | null;
+  addedBy: number | null;
 }
 
 /** Margin on the selling price, in %, or null when it cannot be computed. */
@@ -93,6 +94,10 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
   const qc = useQueryClient();
   const navigate = useNavigate();
   const suppliers = useQuery({ queryKey: ["supplier-options"], queryFn: () => api<RefOption[]>("/suppliers/options") });
+  const { user } = useSession();
+  const admin = user.isSuperAdmin || user.isAdmin;
+  // Dad #1586: User added, beside Active, set by Admins; a plain user's new products are theirs automatically.
+  const users = useQuery({ queryKey: ["product-users"], queryFn: () => api<RefOption[]>("/products/users"), enabled: admin });
   return (
     <EntityFormDialog
       title={inline ? "Details" : product ? `Edit ${product.code}` : "New product"}
@@ -103,7 +108,8 @@ function ProductFormDialog({ product, onClose, inline }: { product?: ProductRow;
       initial={product ? { ...product, defaultSupplierId: product.supplierId, isActive: Boolean(product.isActive) } : null}
       idPrefix="product"
       submitLabel={product ? undefined : "Create product"}
-      refOptions={{ defaultSupplierId: suppliers.data ?? [] }}
+      refOptions={{ defaultSupplierId: suppliers.data ?? [], addedBy: users.data ?? [] }}
+      hide={(key) => key === "addedBy" && !admin}
       hints={{ stockQty: product ? "Changing it records a stock correction." : "Opening stock." }}
       onSubmit={async (json) => {
         if (product) {

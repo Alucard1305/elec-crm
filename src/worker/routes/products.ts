@@ -1,10 +1,11 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { likePattern, pagedList, pageQuery, Where } from "../lib/http";
 import { PRODUCT_FIELDS } from "../../shared/entities";
 import { todayInQatar } from "../../shared/format";
-import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, notPrivate, schemaFor, updateWithAudit } from "../lib/entity";
+import { auditStatement, canEditModule, columnsFor, firstIssue, insertStatement, productVisible, schemaFor, updateWithAudit } from "../lib/entity";
+import type { CurrentUser } from "../../shared/types";
 
 /** Products (shared by all divisions): prices, stock, brands, fast search for line items. */
 export const products = new Hono<AppEnv>();
@@ -19,7 +20,8 @@ export const COST_QAR_SQL = `CASE WHEN p.cost_currency = 'QAR' THEN p.cost_price
 
 const SELECT_ROW = `p.id, p.code, p.description, p.brand, p.category, p.unit, p.cost_price AS costPrice, p.cost_currency AS costCurrency,
   (${COST_QAR_SQL}) AS costQar, p.selling_price AS sellingPrice, p.stock_qty_milli AS stockQty, p.reorder_level_milli AS reorderLevel,
-  p.is_active AS isActive, p.super_admin_only AS superAdminOnly, p.notes, p.supplier_product_code AS supplierProductCode, p.updated_at AS updatedAt, s.name AS supplierName, p.default_supplier_id AS supplierId`;
+  p.is_active AS isActive, p.super_admin_only AS superAdminOnly, p.notes, p.supplier_product_code AS supplierProductCode, p.updated_at AS updatedAt, s.name AS supplierName, p.default_supplier_id AS supplierId,
+  p.added_by AS addedBy`;
 
 const SORTABLE: Record<string, string> = {
   code: "p.code",
@@ -64,7 +66,7 @@ products.get("/", async (c) => {
   const p = parsed.data;
   const w = new Where();
   w.raw(p.inactive ? "p.is_active = 0" : "p.is_active = 1");
-  w.raw(notPrivate(c.get("user"), "p"));
+  w.raw(productVisible(c.get("user"), "p"));
   if (p.q) searchWhere(w, p.q);
   if (p.brand) w.add((n) => `p.brand = ${n(p.brand)}`);
   if (p.inStock) w.raw("p.stock_qty_milli > 0");
@@ -91,7 +93,7 @@ products.get("/", async (c) => {
 products.get("/search", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 80);
   if (!q) return c.json({ results: [] });
-  const w = new Where().raw("p.is_active = 1").raw(notPrivate(c.get("user"), "p"));
+  const w = new Where().raw("p.is_active = 1").raw(productVisible(c.get("user"), "p"));
   searchWhere(w, q);
   const exact = w.params.length + 1;
   const prefix = w.params.length + 2;
@@ -114,17 +116,26 @@ products.get("/facets", async (c) => {
   return c.json({ brands: b?.results ?? [], categories: cat?.results ?? [] });
 });
 
-/** Dad #879: a Super Admin only product answers 404 to everyone else; the tick is set by a Super Admin. */
+const isAdmin = (u: CurrentUser) => u.isSuperAdmin || u.isAdmin;
+
+/** Users who can own a product (Dad #1586), for the User added menu; Admins only, like the field. */
+products.get("/users", async (c) => {
+  if (!isAdmin(c.get("user"))) return c.json({ error: "Only an Admin can see this." }, 403);
+  const { results } = await c.env.DB.prepare("SELECT id, name FROM users WHERE status = 'active' ORDER BY name LIMIT 500").all<{ id: number; name: string }>();
+  return c.json(results.map((u) => ({ value: u.id, label: u.name })));
+});
+
+/** Dad #879, #1571: a product the user may not see (Super Admin only, or another user's) answers 404. */
+async function hidden(c: Context<AppEnv>) {
+  const row = await c.env.DB.prepare(`SELECT (${productVisible(c.get("user"), "p")}) AS ok FROM products p WHERE p.id = ?1`).bind(Number(c.req.param("id"))).first<{ ok: number }>();
+  return !!row && !row.ok;
+}
 products.use("/:id{[0-9]+}/*", async (c, next) => {
-  if (!c.get("user").isSuperAdmin && (await c.env.DB.prepare("SELECT 1 AS x FROM products WHERE id = ?1 AND super_admin_only = 1").bind(Number(c.req.param("id"))).first())) {
-    return c.json({ error: "Product not found" }, 404);
-  }
+  if (await hidden(c)) return c.json({ error: "Product not found" }, 404);
   await next();
 });
 products.use("/:id{[0-9]+}", async (c, next) => {
-  if (!c.get("user").isSuperAdmin && (await c.env.DB.prepare("SELECT 1 AS x FROM products WHERE id = ?1 AND super_admin_only = 1").bind(Number(c.req.param("id"))).first())) {
-    return c.json({ error: "Product not found" }, 404);
-  }
+  if (await hidden(c)) return c.json({ error: "Product not found" }, 404);
   await next();
 });
 products.put("/:id{[0-9]+}/private", async (c) => {
@@ -168,6 +179,8 @@ products.post("/", async (c) => {
   const parsed = productSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: firstIssue(parsed.error) }, 400);
   const data = parsed.data as Row;
+  // Dad #1571: what a plain user adds is theirs; an Admin chooses (empty = everyone sees it).
+  if (!isAdmin(user)) data.addedBy = user.id;
   const db = c.env.DB;
   const dupe = await db.prepare("SELECT description FROM products WHERE code = ?1 COLLATE NOCASE").bind(data.code).first<{ description: string }>();
   if (dupe) return c.json({ error: `Product code ${data.code} already exists (${dupe.description}).` }, 409);
@@ -194,6 +207,7 @@ products.put("/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const old = await db.prepare("SELECT * FROM products WHERE id = ?1").bind(id).first<Record<string, unknown>>();
   if (!old) return c.json({ error: "Product not found" }, 404);
+  if (!isAdmin(user)) data.addedBy = (old.added_by as number | null) ?? null; // only Admins move a product to another user
   if (String(data.code).toLowerCase() !== String(old.code).toLowerCase() && (await db.prepare("SELECT 1 AS x FROM products WHERE code = ?1 COLLATE NOCASE AND id <> ?2").bind(data.code, id).first())) {
     return c.json({ error: `Product code ${data.code} already exists.` }, 409);
   }

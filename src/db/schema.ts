@@ -418,6 +418,8 @@ export const products = sqliteTable(
     /** Dad #1289, #1301 (migration 0035). */
     notes: text("notes"),
     supplierProductCode: text("supplier_product_code"),
+    /** Dad #1571, #1586 (migration 0044): who added it; a plain user sees only unowned products and their own. */
+    addedBy: integer("added_by").references(() => users.id),
     ...audit(),
   },
   (t) => [

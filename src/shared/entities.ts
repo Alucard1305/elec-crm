@@ -22,7 +22,7 @@ export interface FieldDef {
   /** For select. */
   options?: { value: string; label: string }[];
   /** For ref: which list to pick from. */
-  ref?: "client" | "division" | "supplier" | "contact";
+  ref?: "client" | "division" | "supplier" | "contact" | "user";
   /** Regex the value must match (code fields). */
   pattern?: string;
   patternMessage?: string;
@@ -140,6 +140,8 @@ export const PRODUCT_FIELDS: FieldDef[] = [
   { key: "reorderLevel", col: "reorder_level_milli", label: "Reorder level", kind: "qty", default: 0, aliases: ["reorder", "min stock", "minimum"] },
   { key: "defaultSupplierId", col: "default_supplier_id", label: "Main supplier", kind: "ref", ref: "supplier", aliases: ["supplier", "supplier code", "vendor", "fornitore"] },
   { key: "isActive", col: "is_active", label: "Active", kind: "boolean", default: true },
+  // Dad #1586: on the Active line; decides which plain users see the product (empty = everyone). Admins change it.
+  { key: "addedBy", col: "added_by", label: "User added", kind: "ref", ref: "user" },
 ];
 
 export const PROJECT_TYPES = [

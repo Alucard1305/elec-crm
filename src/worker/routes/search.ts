@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { likePattern } from "../lib/http";
-import { notPrivate } from "../lib/entity";
+import { notPrivate, productVisible } from "../lib/entity";
 import type { SearchResult } from "../../shared/types";
 
 /**
@@ -26,7 +26,7 @@ search.get("/", async (c) => {
        WHERE p.code LIKE ?1 ESCAPE '\\' AND (?2 IS NULL OR p.division_id = ?2) AND ${notPrivate(user, "c")} ORDER BY p.code LIMIT 6`,
     ).bind(likePattern(q, "prefix"), divisionId),
     db.prepare(
-      `SELECT id, code, description, brand FROM products WHERE is_active = 1 AND ${notPrivate(user, "products")} AND (code LIKE ?1 ESCAPE '\\' OR description LIKE ?2 ESCAPE '\\')
+      `SELECT id, code, description, brand FROM products WHERE is_active = 1 AND ${productVisible(user, "products")} AND (code LIKE ?1 ESCAPE '\\' OR description LIKE ?2 ESCAPE '\\')
        ORDER BY CASE WHEN code LIKE ?1 ESCAPE '\\' THEN 0 ELSE 1 END, code LIMIT 5`,
     ).bind(likePattern(q, "prefix"), likePattern(q, "contains")),
     db.prepare(
